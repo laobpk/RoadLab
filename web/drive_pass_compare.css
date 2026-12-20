@@ -16,8 +16,14 @@
 .ot-inputs b{color:#eaf3fc;font-weight:600}
 .ot-inputs [data-ot-throttle]{color:var(--mint)}
 .ot-inputs [data-ot-speed],.ot-inputs span:last-child{text-align:right}
+.ot-yield-note{font-size:11px;line-height:1.5;color:var(--muted);margin-top:4px}
+.ot-yield-stats{grid-column:1 / -1;display:grid;grid-template-columns:1.25fr 1fr 1fr 1.55fr 1fr;text-align:center;font-size:11px;line-height:1.45;color:var(--muted);padding:5px 0;background:#07152180;border-radius:7px}
+.ot-yield-stats span+span{border-left:1px solid #adcee32e}
+.ot-yield-stats b{display:block;color:#eaf3fc;font-size:13px;font-weight:600}
+[data-ot-run=current] .ot-yield-stats b{color:var(--mint)}
 #passLab .ot-contact{color:#ff957d}
 #passLab .ot-replay-controls button{font-size:11px;padding:3px 7px;flex-shrink:0}
+#passLab .ot-replay-controls button[aria-current=time]{border-color:#77f2d477;color:var(--mint);background:#77f2d415}
 .ot-replay-controls input{flex:1;min-width:0;cursor:ew-resize}
 @media(max-width:500px){
  #passLab [data-ot-compare]{font-size:12px;padding:8px}
@@ -28,4 +34,16 @@
  .ot-outcome{gap:6px;flex-wrap:wrap}
  .ot-outcome span,.ot-outcome small{font-size:11px}
  .ot-inputs{display:flex;justify-content:space-between;flex-wrap:wrap;font-size:11px}
+ .ot-yield-stats{margin-top:6px}
+ .ot-yield-stats b{font-size:12px}
+ .ot-replay-controls{flex-wrap:wrap;gap:6px}
+ .ot-replay-controls:has([data-ot-jump=left]) input{flex-basis:calc(100% - 60px)}
+ .ot-replay-controls:has([data-ot-jump=left]) [data-ot-jump]{flex-grow:1}
+}
+@media(max-width:370px){
+ .ot-yield-stats{grid-template-columns:repeat(6,1fr);row-gap:4px}
+ .ot-yield-stats span{grid-column:span 2}
+ .ot-yield-stats span:nth-child(n+4){grid-column:span 3}
+ .ot-yield-stats span:nth-child(4){border:0}
+ #passLab .ot-replay-controls button{padding-inline:4px}
 }

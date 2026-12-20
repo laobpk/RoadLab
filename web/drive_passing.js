@@ -57,7 +57,7 @@ function shape(trip,lane,span,until,abort=false){
   const q=road.at(p.roadS,r);
   // The preview must distinguish the road bend from the short steering
   // transient. Never tag the ramp, the fallback path or an abort.
-  p.passCurve=trip.passing.proactive&&(lane===right||trip.passing.approach)&&!abort&&distance<=span?
+  p.passCurve=trip.passing.proactive&&(lane===right||trip.passing.approach||trip.passing.glide)&&!abort&&distance<=span?
    abs(q.k/(1-q.k*r)):null;
   p.roadR=r;p.x=q.x;p.z=q.z;
   end=i;
@@ -71,17 +71,43 @@ function occupies(o,dir,lane){
  return abs(offset)<=2.15||abs(offset)<4.35&&Math.sign(offset)===-o.indicator;
 }
 
-function laneGap(near,c,lane,wet,observe){
+// Only a car actually observed coming from behind can open a moving gap.
+// Re-check on every tick. Once the car starts braking, turns towards us or
+// disappears we lose the opening. Never extrapolate through another car.
+function passingCar(traffic,c,prior,wet,dt){
+ let tracked=null,closing=null;
+ for(const n of traffic){
+  const {o,s}=n;
+  if(o.id==null||abs(o.roadR*c.dir-left)>.8||o.indicator||o.braking||n.decel>.6||o.v<c.v+2)continue;
+  if(s<0&&-s<rearNeed(c.v,o.v,wet)&&(!closing||s>closing.s))closing=n;
+  if(o.id===prior?.id&&dt>0&&dt<=.1&&abs(o.v-prior.v)<.2+9*dt&&
+     abs(s-prior.s-(o.v-c.v)*dt)<.8)tracked=n;
+ }
+ const n=closing||tracked;
+ if(!n)return null;
+ return {id:n.o.id,v:n.o.v,s:n.s,seen:n===tracked?prior.seen+dt:0};
+}
+
+function laneGap(near,c,lane,wet,observe,passing=null,wait=0,preparing=false){
  let trend=null;
  let frontGap=Infinity,rearGap=Infinity,reason='';
  const speed=max(0,c.v);
- for(const {o,s} of near){
+ for(const {o,s,decel} of near){
   if(!o.express||o.dir!==c.dir||o.type!=='car')continue;
   if(!occupies(o,c.dir,lane))continue;
   const gap=abs(s)-(o.length+c.length)*.5-abs(c.centerForward||0);
   if(s>=0){
    frontGap=min(frontGap,gap);
-   if(gap<max(24,speed*(wet?1.5:1.15))+max(0,speed-o.v)*4+(o.braking?16:0))
+   const need=max(24,speed*(wet?1.5:1.15))+max(0,speed-o.v)*4+(o.braking?16:0);
+   // Signal while the tail is pulling away. Require real bumper clearance
+   // before steering, and the normal front gap by the first lane overlap.
+   // Use less time than the quintic trajectory needs to reach the stripe.
+   const gain=o.v-speed;
+   const opening=passing&&o.id===passing.id&&passing.seen>=observeTime&&gain>3&&
+    gap+gain*wait>=max(12,speed*(wet?.82:.6))&&
+    gap+gain*(wait+(wet?1.25:1.05))>=need+2;
+   if(preparing&&decel>2&&gap<speed*4)reason='前车急刹 · 暂缓并线';
+   else if(gap<need&&!opening)
     reason='前方空隙不足';
   }else{
    rearGap=min(rearGap,gap);
@@ -188,13 +214,40 @@ function approachSpeed(lead,c,cruise,wet,profile,wait,progress){
  return min(cruise,exitCap,progress<abortProgress?matchCap:Infinity);
 }
 
-export function createPassing({rearPrediction=true,proactive=true}={}){
+// Ease off before braking. Keep space to match the slow leader if no
+// opening develops, then release the brake as we take the opening.
+function yieldPlan(lead,c,wet,profile,cruise,wait,progress,opening){
+ const u=lead.o.v,v=c.v,gap=lead.clear,delta=max(0,v-u);
+ const room=gap-2.6-u*(wet?1.32:1.05);
+ const need=delta*delta/(2*max(1,room));
+ const braking=min(profile.brake,wet?1.42:1.46);
+ const bound=-max(0,min(need*1.4,need+4*(need-braking)));
+ // Retain a stop if the leader slams on its brakes while we can still
+ // abort into this lane. The normal emergency controller stays active.
+ const b=wet?5.35:8.15,t=.32;
+ const stop=Math.sqrt((b*t)**2+2*b*max(0,gap-4+u*u/(wet?11.6:19)))-b*t;
+ if(!opening){
+  const settle=min(stop,u+.25*min(0,room));
+  if(v<u+.35||room<0)return {id:lead.o.id,lift:false,speed:settle,bound:Infinity};
+  return {id:lead.o.id,lift:true,speed:stop,bound};
+ }
+ const clearing=max(.1,wait+max(0,.57-progress)*moveSpan(v,wet)/max(12,v));
+ // During signalling we are still losing speed. Budget a gentle
+ // deceleration over the remaining signal instead of an abrupt step.
+ const exit=u+max(0,gap-max(18.3,v*(wet?.78:.7)))/clearing+.32*wait;
+ const speed=min(cruise,progress<.1?stop:Infinity,exit);
+ return {id:lead.o.id,lift:wait>0&&v>u+.35,speed,bound:Infinity};
+}
+
+export function createPassing({rearPrediction=true,proactive=true,yieldFollow=proactive}={}){
  const rear=createRearObserver();
+ let passer=null;
  let elapsed=0,openTime=0,start=0,span=0,deadline=0,cleared=false,stillAhead=false,missing=0;
- const state={proactive,approach:null,phase:'idle',label:'',reason:'',indicator:0,targetId:null,frontGap:null,
+ const state={proactive,yieldFollow,approach:null,glide:null,phase:'idle',label:'',reason:'',indicator:0,targetId:null,frontGap:null,
   rearGap:null,trend:null,reserve:null,warning:'',progress:0,completed:0,cap:Infinity,to:null,unwind:0,update,reset};
  function phase(name,reason=''){
   if(!['signalLeft','left'].includes(name))state.approach=null;
+  if(!['waiting','signalLeft','left'].includes(name)){passer=null;state.glide=null}
   state.phase=name;state.label=labels[name];state.reason=reason;
   state.indicator=name==='signalLeft'||name==='left'?-1:name==='signalRight'||name==='right'?1:0;
   state.to=name==='left'?left:name==='right'?right:null;
@@ -245,9 +298,16 @@ export function createPassing({rearPrediction=true,proactive=true}={}){
   const outward=['waiting','signalLeft','left'].includes(state.phase);
   if(lead)stillAhead=lead.s<-(c.length+lead.o.length)*.5;
   const observe=rearPrediction&&rear.begin(dt,c,outward?'left':'right',trip.wet);
-  const gaps=laneGap(traffic,c,outward?left:right,trip.wet,observe);
   const wait=state.phase==='waiting'?max(0,observeTime-openTime)+signalTime:
    state.phase==='signalLeft'?max(0,signalTime-elapsed):0;
+  const preparing=state.phase==='waiting'||state.phase==='signalLeft';
+  const previous=passer;
+  if(yieldFollow&&outward)passer=passingCar(traffic,c,passer,trip.wet,dt);
+  const gaps=laneGap(traffic,c,outward?left:right,trip.wet,observe,passer,wait,yieldFollow&&preparing);
+  // A disappearing tail is not evidence that the driver has moved away.
+  // Discard time credit for that opening, including any ongoing signal.
+  if(previous&&!passer&&previous.s<2*c.v&&!traffic.some(n=>n.o.id===previous.id))
+   gaps.reason||='快车观测中断';
   if(state.phase==='waiting'||state.phase==='signalLeft'){
    state.reserve=recoveryRoom(traffic,c,trip.wet,profile,wait,!gaps.reason);
    const cmp=state.reserve.comparison;
@@ -296,13 +356,18 @@ export function createPassing({rearPrediction=true,proactive=true}={}){
     const speed=approachSpeed(lead,c,cruise,trip.wet,profile,wait,progress);
     state.approach=(state.approach||speed>=c.v+.45)?{id:lead.o.id,speed}:null;
    }
+   const assess=preparing&&!openRear&&gaps.trend?.speed>=c.v-.5&&gaps.frontGap==null;
+   const glide=yieldFollow&&!state.approach&&!changed&&!lead.o.braking&&(lead.decel??0)<=.6&&
+    (preparing&&passer||assess||state.glide)&&abs(lead.o.roadR-c.roadR)<=2.15;
+   state.glide=glide?yieldPlan(lead,c,trip.wet,profile,cruise,wait,progress,
+    ready&&(lateral||state.phase==='signalLeft'&&(passer?.s>0||gaps.trend?.status==='yield'))):null;
   }
   if(state.phase==='waiting'||state.phase==='signalLeft'){
    if(changed||c.v<12||room<max(650,210+cruise*(lead.clear+30)/max(2,cruise-lead.o.v))){
     phase('cancel',room<650?'临近出口':'前车状态改变');return;
    }
    if(state.phase==='waiting'){
-    state.label=state.approach?'提速准备超车':labels.waiting;
+    state.label=state.approach?'提速准备超车':state.glide?'收油观察':labels.waiting;
     if(ready&&openTime>observeTime)phase('signalLeft');
    }else if(!ready){
     phase('waiting',gaps.reason);

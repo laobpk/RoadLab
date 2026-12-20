@@ -127,7 +127,7 @@ footer b{color:#d5e1ec;margin-right:8px}
   <div class="row"><h2>同场对照</h2><span id="road"></span></div>
   <div id="conditions"></div>
   <div class="outcome row"><div>跟车优先 · 1.15<small>回右制动峰值 <b id="oldPeak"></b></small></div><strong id="old"></strong></div>
-  <div class="outcome row"><div>主动超车 · 1.16<small>回右制动峰值 <b id="currentPeak"></b></small></div><strong id="current"></strong></div>
+  <div class="outcome row"><div>主动超车 · 1.17<small>回右制动峰值 <b id="currentPeak"></b></small></div><strong id="current"></strong></div>
   <p id="remark"></p>
   <a id="run" target="_blank" rel="noopener noreferrer">在本机 RoadLab 重跑<span>↗</span></a>
  </aside>
@@ -229,7 +229,7 @@ function viewer(cases,baseUrl){
   $('remark').textContent=paired(c)?delta(c)===0?'两组均完成超车，用时相同。':
    '两组均完成超车，主动超车'+difference(delta(c))+'。':
    '至少一组发生接触或未能完成超车，本工况不计入用时统计。';
-  $('run').href=baseUrl+'?v=116&reaction=far&space='+c.space+'&accel='+c.accel+'&wet='+(c.wet?1:0)+'#passing';
+  $('run').href=baseUrl+'?v=117&reaction=far&space='+c.space+'&accel='+c.accel+'&wet='+(c.wet?1:0)+'#passing';
  }
  for(const wet of [false,true]){
   const button=$(wet?'wet':'dry'),rows=cases.filter(c=>c.wet===wet);

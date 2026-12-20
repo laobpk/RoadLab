@@ -53,6 +53,21 @@
 .ot-lane{display:flex;justify-content:space-between;padding:12px 8px;min-height:62px;color:#f0f8ff}
 .ot-lane+div{border-top:2px dashed #9aaec1;padding-left:24%}
 .ot-far .ot-lane+div{padding-left:var(--ot-offset,40%)}
+.ot-pair .ot-lane:first-child{justify-content:flex-start;gap:12%}
+.ot-pair .ot-lane+div{padding-left:40%}
+.ot-pair [data-ot-second] b{--car:#ba9dff}
+#passLab [data-ot-follow]{margin:14px 0;padding:12px 14px;background:#07152180;border-radius:10px;border:1px solid #adcee32e}
+#passLab [data-ot-follow] label,.ot-presets{display:flex;align-items:center;gap:8px;font-size:13px}
+#passLab [data-ot-front]{flex:1;min-width:0}
+#passLab [data-ot-range]{min-width:50px;color:var(--mint);text-align:right;font-variant-numeric:tabular-nums}
+.ot-presets{margin-top:12px;flex-wrap:wrap}
+#passLab .ot-presets button{font-size:12px;padding:5px 10px}
+#passLab .ot-presets button[aria-pressed=true]{background:#173c3c;color:var(--mint);border-color:#6cf2cf99}
+.ot-presets label{margin-left:auto}
+@media(max-width:470px){
+ .ot-presets label{width:100%}
+ .ot-pair .ot-lane+div{padding-left:32%}
+}
 #passLab [data-ot-adjust]{margin-bottom:12px;padding:8px 12px;border:1px solid #adcee32e;border-radius:10px;background:#07152180}
 #passLab [data-ot-adjust] label{display:flex;align-items:center;gap:10px;font-size:12px;line-height:2}
 #passLab [data-ot-adjust] input{flex:1;min-width:0;cursor:ew-resize}

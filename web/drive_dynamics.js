@@ -457,7 +457,7 @@ function plane(c,dt,command,normal,gravity,grip,config,kind,startDistance,driveL
  // forces transfer load; counting that rotation as braking lifts the rear.
  vertical(c,dt,config,next===0?m*gravity:longitudinal,lateral,normal);
 }
-export function advanceVehicle(c,dt,steer,gas,brake,autoCmd,wet=false,setup='road',terrain='normal',road=null,lift=false){
+export function advanceVehicle(c,dt,steer,gas,brake,autoCmd,wet=false,setup='road',terrain='normal',road=null,lift=false,rapidBrake=false){
  if(!c.wheelLoad)resetDynamics(c);
  const config=Object.hasOwn(setups,setup)?setups[setup]:setups.road;
  const v=c.v,normal=1/hypot(1,c.grade||0),gravity=g*(c.grade||0)*normal;
@@ -493,7 +493,9 @@ export function advanceVehicle(c,dt,steer,gas,brake,autoCmd,wet=false,setup='roa
  // Finish venting a heavy brake application promptly on release. Do
  // not carry this quicker response into the subsequent throttle opening.
  const release=dct&&c.gear>0&&v>0?max(c.brakeAssist,boosted):0;
- const down=reverse?8:mix(16,stopSpec.rise,boosted);
+ // A confirmed emergency may build pressure as fast as the full pedal.
+ // The automatic request, tyre friction and release rate stay unchanged.
+ const down=reverse?8:rapidBrake&&!manual?stopSpec.rise:mix(16,stopSpec.rise,boosted);
  const up=reverse?16:mix(8,stopSpec.release,release);
  const demand=t=>clip(wanted,initial-down*t,
   release&&initial<0?max(min(0,initial+up*t),initial+8*t):initial+up*t);

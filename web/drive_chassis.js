@@ -23,6 +23,14 @@ const stops=[
  {id:'wet',name:'湿地全刹',wet:true,pedal:1,color:colors[2]},
  {id:'half',name:'干地半刹',wet:false,pedal:.5,color:colors[0]}
 ];
+// External reference marks only. These are different cars/tyre sizes.
+// Do not feed the ABV measurements back to the simulator or planner.
+const wetReferences=[
+ {name:'MC7',year:2024,size:'235/45 R18',dry:33.42,wet:43.95},
+ {name:'SC7',year:2026,size:'245/40 R19',dry:33.32,wet:41.25}
+];
+const nearestFrame=(run,metres)=>run.frames.reduce((best,c,j)=>
+ Math.abs(c.bodyDistance-metres)<Math.abs(run.frames[best].bodyDistance-metres)?j:best,0);
 const forces=[['aeroN','风阻'],['rollingN','滚阻'],['overrunN','发动机反拖'],['gradeN','坡度阻力']];
 function dragSummary(c){
  return '风阻 '+Math.round(c.aeroN)+' N　反拖 '+Math.round(c.overrunN)+' N';
@@ -200,7 +208,7 @@ function powerPlot(canvas,axis,seconds,run){
 const options=Object.entries(maneuvers).map(([key,e])=>'<button data-test="'+key+'">'+e.name+'</button>').join('');
 const tiles=wheels.map(label=>'<div><span>'+label+'</span><strong></strong><div class="ch-rail"><i></i></div><output></output></div>').join('');
 const markup=`
- <div class="row ch-head"><div><small>ROADLAB　/　DYNAMICS　　1.14</small><h2>底盘实验室</h2></div>
+ <div class="row ch-head"><div><small>ROADLAB　/　DYNAMICS　　1.17</small><h2>底盘实验室</h2></div>
  <div class="ch-group">${options}<button data-test="pull">加速功率</button><button data-test="stop100">百公里制动</button><button data-test="lift">收油滑行</button><button data-test="recent" title="回看刚才的驾驶，快捷键 V">驾驶回看</button></div>
  <button data-back>返回驾驶</button></div>
  <div class="ch-content"><div>
@@ -242,6 +250,13 @@ const markup=`
   <div class="ch-summary"><b>悬架对照</b><small>点选一行切换</small></div>
   <div class="ch-table"></div>
   <p data-note></p>
+  <section class="ch-tyres" hidden>
+   <b>马牌轮胎实测</b><small>ABV 车比得 · 水膜 0.7 mm</small>
+   <div><span>轮胎</span><span>干地</span><span>湿地</span><span>增幅</span></div>
+   ${wetReferences.map(r=>`<button data-tyre="${r.name}" title="${r.year} · ${r.size} · 查看模拟车驶过湿地参考距离时的速度">
+    <strong>${r.name}</strong><span>${r.dry.toFixed(2)} m</span><span>${r.wet.toFixed(2)} m</span><span>+${((r.wet/r.dry-1)*100).toFixed(1)}%</span></button>`).join('')}
+   <small>点击一行，查看模拟车在该湿地距离的余速。两组规格均与本车不同，仅作参考。</small>
+  </section>
  </div></div>
  <div class="ch-foot"><label>行车路面 <select data-terrain><option value="flat">平整</option><option value="normal">日常</option><option value="broken">破损</option></select></label>
  <label><input type="checkbox" data-display> 行车显示四轮数据　<kbd>T</kbd></label>
@@ -311,6 +326,8 @@ export function createChassis(getTrip,toast,getHistory){
    return;
   }
   if(part==='stop100'){
+   for(const button of tyreButtons)button.setAttribute('aria-pressed',String(
+    trial===wetRun&&+time.value===+button.dataset.frame));
    get('pitch').textContent=(c.pitch<=0?'点头 ':'抬头 ')+deg(Math.abs(c.pitch));
    get('roll').textContent='已驶 '+c.bodyDistance.toFixed(2)+' m';
    get('accel').textContent='纵向 '+(c.accel/9.81).toFixed(2)+' g';
@@ -414,7 +431,7 @@ export function createChassis(getTrip,toast,getHistory){
   for(const b of dialog.querySelectorAll('[data-test]'))b.setAttribute('aria-pressed',String(b.dataset.test===part));
   const recent=part==='recent',lift=part==='lift',braking=part==='stop100',pull=part==='pull';
   wet.hidden=q('.ch-foot').hidden=recent||dctTests.includes(part);
-  distance.hidden=get('pedal').hidden=!braking;
+  distance.hidden=get('pedal').hidden=q('.ch-tyres').hidden=!braking;
   get('axis').hidden=!dctTests.includes(part);
   get('initial').hidden=get('forces').hidden=!lift;q('.ch-right .ch-tiles').hidden=lift||pull;
   marks.hidden=seconds.hidden=get('power').hidden=get('source').hidden=!pull;
@@ -466,9 +483,19 @@ export function createChassis(getTrip,toast,getHistory){
   paint();
  }
  for(const b of jumps)b.onclick=()=>{time.value=b.dataset.frame;time.oninput()};
+ const tyreButtons=Array.from(dialog.querySelectorAll('[data-tyre]'));
+ let wetRun;
  function brakeTest(){
   const {distance:mark,kmh}=brakeReference;
   results=stops.map(({wet,pedal})=>runBrake100({wet,pedal,setup:key}));
+  wetRun=results[stops.findIndex(s=>s.id==='wet')];
+  tyreButtons.forEach((button,i)=>{
+   button.dataset.frame=nearestFrame(wetRun,wetReferences[i].wet);
+   button.onclick=()=>{
+    table.querySelector('[data-stop="wet"]').click();
+    time.value=button.dataset.frame;time.oninput();
+   };
+  });
   const {frames}=results[0];
   engine.focus('brake');time.max=frames.length-1;
   // Open on the first dive, with the same camera and suspension pose as on the road.
@@ -490,8 +517,7 @@ export function createChassis(getTrip,toast,getHistory){
     // the same distance instead, using the closest recorded frame.
     trial=run;
     const end=run.frames.findIndex(c=>!c.v);
-    referenceFrame=run.stop<=mark+.05?end:run.frames.reduce((best,c,j)=>
-     Math.abs(c.bodyDistance-mark)<Math.abs(run.frames[best].bodyDistance-mark)?j:best,0);
+    referenceFrame=run.stop<=mark+.05?end:nearestFrame(run,mark);
     if(bookmark.getAttribute('aria-pressed')==='true')time.value=referenceFrame;
     strip.style.setProperty('--trace',color);
     get('title').textContent='2025 款 03　/　'+name+' · '+setups[key].name;
@@ -500,7 +526,7 @@ export function createChassis(getTrip,toast,getHistory){
    };
    table.append(row);
   });
-  get('note').textContent='2025 款原配 MC6 · 车主转述媒体成绩 '+mark+' m，按干燥平路全刹标定。仅模拟整车制动效果，不含反应距离。湿地和半刹为推算。';
+  get('note').textContent='2025 款 03 · MC6　按车主转述的 '+mark+' m 标定干地全刹。湿地与半刹为仿真推算，不含反应距离。';
   table.querySelector('[data-stop="dry"]').click();
  }
  bookmark.onclick=()=>{

@@ -68,6 +68,15 @@ def check(browser, offline):
         assert '82.25 m' in read('stop="half"')
         assert 'MC6' in read('note')
         layouts('brake')
+        for tyre, distance in [('MC7', 43.95), ('SC7', 41.25)]:
+            key = f'tyre="{tyre}"'
+            assert f'{distance:.2f} m' in read(key)
+            click(key)
+            assert lab.locator('[data-stop="wet"]').get_attribute('aria-pressed') == 'true'
+            assert 45 < float(read('speed').split()[0]) < 65
+            assert abs(float(read('roll').split()[1]) - distance) < .16
+        capture('tyres')
+        click('stop="dry"')
         click('atmark')
         assert read('speed') == '0.0 km/h' and '31.57 m' in read('roll')
         click('stop="wet"')
@@ -76,6 +85,7 @@ def check(browser, offline):
         click('stop="half"')
         assert float(read('speed').split()[0]) > 70
         click('test="lift"')
+        assert lab.locator('[data-tyre="MC7"]').is_hidden()
         assert lab.locator('[data-atmark]').is_hidden()
         assert lab.locator('[data-kw="engineKw"]').is_hidden()
         click('test="weave"')

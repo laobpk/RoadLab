@@ -1,8 +1,8 @@
-# RoadLab 1.16
+# RoadLab 1.17
 
 一个可手动接管的驾驶与辅助驾驶仿真项目。在山海环线设置导航，让模拟车辆通过市区、山路和高速，或在实验场反复测试同一组车流。重点观察智驾何时松油、何时制动，以及什么情况下应该放弃变道。
 
-按 **O** 进入[主动超车实验](Trend.md)。让左后车从 100 米外加速，同步查看两套策略的油门、车速与回右道制动峰值。
+按 **O** 进入[主动超车实验](Trend.md)，选择「让快车先行」。改变与慢车的初始距离或再加一辆快车，比较两版智驾松油滑行、制动和并线的时机。底盘实验室也可按 [MC7 和 SC7 的湿地实测距离](Tyres.md)查看模拟车的剩余车速。
 
 ![后车加速工况对照](docs/trend-grid.jpg)
 
@@ -20,12 +20,13 @@ Windows 完整版使用 Python 3.11 和 Visual Studio C++ 构建工具。双击 
 
 | 场景 | 静态预览 | 完整版 | 观察重点 |
 | --- | --- | --- | --- |
-| [后车加速](Trend.md) | [进入](http://127.0.0.1:18790/drive.html?v=116&reaction=far&space=100&accel=3.7#passing) | [进入](http://127.0.0.1:18799/drive.html?v=116&reaction=far&space=100&accel=3.7#passing) | 对照提速时机与回右制动 |
+| [让快车先行](Trend.md) | [进入](http://127.0.0.1:18790/drive.html?v=117&reaction=follow&front=124#passing) | [进入](http://127.0.0.1:18799/drive.html?v=117&reaction=follow&front=124#passing) | 对照滑行时间、最低车速和并线净距 |
+| [后车加速](Trend.md) | [进入](http://127.0.0.1:18790/drive.html?v=117&reaction=far&space=100&accel=3.7#passing) | [进入](http://127.0.0.1:18799/drive.html?v=117&reaction=far&space=100&accel=3.7#passing) | 对照提速时机与回右制动 |
 | [绿带分流](Reserve.md) | [进入](http://127.0.0.1:18790/drive.html?v=114&split=reserve#split) | [进入](http://127.0.0.1:18799/drive.html?v=114&split=reserve#split) | 两侧都没有空间时，能否留出停车距离 |
 | [路口盲区](Sight.md) | [进入](http://127.0.0.1:18790/drive.html#sight) | [进入](http://127.0.0.1:18799/drive.html#sight) | 遮挡出现后、行人露头前的松油与制动 |
 | [高速超车](Reserve.md) | [进入](http://127.0.0.1:18790/drive.html?v=114&reserve=1#passing) | [进入](http://127.0.0.1:18799/drive.html?v=114&reserve=1#passing) | 取消超车后能否留在原车道跟车 |
 | [加速功率](Performance.md) | [进入](http://127.0.0.1:18790/drive.html#pull) | [进入](http://127.0.0.1:18799/drive.html#pull) | 按车速切换道路拟合、轮上测功及两组气象条件 |
-| [百公里制动](Performance.md) | [进入](http://127.0.0.1:18790/drive.html#stop100) | [进入](http://127.0.0.1:18799/drive.html#stop100) | 在同一距离对比干地、湿地与半刹 |
+| [百公里制动](Tyres.md) | [进入](http://127.0.0.1:18790/drive.html?v=117#stop100) | [进入](http://127.0.0.1:18799/drive.html?v=117#stop100) | 在同一距离对比干地、湿地与半刹 |
 
 ![2025 款 03 动力与风阻](docs/pull.jpg)
 
@@ -35,6 +36,7 @@ Windows 完整版使用 Python 3.11 和 Visual Studio C++ 构建工具。双击 
 
 ```powershell
 node --test test_drive_trend.mjs test_drive_trend_road.mjs test_drive_active_guard.mjs
+node --test test_drive_yield.mjs test_drive_yield_guard.mjs
 node --test test_drive_reserve.mjs test_drive_pass_reserve.mjs test_drive_sight.mjs
 node --test test_drive_power.mjs test_drive_brake100.mjs test_drive_dct.mjs
 ```

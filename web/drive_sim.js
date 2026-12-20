@@ -318,7 +318,7 @@ export class RoadTrip{
   const limit=this.limit=nav.point.limit||net.limit(t.a,t.b);
   this.passing.update(this,dt,near,profile);
   if(this.passing.indicator)this.laneMove=this.passing.indicator<0?'left':'right';
-  let action='人工驾驶',cmd=null,steer=input.steer||0;
+  let action='人工驾驶',cmd=null,steer=input.steer||0,rapidBrake=false;
   const v=Math.max(c.v,0);
   this.optical=false;
   if(this.auto){
@@ -337,7 +337,7 @@ export class RoadTrip{
    }
    let target=limit*profile.cruise;
    action=active?t.action==='right'?'右转':'左转':shiftNow?shiftNow.kind||'导航变道':this.passing.label||'巡航';
-   const approach=this.passing.approach;
+   const {approach,glide}=this.passing;
    const power=approach?Math.min(5,2*profile.accel):profile.accel;
    let bound=power,emergency=false,urgentStop=false;
    const slow=(speed,why)=>{
@@ -353,6 +353,10 @@ export class RoadTrip{
    if(regional)preview(this,nav,v,profile,slow);
    slow(this.passing.cap,'等待回归');
    if(approach)slow(approach.speed,this.passing.label);
+   if(glide){
+    slow(glide.speed,this.passing.label);
+    bound=Math.min(bound,glide.bound);
+   }
    if(turn){
     const curve=(t.action==='right'?4.2:5.6)*profile.corner;
     slow(Math.sqrt(curve*curve+Math.max(0,t.s-s-5)*profile.brake*1.42),active?'路口转向':'弯前减速');
@@ -387,10 +391,12 @@ export class RoadTrip{
       // as the normal follow target tries to close the last metre.
       slow(0,'跟车停车');
      }else if(this.passing.proactive&&same&&dz>0&&v>along&&(a.decel>2||along<.2)){
-      const braking=Math.min(this.wet?6:9,Math.max(3,(a.decel||0)*1.12));
+      const wetStop=this.passing.yieldFollow&&this.wet&&o.braking&&a.decel>2;
+      const braking=Math.min(this.wet?6:9,Math.max(wetStop?5.8:3,(a.decel||0)*1.12));
       const available=clear-3.5+along*along/(2*braking);
       if(available<v*.3+v*v/(2*5.6)){
        emergency=true;
+       rapidBrake||=wetStop&&this.passing.to==null;
        // Preserve steering authority during lateral motion. For an
        // imminent straight-line stop, request full dry braking instead.
        urgentStop||=!this.wet&&this.passing.to==null&&available<v*.34+v*v/(2*7.6);
@@ -416,7 +422,7 @@ export class RoadTrip{
      }
      if(dz>0&&(same||joining&&merge.s-s<v*1.7)){
       const desired=along+(clear-2.6-v*profile.headway)*.48;
-      if(!approach||approach.id!==o.id)slow(Math.min(Math.max(0,desired),Math.sqrt(Math.max(0,along**2+2*profile.brake*(clear-2.6)))),
+      if(!(approach&&approach.id===o.id||glide&&glide.id===o.id))slow(Math.min(Math.max(0,desired),Math.sqrt(Math.max(0,along**2+2*profile.brake*(clear-2.6)))),
        same?'跟车':'合流让行');
       if(clear<1.8+Math.max(0,v-along)*.52)emergency=true;
      }
@@ -491,7 +497,8 @@ export class RoadTrip{
   this.action=action;
   const old={x:c.x,z:c.z};
   const lastHeight=c.y||0,priorGas=c.throttle??0;
-  advanceVehicle(c,dt,steer,input.gas||0,input.brake||0,cmd,this.wet,this.setup,this.terrain,net.express,zone?.lift);
+  advanceVehicle(c,dt,steer,input.gas||0,input.brake||0,cmd,this.wet,this.setup,this.terrain,net.express,
+   zone?.lift||this.passing.glide?.lift,rapidBrake);
   // Summarise actual pedal output independently of planner intentions. A
   // driver already coasting on entry has no measured lift-off transition.
   if(street?.mid){

@@ -35,7 +35,15 @@ function run(dir,wet,fast){
   assert.equal(indicator,['signalLeft','left'].includes(phase)?-1:['signalRight','right'].includes(phase)?1:0);
   assert.equal(trip.laneMove,indicator<0?'left':indicator>0?'right':null);
   if(phase==='waiting'||phase==='signalLeft')assert.ok(car.roadR*dir>5.65);
-  if(phase==='left'&&fast)assert.ok((rear.roadS-car.roadS)*dir>30);
+  if(phase==='left'&&fast){
+   const gap=(rear.roadS-car.roadS)*dir-(rear.length+car.length)/2-Math.abs(car.centerForward);
+   // The first steering command now tracks a receding tail. Check real
+   // clearance there and the full front margin from first body overlap.
+   const angle=car.yaw-road.at(car.roadS).yaw;
+   const edge=dir*car.roadR-car.width/2-(car.length/2+Math.abs(car.centerForward))*Math.abs(Math.sin(angle));
+   assert.ok(gap>18);
+   if(edge<=4.275)assert.ok(gap>=Math.max(30,car.v*(wet?1.5:1.15)));
+  }
   if(phase==='right'||phase==='signalRight')assert.ok((car.roadS-lead.roadS)*dir>29);
   if(phase==='passing')assert.ok(car.roadR*dir<2.95);
   for(const a of actors){

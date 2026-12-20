@@ -86,6 +86,14 @@
 .ch-table button{margin:4px 0;background:#ffffff04;color:white}
 .ch-table span:first-child{text-align:left}
 #chassisLab [data-note]{margin:12px 0 0;font-size:13px;white-space:pre-line}
+.ch-tyres{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:13px}
+.ch-tyres>b{margin-right:10px}
+.ch-tyres>div,#chassisLab .ch-tyres button{display:grid;grid-template-columns:.78fr 1fr 1fr .92fr;text-align:right;width:100%;padding:6px 8px;font-size:12px}
+.ch-tyres>div{color:#a7b9c9}
+.ch-tyres>div :first-child,.ch-tyres strong{text-align:left}
+.ch-tyres button{margin-bottom:4px;background:#ffffff04}
+.ch-tyres button span:last-child{color:#ffca89}
+.ch-tyres small:last-child{display:block;margin-top:7px;line-height:1.55}
 #chassisLab [data-forces]{margin:12px 0 10px;display:grid;gap:7px}
 #chassisLab [data-forces]>div{display:grid;grid-template-columns:1fr auto;align-items:center;row-gap:6px;background:#ffffff08;border:1px solid #ffffff0d;border-radius:8px;padding:9px 12px;color:#c8d8e6;font-size:13px}
 #chassisLab [data-forces] b{color:#edf6ff;font:600 17px/1 Consolas,monospace}
