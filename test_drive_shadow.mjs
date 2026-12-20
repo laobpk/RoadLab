@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeNet,dist} from './web/drive_net.js';
 import {RoadTrip,standard} from './web/drive_sim.js';
+import {chassisSpec,selectChassis} from './web/drive_dynamics.js';
 import {fitShadow,legacyTrack,shadowRecorder,shadowTrial,validTrack} from './web/drive_shadow.js';
 
 const net=makeNet(),road=net.express,dt=1/60;
@@ -92,6 +93,31 @@ test('1.2 conversion isolates longest forward clean segment, rejecting city, con
  assert.ok(data.legacy&&Math.abs(fit.first-1500)<.02&&Math.abs(fit.last-1668)<.02);
  assert.ok(dist(fit.pose(6),point(1560,10))<.01);
 });
+test('the ascent importer never joins different cars or selects a longer run from another car',()=>{
+ const current=chassisSpec.id,other=current==='2025'?'2027':'2025';
+ const rows=legacy(100,36),ids=Array(18).fill(current);
+ for(const boundary of [other,null]){
+  assert.equal(legacyTrack(road,rows,[...ids,...Array(18).fill(boundary)]),null);
+ }
+ assert.equal(legacyTrack(road,rows,Array(36).fill(other)),null);
+ assert.equal(legacyTrack(road,rows,[current]),null);
+ const track=legacyTrack(road,[...legacy(100,75),...legacy(600,30),...legacy(1000,90)],
+  [...Array(75).fill(null),...Array(30).fill(current),...Array(90).fill(other)]);
+ assert.equal(track.modelId,current);
+ assert.ok(Math.abs(track.rows[0][1]-600)<.01);
+ assert.equal(legacyTrack(road,rows).modelId,null);
+ assert.equal(validTrack(road,{...track,modelId:'unknown'}),false);
+});
+
+test('a garage change between the last manual tick and save preserves the recorded model',()=>{
+ const model=chassisSpec.id,rec=shadowRecorder(road);
+ for(let i=0;i<=60;i++)rec.push(i/10,point(60+i,10));
+ try{
+  selectChassis(model==='2025'?'2027':'2025');
+  assert.equal(rec.finish().modelId,model);
+ }finally{selectChassis(model)}
+});
+
 test('spatial alignment survives the hairpins and stops before the summit parking point',()=>{
  // Exercise the recorder directly with deterministic simulator motion. There
  // is no manual input in this test and no track is stored in the browser.

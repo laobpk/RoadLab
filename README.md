@@ -1,8 +1,10 @@
-# RoadLab 1.18
+# RoadLab 1.19
 
 一个可手动接管的驾驶与辅助驾驶仿真项目。在山海环线设置导航，让模拟车辆通过市区、山路和高速，或在实验场反复测试同一组车流。重点观察智驾何时松油、何时制动，以及什么情况下应该放弃变道。
 
-从「选路线」进入[高速阵雨](Rain.md)。看 03 在望海大桥前提前松油、拉开跟车距离，在雨势减弱后逐步提速。底盘实验室的「百公里制动」可切换 [MC6 湿地假设](Tyres.md)。
+从「选路线」进入[驾驶余量](Evidence.md)，在同一辆车上逐步补全胎型和制动参考。拖动视距，观察何时需要改变速度。点「进入雨区」看前视画面、轮胎水雾和智驾决策。[驾驶风格](Styles.md)按车型与路况分开学习。
+
+[高速阵雨](Rain.md)保留原有预设，方便单独观察雨势变化。底盘实验室的「百公里制动」可切换 [MC6 湿地假设](Tyres.md)。
 
 ![距离积水段还有一百多米时，智驾已开始降速](docs/rain.jpg)
 
@@ -22,6 +24,8 @@ Windows 完整版使用 Python 3.11 和 Visual Studio C++ 构建工具。双击 
 
 | 场景 | 静态预览 | 完整版 | 观察重点 |
 | --- | --- | --- | --- |
+| [驾驶余量](Evidence.md) | [进入](http://127.0.0.1:18790/drive.html?v=119#margin) | [进入](http://127.0.0.1:18799/drive.html?v=119#margin) | 保持车辆相同，比较已知资料和熟悉程度 |
+| [前视实验](Evidence.md) | [进入](http://127.0.0.1:18790/drive.html?v=119#raincam) | [进入](http://127.0.0.1:18799/drive.html?v=119#raincam) | 观察阵雨、前方车辆带起的水雾和路面反光 |
 | [高速阵雨](Rain.md) | [进入](http://127.0.0.1:18790/drive.html?v=118#squall) | [进入](http://127.0.0.1:18799/drive.html?v=118#squall) | 观察前方雨势、智驾目标车速和目标跟车时距 |
 | [让快车先行](Trend.md) | [进入](http://127.0.0.1:18790/drive.html?v=117&reaction=follow&front=124#passing) | [进入](http://127.0.0.1:18799/drive.html?v=117&reaction=follow&front=124#passing) | 对照滑行时间、最低车速和并线净距 |
 | [后车加速](Trend.md) | [进入](http://127.0.0.1:18790/drive.html?v=117&reaction=far&space=100&accel=3.7#passing) | [进入](http://127.0.0.1:18799/drive.html?v=117&reaction=far&space=100&accel=3.7#passing) | 对照提速时机与回右制动 |
@@ -41,6 +45,7 @@ Windows 完整版使用 Python 3.11 和 Visual Studio C++ 构建工具。双击 
 node --test test_drive_trend.mjs test_drive_trend_road.mjs test_drive_active_guard.mjs
 node --test test_drive_yield.mjs test_drive_yield_guard.mjs
 node --test test_drive_weather.mjs test_drive_rain_traffic.mjs
+node --test test_drive_margin.mjs test_drive_styles.mjs test_drive_shadow.mjs
 node --test test_drive_reserve.mjs test_drive_pass_reserve.mjs test_drive_sight.mjs
 node --test test_drive_power.mjs test_drive_brake100.mjs test_drive_dct.mjs
 ```

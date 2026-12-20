@@ -323,7 +323,7 @@ export function createGarage(getTrip,notify,refresh,openWheel,bench){
   q('[data-title]').textContent=mode===0?paints[paint][0]:mode===1?'原始风洞模型':'第 500 步';
   q('[data-apply]').textContent=model!==chassisSpec.id?'驾驶这辆车':paint===paintIndex()?'返回驾驶':'应用车漆并返回';
   q('[data-lamp]').setAttribute('aria-pressed',String(!!car.braking));
-  q('[data-info]').textContent=mode===0?(is25?'运动升级包　·　碳纤维驭风尾翼　·　19 英寸轮圈　·　前驱湿式双离合　·　轮距 1597 mm':'参考 2027 款领克 03 宽体官图建模，车漆含自定义颜色。原算例使用的是另一套车身。'):
+  q('[data-info]').textContent=mode===0?(is25?'运动升级包　·　碳纤维驭风尾翼　·　19 英寸轮圈　·　'+spec.tireModel+' '+spec.serviceDescription+'（车主提供）　·　前驱湿式双离合　·　轮距 1597 mm':'参考 2027 款领克 03 宽体官图建模，车漆含自定义颜色。原算例使用的是另一套车身。'):
    '压力来自原始车身的计算网格。系数和阻力取第 401–500 步均值，仅供对照，未用于重建车的行驶阻力。';
   const stats=mode===0?[['车身长度',spec.length.toFixed(3)+' m'],['车身宽度',spec.width.toFixed(3)+' m'],['车高',spec.height.toFixed(3)+' m'],['轴距',spec.wheelbase.toFixed(3)+' m'],['三角面',fmt(trianglesFor(model))]]:
    [['车身壁面',fmt(field.faces)],['平均 Cd',field.Cd.toFixed(4)],['平均 CdA',field.CdA.toFixed(4)+' m²'],['平均阻力',(200*field.CdA).toFixed(1)+' N']];

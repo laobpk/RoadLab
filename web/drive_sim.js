@@ -5,6 +5,7 @@ import {createStreetSight} from './drive_sight.js';
 import {createObserver} from './drive_prediction.js';
 import {createPassing} from './drive_passing.js';
 import {selectWeather,weatherProfile} from './drive_weather.js';
+import {marginProfile} from './drive_margin.js';
 const mix=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*t*(10-15*t+6*t*t);
 const MAX=.62;
@@ -292,6 +293,7 @@ export class RoadTrip{
   const regional=nav.point.roadS!=null;
   const limit=this.limit=nav.point.limit||net.limit(t.a,t.b);
   profile=weatherProfile(this,dt,profile,limit);
+  profile=marginProfile(this,dt,profile,limit);
   this.turning=active||regional&&Math.abs(nav.point.curve)>.005;
   this.crossTrack=nav.error;
   // Perception may be occluded. Keep the physical scene intact for contacts.
@@ -346,6 +348,8 @@ export class RoadTrip{
    const {approach,glide}=this.passing;
    const power=approach&&!this.conditions?Math.min(5,2*profile.accel):profile.accel;
    if(this.conditions&&action==='巡航')action=this.conditions.reason+(target<v-.35?' · 降速':' · 巡航');
+   if(this.margin&&target<(this.conditions?.cruise??limit)-.05&&!this.passing.label&&!active&&!shiftNow)
+    action=this.margin.reason+(target<v-.35?' · 降速':' · 巡航');
    let bound=power,emergency=false,urgentStop=false;
    const slow=(speed,why)=>{
     if(speed<target){target=Math.max(0,speed);action=why}

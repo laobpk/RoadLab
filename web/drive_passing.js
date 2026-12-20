@@ -17,15 +17,28 @@ const labels={
 // An opt-in demonstration uses exactly the same planner as ordinary traffic.
 // Only the two independent vehicles below know their future cruise speed.
 export function makePassTraffic(road,car,fastRear=true,front=82){
+ return scriptedCars(road,car,false,fastRear,front);
+}
+
+// The lone car starts behind the ego on the inside lane. As the ego eases
+// off in the rain, its tyre spray enters both camera views.
+export function rainPasser(road,car){
+ return scriptedCars(road,car,true);
+}
+function scriptedCars(road,car,passingRain,fastRear,front){
  const dir=car.dir||1;
  const fleet=[];
  function add(id,lane,delta,v,tint){
   fleet.push({id,zone:'highway',type:'car',express:true,dir,tint,width:1.86,length:4.5,
    braking:false,indicator:0,v,roadS:car.roadS+dir*delta,roadR:dir*lane});
  }
- add('pass-lead',right,front,20,0xf3ca49);
- if(fastRear)add('pass-rear',left,-38,39,0x2a96ff);
+ if(passingRain)add('rain-car',left,-30,118/3.6,0xffbd41);
+ else{
+  add('pass-lead',right,front,20,0xf3ca49);
+  if(fastRear)add('pass-rear',left,-38,39,0x2a96ff);
+ }
  return (dt,time,ego)=>{
+  if(passingRain&&fleet[0].roadS>road.exit-20)return [];
   for(const a of fleet){
    const q=road.at(a.roadS,a.roadR);
    a.roadS+=dir*dt*a.v/Math.hypot(1-q.k*q.r,q.grade);
@@ -287,10 +300,10 @@ export function createPassing({rearPrediction=true,proactive=true,yieldFollow=pr
   const weather=trip.conditions;
   // Do not erase a path that has already crossed the lane line. Only
   // cancel before steering. Committed changes keep both gap checks.
-  if(weather?.hold){
+  if(weather?.hold||trip.margin?.hold){
    if(state.phase==='idle')return;
    if(state.phase==='waiting'||state.phase==='signalLeft'){
-    phase('cancel',weather.reason+' · 暂缓超车');return;
+    phase('cancel',(weather?.hold?weather.reason:trip.margin.reason)+' · 暂缓超车');return;
    }
   }
   const traffic=near.filter(n=>n.o.express&&n.o.type==='car'&&n.o.dir===dir);

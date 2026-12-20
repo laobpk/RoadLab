@@ -1,0 +1,72 @@
+#marginLab{width:min(94vw,925px);padding:25px 29px;background:linear-gradient(128deg,#172c39,#0b1520 68%);font-variant-numeric:tabular-nums;box-shadow:0 23px 96px #04090fa8}
+#marginLab .mg-kicker{font-size:11px;letter-spacing:2px;color:var(--a);font-weight:650}
+#marginTitle{font-size:27px;letter-spacing:.5px;margin:6px 0 0}
+#marginTitle span{font-size:14px;color:#a5bfd0;border-left:1px solid #65859680;padding-left:12px;margin-left:5px;font-weight:500}
+#marginLab p{margin:7px 0 17px}
+.mg-main{display:grid;grid-template-columns:minmax(305px,.87fr) 1.13fr;gap:16px}
+.mg-main section{background:#07131e80;border:1px solid #6799af3a;border-radius:15px;padding:19px}
+#marginLab h3{font-size:15px;margin:0;font-weight:650}
+#mgBasis{display:flex;gap:4px;margin-top:12px}
+#mgBasis button{flex:auto;font-size:12px;padding:10px 5px}
+#mgBasis button[aria-pressed=true]{color:#8cffe4;background:#1d4848;border-color:#70fce793}
+#marginLab .mg-controls label{padding:14px 0 7px;border:0;color:#c5d4df;font-size:13px}
+#marginLab .mg-controls label[for=mgUnfamiliar]{margin-bottom:18px;border-bottom:1px solid var(--line);padding-bottom:18px}
+#marginLab select{font-size:13px;min-width:120px;padding:6px 10px}
+.mg-controls input[type=checkbox]{width:17px;height:17px}
+.mg-controls input[type=range]{width:100%;margin:4px 0 8px;cursor:pointer}
+.mg-controls output{color:var(--a);font-size:16px;font-weight:600}
+#mgResults{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:11px}
+#mgResults article{background:#60ecd512;color:#7df5d8;padding:11px 14px 12px;border-radius:10px;font-size:12px}
+#mgResults article+article{background:#79adff14;color:#98c8ff}
+#mgResults strong{font-size:36px;line-height:1.37;letter-spacing:-1px}
+#mgResults small{font-size:11px}
+#mgDelta,.mg-deficit{color:#ffd292}
+.mg-sub{margin:17px 0 9px;font-size:13px}
+#mgMark{font-size:12px;color:#d3e4ed}
+.mg-lane{font-size:12px;margin:8px 0;color:#a8d4d4}
+.mg-lane+.mg-lane{color:#b2d2f6}
+.mg-bar{position:relative;height:10px;display:flex;background:#4c62714a;border-radius:3px;margin:6px 0 10px}
+.mg-bar em{position:absolute;width:2px;background:#fff;top:-4px;height:18px;box-shadow:0 0 6px #ffffff61}
+.mg-bar i:first-child{border-radius:3px 0 0 3px}
+.mg-bar i:nth-child(1),.mg-legend i:nth-child(1){background:#60e9ca}
+.mg-bar i:nth-child(2),.mg-legend i:nth-child(2){background:#6fa1da}
+.mg-bar i:nth-child(3),.mg-legend i:nth-child(3){background:#ffc27b;border-radius:0 3px 3px 0}
+.mg-legend{display:flex;align-items:center;color:#a4b8c7;font-size:11px}
+.mg-legend i{width:8px;height:8px;border-radius:2px;margin:0 6px 0 15px}
+.mg-legend i:first-child{margin-left:0}
+#marginLab #mgWhy{margin:12px 0 0;font-size:12px;line-height:1.6;min-height:3.2em}
+.mg-foot{padding:17px 0}
+.mg-foot small,.mg-rain small{line-height:1.7;color:#9bb1c0}
+.mg-foot button{min-width:94px}
+.mg-rain{border-top:1px solid var(--line);padding-top:15px}
+.mg-rain b{color:#a0d5ff;font-size:14px;margin-right:12px}
+#mgRain{color:#b5dcfa;border-color:#75b7f666;background:#6baef315;font-size:13px}
+#mgRain:hover{background:#6baef339}
+#marginHud{width:255px;text-align:left;padding:11px 14px;font-size:12px;color:#c6d8e6}
+#marginHud:hover{border-color:#64ffe0ba}
+#marginHud b,#marginHud .row:last-child span+span{color:var(--a)}
+#marginTarget{font-weight:600;color:#effbff}
+#marginCues{margin:8px 0;font-variant-numeric:tabular-nums}
+#marginCam{width:100%;border-radius:6px;margin-top:9px;display:block}
+body:has(#monitor:not([hidden])) #marginCam{display:none}
+@media(max-height:800px),(max-width:950px){
+ #marginHud{width:202px;padding:9px 11px;font-size:11px}
+ #marginLab{padding:17px 20px}.mg-main{gap:10px}.mg-main section{padding:14px}
+ .mg-foot{padding:12px 0}.mg-rain{padding-top:10px}
+}
+@media(max-width:780px){
+ #marginLab{padding:15px}.mg-main{grid-template-columns:1fr}
+ .mg-foot,.mg-rain,#journeys>.row,#journeys>.row>.row{flex-wrap:wrap}
+ .mg-foot>.row,.mg-foot button{flex:1}#mgResults article{padding:9px}
+ #mgBasis{flex-wrap:wrap}.mg-rain small{display:block}
+ #marginHud{width:172px}#marginCam{display:none}#marginCues{font-size:10px}
+}
+@media(max-height:660px){#marginCam{display:none}}
+@media(max-width:450px){
+ #marginLab .mg-kicker{letter-spacing:0;font-size:10px}
+ #marginLab #marginTitle{font-size:20px}#marginTitle span{font-size:12px;padding-left:7px;margin-left:0}
+ #marginClose{font-size:12px;padding:7px}#mgResults small{font-size:10px;display:block}
+ #mgResults strong{font-size:30px}#mgResults article{padding:7px}
+ #marginLab .mg-main section{padding:11px}
+}
+@media(max-width:450px){#marginHud{width:158px;padding:8px;font-size:10px}#marginHud .row{gap:2px}}

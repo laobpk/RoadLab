@@ -1,9 +1,10 @@
 // Local simulator controls. Only a saved Windows binding or an open preview
 // enables the local read-only input bridge.
 import {standard as defaultProfile} from './drive_sim.js';
+import {chassisSpec,vehicleSpecs} from './drive_dynamics.js';
 import {styleTrial} from './drive_style_bench.js';
 import {roadArt} from './drive_style_art.js';
-import {METRICS,roads,roadKey,readTags,packTags,splitRows,fitGroup,resolveStyle,allowedTag,scopes,guardStyle} from './drive_styles.js';
+import {METRICS,roads,roadKey,readTags,readModelIds,validModelIds,packTags,splitRows,fitGroup,resolveStyle,allowedTag,scopes,guardStyle} from './drive_styles.js';
 export {fit} from './drive_styles.js';
 export {styleTrial};
 const KEYS=['steer','gas','brake'], NAMES=['方向','油门','制动'], STORE='roadlab.drive.';
@@ -407,7 +408,7 @@ const wheelUI=`
  <div class="ri-foot"><span role="status" data-note></span><button class="ri-primary" data-save>保存并启用</button></div>`;
 const styleUI=`
  <div class="ri-body">
- <div class="ri-group ri-where"><span data-current></span><div class="ri-weather"><button data-road-wet="0">干地</button><button data-road-wet="1">湿地</button></div></div>
+ <div class="ri-group ri-where"><b data-style-car></b><span data-current></span><div class="ri-weather"><button data-road-wet="0">干地</button><button data-road-wet="1">湿地</button></div></div>
  <div class="ri-roads">${Object.keys(roads).map(key=>'<button data-road="'+key+'"><span class="ri-art">'+roadArt(key)+'</span><span><b>'+roads[key]+'</b><small></small></span></button>').join('')}</div>
  <div class="ri-group ri-source"><b data-selected></b><span data-filter></span></div>
  <div class="ri-fit"><div><b>风格参数</b><b>有效 / 所需</b><b>实测</b><b>建议</b><b>已应用</b></div><div data-metrics></div></div>
@@ -421,11 +422,11 @@ const styleUI=`
  <div class="ri-group ri-total"><b data-usage></b><label><input type="checkbox" data-record> 记录手动驾驶</label></div>
  <details class="ri-detail"><summary>记录来源与筛选规则</summary>
  <p data-origin></p>
- <label>回看范围　<select data-history-scope><option value="group">本组样本</option><option value="all">全部记录</option><option value="adverse">大雨与积水</option><option value="legacy">缺少路况</option><option value="trial">专项试验</option><option value="link">连接路段</option></select></label>
+ <label>回看范围　<select data-history-scope><option value="group">本组样本</option><option value="car">本车型全部</option><option value="adverse">本车 · 大雨与积水</option><option value="legacy">本车 · 缺少路况</option><option value="trial">本车 · 专项试验</option><option value="link">本车 · 连接路段</option><option value="unknown">车型未知</option><option value="all">全部记录</option></select></label>
  <div class="ri-trace"><canvas data-history width="1220" height="130" aria-label="近期手动驾驶曲线"></canvas><div><b data-history-count></b>　<span>车速</span>　<em>方向</em>　<i>刹车</i></div></div>
- <p>手动驾驶按 5 Hz 采样，接触时补记，所有路况合计保留最近 9,000 个。排除超限速、接触及其前后各 10 个采样点。只用本组数据，巡航、跟车、转弯取中位数，加速、制动取第 75 百分位。达到所需数量后，以有效数 ÷（有效数 ＋ 所需数）为权重，从默认值向测量值调整。样本不足的指标保留本组当前值。</p>
+ <p>手动驾驶按 5 Hz 采样，接触时补记，所有车型和路况合计保留最近 9,000 个。排除超限速、接触及其前后各 10 个采样点。只用同车型、同路段类型、同干湿条件的数据，巡航、跟车、转弯取中位数，加速、制动取第 75 百分位。达到所需数量后，以有效数 ÷（有效数 ＋ 所需数）为权重，从默认值向测量值调整。样本不足的指标保留本组当前值。</p>
  <div data-rules></div>
- <div data-legacy hidden><p>旧版全局风格保留在本机。可将它按当前限制复制到所选路况。</p><button data-copy>复制旧版参数到本组</button></div>
+ <div data-legacy hidden><p></p><button data-copy>复制旧版参数到本组</button></div>
  </details>
  <div class="ri-tools"><button data-export>导出驾驶记录</button><button data-import>载入记录</button><input type="file" accept=".json,application/json" hidden><button data-default>本组恢复默认</button><button data-clear>清空全部记录</button></div>
  </div>
@@ -435,7 +436,7 @@ export function createInput(){
  if(!document.querySelector('link[href$="drive_input.css"],style[data-file="drive_input.css"]')){
   const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('./drive_input.css',import.meta.url);document.head.append(css);
  }
- const wheel=dialog('方向盘与踏板','INPUT　/　外设校准',wheelUI),style=dialog('驾驶风格','DRIVER　/　按路况学习',styleUI);
+ const wheel=dialog('方向盘与踏板','INPUT　/　外设校准',wheelUI),style=dialog('驾驶风格','DRIVER　/　按车型与路况学习',styleUI);
  style.classList.add('ri-style');
  const w=s=>wheel.querySelector(s),s=q=>style.querySelector(q);
  if(location.protocol==='file:'){
@@ -830,34 +831,45 @@ export function createInput(){
 
  let rows=readLocal('rows',[]),record=readLocal('record',true);
  if(!Array.isArray(rows)||!rows.every(validRow))rows=[];
- let tags=readTags(rows,readLocal('roadtags',null));
- const applied={},saved=readLocal('styles.1',{}),legacy=readLocal('profile',null);
- for(const id of scopes)if(okProfile(saved?.[id]))applied[id]=guardStyle(saved[id],id.endsWith('.wet'));
- const profile=(road='city',wet=false)=>resolveStyle(applied,road,wet);
- const installed=(road,wet)=>Object.hasOwn(applied,roadKey(road,wet));
- const currentStyles=()=>Object.fromEntries(scopes.map(k=>[k,applied[k]?{...applied[k]}:null]));
+ const meta=readLocal('roadtags',null);
+ let tags=readTags(rows,meta),modelIds=readModelIds(rows,meta);
+ const unassigned=readLocal('styles.1',{}),legacy=readLocal('profile',null);
+ const profiles=Object.fromEntries(Object.keys(vehicleSpecs).map(model=>{
+  const saved=readLocal('styles.2.'+model,{}),applied={};
+  for(const id of scopes)if(okProfile(saved?.[id]))applied[id]=guardStyle(saved[id],id.endsWith('.wet'));
+  return [model,applied];
+ }));
+ // Garage changes take effect without a page reload. Always resolve the live chassis.
+ const activeStyles=()=>profiles[chassisSpec.id];
+ const profile=(road='city',wet=false)=>resolveStyle(activeStyles(),road,wet);
+ const installed=(road,wet)=>Object.hasOwn(activeStyles(),roadKey(road,wet));
+ const currentStyles=()=>Object.fromEntries(scopes.map(k=>[k,activeStyles()[k]?{...activeStyles()[k]}:null]));
  let selected='city',wet=false,here='city',hereWet=false,split;
  const groupId=()=>roadKey(selected,wet);
+ const oldProfile=()=>okProfile(unassigned[groupId()])?unassigned[groupId()]:legacy;
+ const byModel=()=>splitRows(rows,tags,modelIds,chassisSpec.id);
  const locationName=(road,rain)=>(roads[road]??(road==='trial'?'专项试验':'连接路段'))+' · '+(rain?'湿地':'干地');
  const label=()=>locationName(selected,wet);
- let acc=0,dirty=0,storageOK=true,fitResult;
+ let acc=0,dirty=0,storageOK=true,fitResult,lastModel;
  function flush(){
   if(!dirty)return;
-  storageOK=saveLocal('rows',rows)&&saveLocal('roadtags',packTags(rows,tags));
+  storageOK=saveLocal('rows',rows)&&saveLocal('roadtags',packTags(rows,tags,modelIds));
   if(storageOK)dirty=0;
  }
  window.addEventListener('pagehide',flush);
  document.addEventListener('visibilitychange',()=>{if(document.hidden){flush();unarm()}});
  function sample(dt,f){
   if(!record||!f.manual||modal()||!Number.isFinite(dt)||dt<=0){acc=0;return}
+  const model=chassisSpec.id;
+  if(lastModel!==model){lastModel=model;acc=0}
   acc+=Math.min(.2,dt);
   if(acc<.2-1e-7&&!f.collision)return;
-  if(f.collision&&acc<.2&&rows.at(-1)?.[12])return;
+  if(f.collision&&acc<.2&&rows.at(-1)?.[12]&&modelIds.at(-1)===model)return;
   acc=0;
   const row=FIELDS.map(k=>k==='turning'||k==='collision'?+!!f[k]:k==='gap'&&!Number.isFinite(f[k])?null:rounded(Number(f[k])));
   if(!validRow(row)||(f.speed<.15&&!f.collision&&f.gas<.05))return;
-  rows.push(row);tags.push(allowedTag(f.context)?f.context:'legacy');
-  if(rows.length>SAMPLE_LIMIT){rows.shift();tags.shift()}
+  rows.push(row);tags.push(allowedTag(f.context)?f.context:'legacy');modelIds.push(model);
+  if(rows.length>SAMPLE_LIMIT){rows.shift();tags.shift();modelIds.shift()}
   if(++dirty%30===0)flush();
   return true;
  }
@@ -874,7 +886,8 @@ export function createInput(){
  }
  function historyGraph(){
   const scope=s('[data-history-scope]').value;
-  const list=scope==='group'?split.groups[groupId()].all:scope==='all'?rows:rows.filter((_,i)=>tags[i]===scope);
+  const list=scope==='group'?split.groups[groupId()].all:scope==='all'?rows:
+   rows.filter((_,i)=>scope==='unknown'?modelIds[i]===null:modelIds[i]===chassisSpec.id&&(scope==='car'||tags[i]===scope));
   s('[data-history-count]').textContent=list.length>300?'最近 300 点 / 共 '+list.length+' 点':'共 '+list.length+' 点';
   graph(list);
  }
@@ -892,10 +905,13 @@ export function createInput(){
   s('[data-record]').checked=record;
   const {groups,skipped}=split,group=groups[groupId()],base=profile(selected,wet);
   const source=installed(here,hereWet)?'个人风格':here==='trial'?'专项参数':'默认风格';
+  const model=chassisSpec.id,count=modelIds.filter(id=>id===model).length,unknown=modelIds.filter(id=>id===null).length;
+  s('[data-style-car]').textContent='领克 03 · '+model+' 款';
   s('[data-current]').textContent='当前路段　'+locationName(here,hereWet)+'　/　'+source;
-  s('[data-usage]').textContent='本机共 '+rows.length.toLocaleString('en-US')+' 个样本';
-  s('[data-origin]').textContent='六组行程 '+Object.values(groups).reduce((n,g)=>n+g.all.length,0)+' 个。其余记录仅供导出和回看，其中大雨与积水 '+skipped.adverse+' 个，专项试验 '+skipped.trial+' 个，连接路段 '+skipped.link+' 个，缺少路况 '+skipped.legacy+' 个。';
-  s('[data-legacy]').hidden=!okProfile(legacy);
+  s('[data-usage]').textContent='本车型 '+count.toLocaleString('en-US')+' 点 · 本机共 '+rows.length.toLocaleString('en-US')+' 个样本'+(unknown?' · 车型未知 '+unknown+' 点仅回看':'');
+  s('[data-origin]').textContent='换车后分别学习和应用。其他车型 '+(rows.length-count-unknown)+' 点，车型未知 '+unknown+' 点，均不参与本车拟合。本车仅供回看和导出的记录有大雨与积水 '+skipped.adverse+' 点，专项试验 '+skipped.trial+' 点，连接路段 '+skipped.link+' 点，缺少路况 '+skipped.legacy+' 点。';
+  s('[data-legacy]').hidden=!okProfile(oldProfile());
+  s('[data-legacy] p').textContent='旧版'+(okProfile(unassigned[groupId()])?label():'全局')+'参数没有车型信息，已保留在本机。确认适用后可按当前限制复制到 '+model+' 款的'+label()+'。';
   for(const b of style.querySelectorAll('[data-road]')){
    const key=b.dataset.road;
    b.setAttribute('aria-pressed',String(selected===key));
@@ -923,16 +939,17 @@ export function createInput(){
   s('[data-trial]').textContent='对照试跑';
   s('[data-clear]').disabled=!rows.length;s('[data-clear]').textContent='清空全部记录';
   s('[data-export]').disabled=!rows.length;
-  status(!storageOK?'浏览器存储已满，请先导出记录。':msg||(fitResult.ready?'只应用到'+label()+'，样本不足的项目保留原值。':'按 F 接管驾驶，积累本组的巡航、跟车或过弯样本。'));
+  status(!storageOK?'浏览器存储已满，请先导出记录。':msg||(fitResult.ready?'仅应用到 '+model+' 款的'+label()+'，样本不足的项目保留原值。':'按 F 接管驾驶，换车后单独学习和应用。'));
   historyGraph();
  }
  s('[data-record]').onchange=e=>{record=e.target.checked;saveLocal('record',record);flush();status(record?'已启用手动记录。':'已暂停记录。')};
  function apply(next){
+  const applied=activeStyles();
   if(next)applied[groupId()]=guardStyle(next,wet);else delete applied[groupId()];
-  update(saveLocal('styles.1',applied)?label()+(next?'已启用个人风格。':'已恢复默认风格。'):'改动仅本次生效。');
+  update(saveLocal('styles.2.'+chassisSpec.id,applied)?chassisSpec.id+' 款 · '+label()+(next?'已启用个人风格。':'已恢复默认风格。'):'改动仅本次生效。');
  }
  s('[data-apply]').onclick=()=>{if(fitResult.ready)apply(fitResult.candidate)};
- s('[data-copy]').onclick=()=>{if(okProfile(legacy))apply(legacy)};
+ s('[data-copy]').onclick=()=>{if(okProfile(oldProfile()))apply(oldProfile())};
  s('[data-trial]').onclick=async()=>{
   const id=++trialId,canceled=()=>trialId!==id||!style.open;
   const button=s('[data-trial]'),panel=s('[data-comparison]');
@@ -961,12 +978,12 @@ export function createInput(){
  };
  s('[data-default]').onclick=()=>apply(null);
  s('[data-clear]').onclick=e=>{
-  if(e.target.textContent!=='确认清空'){e.target.textContent='确认清空';status('清空后无法恢复。已应用的风格仍保留。');return}
-  rows=[];tags=[];split=splitRows(rows,tags);dirty=1;flush();update('已清空驾驶风格样本。');
+  if(e.target.textContent!=='确认清空'){e.target.textContent='确认清空';status('将清空所有车型的记录，无法恢复。已应用的风格仍保留。');return}
+  rows=[];tags=[];modelIds=[];split=byModel();dirty=1;flush();update('已清空驾驶风格样本。');
  };
  s('[data-export]').onclick=()=>{
   const content=JSON.stringify({schema:'roadlab-manual-v1',hz:5,fields:FIELDS,rows,contexts:tags,
-   selected:groupId(),styles:currentStyles(),applied:profile(selected,wet),fit:fitResult});
+   modelIds,selectedModel:chassisSpec.id,selected:groupId(),styles:currentStyles(),applied:profile(selected,wet),fit:fitResult});
   const a=document.createElement('a');a.download='roadlab-manual-'+Date.now()+'.json';
   a.href=URL.createObjectURL(new Blob([content],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
  };
@@ -979,15 +996,18 @@ export function createInput(){
    const d=JSON.parse(await f.text());
    if(d.schema!=='roadlab-manual-v1'||d.hz!==5||JSON.stringify(d.fields)!==JSON.stringify(FIELDS)||!Array.isArray(d.rows)||!d.rows.length||d.rows.length>SAMPLE_LIMIT||!d.rows.every(validRow))throw Error();
    if(d.contexts!==undefined&&(!Array.isArray(d.contexts)||d.contexts.length!==d.rows.length||!d.contexts.every(allowedTag)))throw Error();
-   if(rows.length&&!confirm('载入将替换当前驾驶记录，已应用风格保持不变。是否继续？'))return;
-   rows=d.rows;tags=d.contexts??Array(rows.length).fill('legacy');split=splitRows(rows,tags);
-   dirty=1;flush();update(d.contexts?'已按路况重新拟合，已应用风格保持不变。':'旧记录缺少路况，已保留且未参与拟合。');
+   if(d.modelIds!==undefined&&!validModelIds(d.rows,d.modelIds))throw Error();
+   if(rows.length&&!confirm('载入将替换所有车型的驾驶记录，已应用风格保持不变。是否继续？'))return;
+   rows=d.rows;tags=d.contexts??Array(rows.length).fill('legacy');modelIds=d.modelIds??Array(rows.length).fill(null);
+   split=byModel();dirty=1;flush();
+   update(!d.contexts?'旧记录缺少路况，已保留且未参与拟合。':modelIds.every(id=>id===null)?
+    '旧记录缺少车型，已保留且未参与拟合。':'已按路况重新拟合本车数据，已应用风格保持不变。');
   }catch{status('文件无效。请选择本面板导出的 JSON 记录。')}
  };
  function openStyle(road='city',rain=false){
   if(modal())return;
   here=road;hereWet=wet=rain;selected=Object.hasOwn(roads,road)?road:'highway';
-  unarm();flush();split=splitRows(rows,tags);update();style.showModal();s('.ri-body').scrollTop=0;
+  unarm();flush();split=byModel();update();style.showModal();s('.ri-body').scrollTop=0;
  }
  return {openWheel,openT300,openStyle,read,unarm,wheelState,sample,flushSamples:flush,
   recording:()=>record,profile,installed,currentStyles,modal};

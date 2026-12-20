@@ -93,7 +93,7 @@ export function createView(canvas,net){
   let frame;
   if(capture){
    vehicle.hide();ribbon(trip,false);positionSensor(c);
-   world.update(0,trip.time,c,sensor);renderer.setRenderTarget(target);
+   world.update(0,trip.time,c,sensor,traffic.actors);renderer.setRenderTarget(target);
    renderer.render(scene,sensor);renderer.readRenderTargetPixels(target,0,0,640,360,pixels);
    for(let j=0;j<360;j++)image.data.set(pixels.subarray(j*2560,(j+1)*2560),2560*(359-j));
    ctx.putImageData(image,0,0);renderer.setRenderTarget(null);
@@ -101,7 +101,7 @@ export function createView(canvas,net){
   }
   const front=view==='driver'||view==='cabin';
   position(c,front);
-  const transition=world.update(dt,trip.time,c,cam);
+  const transition=world.update(dt,trip.time,c,cam,traffic.actors);
   vehicle.draw(trip,dt,cam,front,transition);ribbon(trip,showRoute);renderer.render(scene,cam);
   if(view==='cabin'){cockpit??=createCockpit(renderer);cockpit.draw(trip,transition)}
   return frame;
@@ -133,7 +133,7 @@ export function createView(canvas,net){
   traffic.setEncounter(()=>actors,actors,c);
   try{
    traffic.render(trip.time);ribbon(trip,false);vehicle.draw(trip,0,camera,eye);
-   world.setMood(trip.weather);world.update(0,trip.time,c,camera);renderer.render(scene,camera);
+   world.setMood(trip.weather);world.update(0,trip.time,c,camera,actors);renderer.render(scene,camera);
    canvas2d.getContext('2d').drawImage(canvas,0,0,W,H);
   }finally{traffic.setEncounter(null)}
  }

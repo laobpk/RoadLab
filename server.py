@@ -123,6 +123,7 @@ class Handler(BaseHTTPRequestHandler):
                      'drive_sim.js','drive_map.js','drive_net.js','drive_traffic.js','drive_input.js',
                      'drive_input.css','drive_world.js','drive_view.js','drive_highlands.js',
                      'drive_express.js','drive_guidance.js','drive_weather.js','drive_alpine.js','drive_alpine.css',
+                     'drive_margin.js','drive_margin_ui.js','drive_margin.css','drive_visibility.js','drive_spray.js',
                      'drive_cockpit.js','drive_lanes.js','drive_vehicle.js','drive_dynamics.js',
                      'drive_chassis.js','drive_chassis.css','drive_feedback.js','drive_feedback.css',
                      'drive_shadow.js','drive_shadow.css','drive_lk03_data.js','drive_contact.js',

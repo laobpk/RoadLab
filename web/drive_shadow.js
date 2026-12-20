@@ -1,7 +1,8 @@
 // Songlan ascent only. Time drives the translucent car. Road distance drives
 // the optional speed preference and all comparisons at a common location.
 import {clamp,wrap} from './drive_net.js';
-import {chassisSpec} from './drive_dynamics.js';
+import {chassisSpec,vehicleSpecs} from './drive_dynamics.js';
+import {readModelIds,validModelIds} from './drive_styles.js';
 
 const VERSION='roadlab.shadow.1',STORE='roadlab.shadow.ascent.1';
 const COLUMNS=['time','s','r','speed','headingError','steer','pitch','roll','heave','brake'];
@@ -28,13 +29,14 @@ function validStep(road,a,b){
  return dt>.04&&dt<.31&&ds>=0&&Math.abs(v-a[3])<=dt*15+.05&&
   Math.abs(Math.hypot(ds,r-a[2])-travel)<.19+.10*travel;
 }
-function pack(road,rows,legacy=false){
+function pack(road,rows,legacy,modelId){
  const data={schema:VERSION,route:'songlan-up',crest:round(road.crest,2),fields:COLUMNS,
-  legacy,rows,created:Date.now()};
+  legacy,modelId,rows,created:Date.now()};
  return validTrack(road,data)?data:null;
 }
 export function validTrack(road,data){
  return !!(data&&data.schema===VERSION&&data.route==='songlan-up'&&data.crest===round(road.crest,2)&&
+  (data.modelId==null||typeof data.modelId==='string'&&Object.hasOwn(vehicleSpecs,data.modelId))&&
   same(data.fields,COLUMNS)&&Number.isSafeInteger(data.created)&&data.created>0&&data.created<8640000000000000&&
   typeof data.legacy==='boolean'&&Array.isArray(data.rows)&&data.rows.length>=10&&data.rows.length<=MAX_ROWS&&
   data.rows.every((b,i,rows)=>validStep(road,rows[i-1],b))&&range(data.rows)>=MIN_LENGTH&&
@@ -43,14 +45,18 @@ export function validTrack(road,data){
 
 // 1.2 saved no yaw or route metadata. Project positions, split on gaps and
 // restarts, and infer heading from neighbours. Never bridge a rejected sample.
-export function legacyTrack(road,source){
+export function legacyTrack(road,source,modelIds=source?.modelIds){
  const rows=Array.isArray(source)?source:source?.schema==='roadlab-manual-v1'&&
    source.hz===5&&same(source.fields,LEGACY)?source.rows:null;
  if(!Array.isArray(rows)||rows.length>9000)return null;
+ if(modelIds!==undefined&&!validModelIds(rows,modelIds))return null;
  let best=[],chunk=[],origin=0,tainted=false,lastTime=null;
+ let model=null,bestModel=null;
  function flush(){
-  if(!tainted&&chunk.length>=10&&range(chunk)>range(best)){
-   best=chunk;
+  // Prefer a usable run from this car. Old unlabelled runs remain explicitly importable.
+  if(!tainted&&chunk.length>=10&&range(chunk)>=MIN_LENGTH&&
+    (model===bestModel?range(chunk)>range(best):model===chassisSpec.id)){
+   best=chunk;bestModel=model;
    for(let i=0;i<best.length;i++){
     const a=best[Math.max(0,i-1)],b=best[Math.min(i+1,best.length-1)];
     best[i][4]=round(clamp(Math.atan2(b[2]-a[2],Math.max(.03,b[1]-a[1])),-.6,.6));
@@ -58,7 +64,10 @@ export function legacyTrack(road,source){
   }
   chunk=[];tainted=false;
  }
- for(const r of rows){
+ for(const [i,r] of rows.entries()){
+  const id=modelIds?.[i]??null;
+  if(id!==model){flush();model=id}
+  if(id!==null&&id!==chassisSpec.id)continue;
   if(!Array.isArray(r)||r.length!==LEGACY.length||
     !r.every((v,i)=>i===8&&v===null||Number.isFinite(v)&&Math.abs(v)<1e9)||
     r[0]<0||Math.abs(r[5])>1||r[9]<=0||![0,1].includes(r[11])||
@@ -80,7 +89,7 @@ export function legacyTrack(road,source){
   chunk.push(row);
  }
  flush();
- return pack(road,best,true);
+ return pack(road,best,true,bestModel);
 }
 
 function interpolate(rows,col,q){
@@ -133,7 +142,7 @@ export function fitShadow(road,data){
 }
 
 export function shadowRecorder(road){
- const rows=[];
+ const rows=[],modelId=chassisSpec.id;
  let origin=null,failed=false;
  function push(t,car,brake=0,collision=false){
   if(failed)return false;
@@ -152,7 +161,7 @@ export function shadowRecorder(road){
   if(!validStep(road,rows.at(-1),row)){failed=true;return false}
   rows.push(row);return true;
  }
- return {push,finish:()=>failed?null:pack(road,rows.slice()),get distance(){return range(rows)},
+ return {push,finish:()=>failed?null:pack(road,rows.slice(),false,modelId),get distance(){return range(rows)},
   get seconds(){return rows.at(-1)?.[0]||0},get full(){return rows.length>=MAX_ROWS}};
 }
 
@@ -267,11 +276,11 @@ export function createShadow(net,start){
  }
  function add(data){
   if(!validTrack(road,data))return '没有检测到连续 40 米的有效上山轨迹。原有记录已保留。';
-  const duplicate=tracks.findIndex(t=>same(t.rows,data.rows));
+  const duplicate=tracks.findIndex(t=>(t.modelId??null)===(data.modelId??null)&&same(t.rows,data.rows));
   if(duplicate>=0){selected=duplicate;return '已选中相同的历史轨迹。'}
   if(tracks.length>=MAX_TRACKS)return '已存满 6 段。请先导出并移除一段。';
   // Store only declared fields from an import.
-  const clean=pack(road,data.rows,data.legacy);clean.created=data.created;
+  const clean=pack(road,data.rows,data.legacy,data.modelId??null);clean.created=data.created;
   tracks.unshift(clean);selected=0;persist();
   return (data.legacy?'已提取最长的连续上山段':'已添加上山轨迹')+' · '+meters(range(data.rows))+'。';
  }
@@ -282,7 +291,7 @@ export function createShadow(net,start){
   $('record').textContent=live?recording?'结束并保存':'结束对照':'开始录制';
   $('record').disabled=!live&&tracks.length>=MAX_TRACKS;
   $('list').replaceChildren(...tracks.map((d,i)=>new Option(
-   (d.legacy?'1.2 样本':'手动')+' · '+meters(range(d.rows))+' · '+
+   (d.modelId??'车型未知')+' · '+(d.legacy?'驾驶样本':'手动')+' · '+meters(range(d.rows))+' · '+
    new Date(d.created).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}),i)));
   if(!data)$('list').add(new Option('暂无已保存的轨迹','0'));
   $('list').value=String(selected);
@@ -290,6 +299,8 @@ export function createShadow(net,start){
   for(const key of ['legacy','import'])$(key).disabled=live||tracks.length>=MAX_TRACKS;
   $('empty').hidden=!!fit;$('actual').hidden=!result;
   $('apply').checked=false;
+  const different=data?.modelId!=null&&data.modelId!==chassisSpec.id;
+  if(different)$('apply').disabled=true;
   plot($('chart'),fit,result?.last.actual);
   $('counts').replaceChildren();
   if(fit){
@@ -311,9 +322,15 @@ export function createShadow(net,start){
    }else text+='。以相同天气与风格分别试跑两次，可比较学习前后的速度误差。';
    $('summary').textContent=text;
   }
-  status(message||(live?'关闭窗口继续，或在上方结束本次记录与对照。':'录制和试跑均从新行程开始，关闭其他车流。影子车不参与碰撞。'));
+  status(different?'当前驾驶 '+chassisSpec.id+' 款。这段 '+data.modelId+' 款轨迹仅可基准对照，切回原车型后可学习车速。':
+   message||(live?'关闭窗口继续，或在上方结束本次记录与对照。':'录制和试跑均从新行程开始，关闭其他车流。影子车不参与碰撞。'));
  }
+ let panelModel;
  function open(message=''){
+  if(panelModel!==chassisSpec.id){
+   panelModel=chassisSpec.id;results.clear();
+   selected=Math.max(0,tracks.findIndex(t=>t.modelId===panelModel));
+  }
   paint(typeof message==='string'?message:'');
   if(!dialog.open)dialog.showModal();
  }
@@ -327,7 +344,7 @@ export function createShadow(net,start){
  function begin(recording){
   const data=tracks[selected],fit=recording?null:fitShadow(road,data);
   if(!recording&&!fit)return;
-  const learned=!recording&&$('apply').checked;
+  const learned=!recording&&!$('apply').disabled&&$('apply').checked;
   dialog.close();
   const trip=start({solo:recording,startS:fit?.first??FIRST,speed:fit?Math.min(60/3.6,fit.raw[0]):0});
   session={trip,route:trip.route,data,fit,learned,started:trip.time,brake:0,updated:-1,
@@ -355,9 +372,11 @@ export function createShadow(net,start){
  };
  $('legacy').onclick=()=>{
   try{
-   const data=legacyTrack(road,JSON.parse(localStorage.getItem('roadlab.drive.rows')));
+   const rows=JSON.parse(localStorage.getItem('roadlab.drive.rows'));
+   const meta=JSON.parse(localStorage.getItem('roadlab.drive.roadtags'));
+   const data=Array.isArray(rows)&&legacyTrack(road,rows,readModelIds(rows,meta));
    if(data)paint(add(data));
-   else status('当前网址没有合格的上山样本。若 1.2 使用其他端口，请在原网址「驾驶风格」导出人工样本，再导入 JSON。');
+   else status('未找到当前车型或旧版的有效上山样本。可在原网址「驾驶风格」导出人工样本，再导入 JSON。');
   }
   catch{status('无法读取本机 1.2 样本。')}
  };

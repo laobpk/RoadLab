@@ -322,10 +322,11 @@ export function makeTraffic(scene,net){
   const obj=actor('ped',p,.55,.54,1.2+.6*random());
   walkers.push({obj,a,b,lane:side*11.5,pos:s,dir:1,length,speed:obj.v,phase:random()*6});
  }
- let density=1,delivery=null;
- function reset(level=density,route='city',variant='truck'){
+ let density=1,delivery=null,sceneTraffic=null,extras=null;
+ function reset(level=density,route='city',variant='truck',scripted=null){
   temper.reset();
   delivery=route==='sight'?deliveryScene(net,variant):null;
+  sceneTraffic=scripted;extras=null;
   encounter=suspended=null;
   density=Number.isFinite(level)?clamp(level,0,1):density;
   seed=772991;
@@ -531,6 +532,10 @@ export function makeTraffic(scene,net){
     v:ego.v,length:ego.length,width:ego.width,type:ego.type};
   }
   actors.length=cityCount;
+  if(sceneTraffic){
+   extras=sceneTraffic(dt,time,ego);
+   actors.push(...extras);
+  }
   delivery?.update(time+dt);
   for(const w of walkers)stepWalker(w,dt,time,ego);
   for(const d of drivers)plan(d,dt,time,ego);
@@ -542,7 +547,7 @@ export function makeTraffic(scene,net){
  },render(time){
   if(!graphics)return;
   if(encounter)graphics([],[],focus,time,null,actors);
-  else graphics(drivers,walkers,focus,time,express?.fleet,delivery?.actors);
+  else graphics(drivers,walkers,focus,time,express?.fleet,extras??delivery?.actors);
  }};
 }
 

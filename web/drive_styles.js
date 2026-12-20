@@ -1,4 +1,5 @@
 import {standard as defaultProfile} from './drive_sim.js';
+import {vehicleSpecs} from './drive_dynamics.js';
 
 const bounded=(v,a,b)=>Math.min(b,Math.max(a,v));
 const rounded=v=>Number(v.toFixed(3));
@@ -11,7 +12,7 @@ export const METRICS=[
  ['corner','转弯倍率','×',.7,1.18,8,.5,'转弯横向加速度与 2.5 m/s² 比值的平方根']
 ];
 export function fit(rows){return calculate(rows,collisionWindow(rows))}
-function collisionWindow(rows,tags){
+function collisionWindow(rows,tags,modelIds){
  const unsafe=new Set();
  const isolated=i=>tags&&(tags[i]==='trial'||tags[i]==='legacy');
  rows.forEach((r,i)=>{
@@ -19,7 +20,7 @@ function collisionWindow(rows,tags){
   unsafe.add(i);
   for(const dir of [-1,1])for(let d=1;d<=10;d++){
    const j=i+dir*d;
-   if(!rows[j]||isolated(j))break;
+   if(!rows[j]||isolated(j)||modelIds?.[j]!==modelIds?.[i])break;
    unsafe.add(j);
   }
  });
@@ -71,18 +72,29 @@ function rowStamp(rows){
  for(let i=0;i<json.length;i++)state=(Math.imul(31,state)+json.charCodeAt(i))|0;
  return state;
 }
-export function packTags(rows,tags){return {stamp:rowStamp(rows),tags}}
+const knownModel=id=>typeof id==='string'&&Object.hasOwn(vehicleSpecs,id);
+export function validModelIds(rows,ids){
+ return Array.isArray(ids)&&ids.length===rows.length&&ids.every(id=>id===null||knownModel(id));
+}
+export function packTags(rows,tags,modelIds){return {stamp:rowStamp(rows),tags,modelIds}}
 export function readTags(rows,meta){
  return Array.isArray(meta?.tags)&&meta.tags.length===rows.length&&meta.tags.every(allowedTag)&&
   meta.stamp===rowStamp(rows)?meta.tags:Array(rows.length).fill('legacy');
 }
-export function splitRows(rows,tags){
+// Never infer a car from the currently open garage, even on old single-car exports.
+export function readModelIds(rows,meta){
+ return validModelIds(rows,meta?.modelIds)&&meta.stamp===rowStamp(rows)?meta.modelIds:Array(rows.length).fill(null);
+}
+export function splitRows(rows,tags,modelIds,modelId){
  const groups=Object.fromEntries(scopes.map(id=>[id,{all:[],usable:[],collision:0,speeding:0}]));
  const skipped={trial:0,legacy:0,link:0,adverse:0};
+ const scoped=modelIds!==undefined||modelId!==undefined;
+ if(scoped&&(!knownModel(modelId)||!validModelIds(rows,modelIds)))return {groups,skipped};
  // Mask in time order before splitting. A collision just beyond a road
  // boundary must also exclude the approach on the preceding segment.
- const unsafe=collisionWindow(rows,tags);
+ const unsafe=collisionWindow(rows,tags,modelIds);
  rows.forEach((r,i)=>{
+  if(scoped&&modelIds[i]!==modelId)return;
   const tag=tags[i],g=Object.hasOwn(groups,tag)?groups[tag]:null;
   if(!g){skipped[Object.hasOwn(skipped,tag)?tag:'legacy']++;return}
   g.all.push(r);

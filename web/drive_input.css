@@ -123,6 +123,8 @@ dialog.ri-style{width:min(832px,96vw);background:linear-gradient(142deg,#112333,
 .ri-style .ri-title,.ri-style .ri-foot{background:#101e2a}
 .ri-style .ri-foot span{color:#b3c9da}
 .ri-style .ri-where{font-size:13px;color:#cadbe8;margin-bottom:10px}
+.ri-style [data-style-car]{color:var(--ri);white-space:nowrap}
+.ri-style [data-current]{flex:1 1 auto}
 .ri-weather{display:flex;padding:3px;border-radius:8px;background:#07121d}
 .ri-style .ri-weather button{background:transparent;border:none;padding:5px 16px;color:#a7bdcf}
 .ri-style .ri-weather [aria-pressed=true]{color:#b9faea;background:#224443}
@@ -145,7 +147,7 @@ dialog.ri-style{width:min(832px,96vw);background:linear-gradient(142deg,#112333,
 .ri-style .ri-compare{padding:11px 13px;border:1px solid #2d4254;border-radius:10px;background:#0c1823}
 .ri-style .ri-compare p{margin:3px 0 0;font-size:12px}
 .ri-style .ri-total{margin-top:15px;font-size:13px;color:#c1d3e0}
-.ri-style .ri-total label{display:flex;align-items:center;gap:5px;cursor:pointer}
+.ri-style .ri-total label{display:flex;align-items:center;gap:5px;cursor:pointer;white-space:nowrap}
 .ri-style [data-clear]{margin-left:auto}
 @media(max-height:805px) and (min-width:681px){
  .ri-style :is(.ri-title,.ri-foot,.ri-body){padding-block:9px}

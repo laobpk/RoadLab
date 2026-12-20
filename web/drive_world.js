@@ -1,6 +1,7 @@
 import * as T from './three.js';
 import {junctionHalf} from './drive_net.js';
 import {buildHighlands} from './drive_highlands.js';
+import {tyreSpray} from './drive_spray.js';
 
 // A locally generated coastal district. Metres, X east, Z south.
 const PI=Math.PI, tau=PI*2, sin=Math.sin, cos=Math.cos, clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
@@ -492,7 +493,8 @@ export function makeWorld(scene,net){
   fragmentShader:`varying float fade;
    void main(){gl_FragColor=vec4(.79,.89,.96,fade);}`
  }));
- rain.frustumCulled=false;scene.add(rain);
+ rain.frustumCulled=false;rain.renderOrder=3;scene.add(rain);
+ const spray=tyreSpray(scene,net.express,uniforms);
  const doors=(net.express?.portals||[]).flatMap(pair=>pair.map((s,i)=>{
   const p=net.express.at(s),dir=i?1:-1;
   return {x:p.x,z:p.z,nx:dir*sin(p.yaw),nz:-dir*cos(p.yaw)};
@@ -533,7 +535,7 @@ export function makeWorld(scene,net){
   mood=name;
  }
  setMood('sunset');
- function update(dt,time,ego,camera){
+ function update(dt,time,ego,camera,actors=[]){
   // Use the simulation clock. A sensor pass and a display pass at the
   // same instant must not advance the blend twice, even in fast-forward.
   if(transition){
@@ -549,6 +551,7 @@ export function makeWorld(scene,net){
    }
   }
   uniforms.time.value=time;
+  spray(actors,ego,shower);
   beam.value.set(ego.x,ego.z,Math.sin(ego.yaw),-Math.cos(ego.yaw));
   const p=camera.position;sky.position.copy(p);sky.scale.setScalar(camera.far*.86);
   if(highlands){

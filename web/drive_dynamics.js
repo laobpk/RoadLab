@@ -23,7 +23,7 @@ function spec(data){
 export const vehicleSpecs=Object.freeze({
  '2025':spec({id:'2025',length:4.684,width:1.843,height:1.460,mass:1560,wheelbase:2.730,
   track:1.597,radius:.32705,frontOverhang:.891,rearOverhang:1.063,
-  tire:'245/35 R19',tireModel:'MC6',grossMassKg:1980,ratedAxleLoadsKg:Object.freeze([1030,950]),
+  tire:'245/35 R19',tireModel:'MC6',serviceDescription:'93Y',grossMassKg:1980,ratedAxleLoadsKg:Object.freeze([1030,950]),
   approachDeg:14,departureDeg:18,combinedFuelL100km:6.8,
   drive:'FWD',displacementCc:1969,cylinders:4,maxPowerKw:187,powerRpm:5500,
   maxTorqueNm:350,torqueRpm:Object.freeze([1800,4800]),designKmh:215}),

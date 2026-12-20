@@ -23,6 +23,10 @@ import {createBlindTrial} from './drive_blind.js';
 import {createBlindUI} from './drive_blind_ui.js';
 import {createOvertake,createPassTrial} from './drive_overtake.js';
 import {selectWeather,isWetWeather,rainZones,rainDistance} from './drive_weather.js';
+import {observeFront,rainDemo} from './drive_margin.js';
+import {createMarginUI} from './drive_margin_ui.js';
+import {visibilityFromPixels} from './drive_visibility.js';
+import {rainPasser} from './drive_passing.js';
 
 const $=id=>document.getElementById(id),DT=1/60;
 const put=(id,text)=>{if($(id).textContent!==text)$(id).textContent=text};
@@ -44,7 +48,7 @@ const benchRoute=()=>({'#liftoff':'lift','#stop100':'stop100','#pull':'pull','#d
 const benchStart=benchRoute();
 const labStart=location.hash==='#chassis'||!!benchStart;
 // A link to a DCT experiment selects its test car for this tab only.
-if(benchStart||location.hash==='#squall')selectChassis('2025');
+if(benchStart||['#squall','#margin','#raincam'].includes(location.hash))selectChassis('2025');
 const coastStart=location.hash==='#coast';
 const mergeStart=location.hash==='#merge',blindStart=location.hash==='#blind';
 const styleStart=location.hash==='#style';
@@ -60,6 +64,7 @@ const firstJourney=coastStart||mergeStart||proofStart||passingStart?'highway':la
 put('boot','正在准备行程和底盘…');
 let trip=new RoadTrip(net,23,firstJourney),view,nav,idx=0,paused=false,last=0,acc=0,prev=0,manualSteer=0;
 const feedback=createFeedback(),shadow=createShadow(net,startShadow);
+const marginUI=createMarginUI(startMargin);
 const chassis=createChassis(()=>trip,toast,feedback.recent);
 const contact=createContact();
 function openT300(){
@@ -160,7 +165,7 @@ function toast(msg){
  clearTimeout(noteTimer);put('message',msg);$('message').hidden=false;
  noteTimer=setTimeout(()=>$('message').hidden=true,2500);
 }
-function modal(){return split.modal()||blindUI.modal()||proof.modal()||overtake.modal()||mergeUI.modal()||input.modal()||chassis.modal()||garage.modal()||shadow.modal()||feedback.modal()||contact.modal()||$('map').open||$('options').open||$('journeys').open||$('coast').open}
+function modal(){return $('marginLab').open||split.modal()||blindUI.modal()||proof.modal()||overtake.modal()||mergeUI.modal()||input.modal()||chassis.modal()||garage.modal()||shadow.modal()||feedback.modal()||contact.modal()||$('map').open||$('options').open||$('journeys').open||$('coast').open}
 function pause(on){
  paused=on;keys.clear();acc=0;
  $('veil').hidden=!paused;put('pause',on?'▶ 继续':'Ⅱ 暂停');
@@ -177,15 +182,23 @@ function reread(){
 }
 function syncStreet(){
  trip.sightKind=trip.expedition==='sight'?$('sightKind').value:null;
- view.traffic.reset(+$('density').value,trip.expedition,trip.sightKind);
+ const passer=trip.evidenceMode?.visual?rainPasser(net.express,trip.car):null;
+ view.traffic.reset(+$('density').value,trip.expedition,trip.sightKind,passer);
 }
-function reset(tour=false,key=null,solo=false,shadowRun=false){
+function startMargin(config){
+ leaveTrial();input.unarm();
+ selectChassis('2025');
+ reset(false,'squall',false,false,config);
+ history.replaceState(null,'',config.visual?'#raincam':'#margin');
+}
+function reset(tour=false,key=null,solo=false,shadowRun=false,experiment=null){
  shadow.reset();contact.reset();measurements=[];
  if(!shadowRun&&densityBeforeShadow!==null){
   $('density').value=densityBeforeShadow;densityBeforeShadow=null;
  }
  tourIndex=tour?0:-1;
  const previous=trip;
+ if(!tour&&key===null)experiment=previous.evidenceMode;
  trip=new RoadTrip(net,tour?net.places[0].node:23,tour?'city':key??previous.expedition);
  if(!trip.rainCourse&&densityBeforeRain!==null){
   if(shadowRun)densityBeforeShadow=densityBeforeRain;
@@ -193,6 +206,12 @@ function reset(tour=false,key=null,solo=false,shadowRun=false){
   densityBeforeRain=null;
  }
  initWeather();
+ if(experiment){
+  trip.evidenceMode={...experiment};
+  selectWeather(trip,experiment.weather);setSky(trip.weather);
+  $('density').value='0';
+ }
+ $('density').disabled=!!experiment;
  trip.setup=previous.setup;trip.terrain=previous.terrain;
  if(!tour&&key===null&&trip.goal!==previous.goal)trip.navigate(previous.goal);
  if(solo)trip.toggle(false);
@@ -224,7 +243,7 @@ function rejoin(){
  shadow.reset();
  trip.recover();keys.clear();toast('已复位到附近车道');
 }
-const roadNow=()=>trial||trip.rainCourse||shadow.active(trip)?'trial':roadContext(net.express,trip.car.roadS);
+const roadNow=()=>trial||trip.rainCourse||trip.evidenceMode||shadow.active(trip)?'trial':roadContext(net.express,trip.car.roadS);
 const wetNow=()=>isWetWeather($('sky').value);
 const rainStrip=$('rainStrip');
 for(let i=0;i<rainZones.length;i++){
@@ -245,7 +264,7 @@ function weatherHud(){
   w.hold?'暂缓超车':trip.time<w.holdUntil?'观察路况':w.film?'MC6 假设 +'+w.film+'%':'低附着';
  put('rainNext',next);
  put('rainPace',trip.auto?'智驾目标 '+Math.round(trip.target*3.6)+' km/h':'人工驾驶');
- put('rainGap','目标时距 '+w.headway.toFixed(1)+' s');
+ put('rainGap','目标时距 '+(trip.margin?.headway??w.headway).toFixed(1)+' s');
 }
 function openStyle(){
  if(location.hash==='#style')history.replaceState(null,'','#'+trip.expedition);
@@ -254,6 +273,7 @@ function openStyle(){
 function hud(){
  const c=trip.car,t=trip.next;
  weatherHud();
+ marginUI.hud(trip);
  mergeUI.update(trip,trial?.pass||trial?.blind?null:trial);
  blindUI.update(trip,trial);
  $('sightChoices').hidden=!!trial||trip.expedition!=='sight';
@@ -362,9 +382,10 @@ function step(dt,pad){
   log.push([trip.time,c.x,c.z,c.yaw,c.v,c.accel,c.steer,trip.auto,trip.action,trip.gap,trip.goal,c.y,c.grade,c.lateral,c.roadS,c.roadR,trip.limit,trip.optical,context,
     trip.sight?.show?{room:trip.sight.room,occluded:trip.sight.blind,cover:trip.sight.cover,lift:trip.sight.lift,
      state:trip.sight.label,subject:trip.sight.subject?.type??null,wet:trip.sight.wet,night:trip.sight.night}:null,
-    {name:trip.weather,film:w?.film||0,grip:c.friction,headway:w?.headway??profile.headway,
-     ceiling:w?.ceiling??trip.limit,cruise:w?.cruise??trip.limit*profile.cruise,target:trip.auto?trip.target:null,
-     preview:w?.preview??false,ahead:w?.upcoming?w.route.distance:null,hold:w?.hold??false}]);
+    {name:trip.weather,film:w?.film||0,grip:c.friction,headway:trip.margin?.headway??w?.headway??profile.headway,
+     ceiling:w?.ceiling??trip.limit,cruise:trip.margin?.cruise??w?.cruise??trip.limit*profile.cruise,target:trip.auto?trip.target:null,
+     preview:w?.preview??false,ahead:w?.upcoming?w.route.distance:null,hold:!!(w?.hold||trip.margin?.hold),
+     margin:trip.margin??undefined}]);
   measurements.push([trip.time,trip.setup,trip.terrain,trip.wet,c.pitch,c.roll,c.heave,c.vertical,c.alignTorque,
    c.wheelLoad.slice(),c.wheelTravel.slice(),c.wheelSlip.slice(),c.wheelRoad.slice(),c.modelId,c.driveGear,c.rpm,c.totalRatio,c.transferRatio,c.wheelTorque,c.shiftPhase,
    c.throttle,c.braking,c.aeroN,c.rollingN,c.gradeN,c.overrunN]);
@@ -375,7 +396,7 @@ const vision=g=>{
  const raw=document.createElement('canvas');raw.width=640;raw.height=360;
  const ctx=raw.getContext('2d',{willReadFrequently:true});
  const still=document.createElement('canvas');still.width=640;still.height=360;
- return async(img,serial,now)=>{
+ return async(img,serial,now,watch,capture)=>{
   const time=trip.time;
   ctx.drawImage(img,0,0);
   switch($('lens').value){
@@ -390,7 +411,13 @@ const vision=g=>{
     ctx.fillStyle=glow;ctx.fillRect(0,0,640,360);break;
    }
   }
-  const reading=lanes={time,...lanesFromPixels(ctx.getImageData(0,0,640,360).data,trip.car.v)};
+  const pixels=ctx.getImageData(0,0,640,360);
+  if(watch){
+   observeFront(trip,visibilityFromPixels(pixels));
+   marginUI.frame(raw);
+  }
+  if(!capture)return;
+  const reading=lanes={time,...lanesFromPixels(pixels.data,trip.car.v)};
   if(processing||now<due)return;
   processing=true;due=now+320;
   still.getContext('2d').drawImage(raw,0,0);
@@ -514,9 +541,10 @@ function loop(now){
    wheelbase:chassisSpec.wheelbase,engine:engine.value,window:+pane.value/100,
    view:views[idx],rainIntensity:trip.conditions?.levelRain,rate:+$('rate').value});
  const capture=!trial&&sensor&&!stopped&&(now>=due&&!processing||$('optical').checked&&trip.time>=opticalDue);
+ const watch=trip.evidenceMode?.visual&&!stopped&&(!trip.eye||trip.time-trip.eye.time>=.16);
  if(!blindUI.modal()&&(!stopped||!prev)){
-  const img=view.draw(trip,dt,capture,!trial?.blind&&$('line').checked&&!document.body.classList.contains('clean'));
-  if(img){opticalDue=trip.time+.08;recognize(img,rev,now)}
+  const img=view.draw(trip,dt,capture||watch,!trial?.blind&&$('line').checked&&!document.body.classList.contains('clean'));
+  if(img){if(capture)opticalDue=trip.time+.08;recognize(img,rev,now,watch,capture)}
  }
  if(now-prev>75||!prev){hud();prev=now}
  requestAnimationFrame(loop);
@@ -545,9 +573,11 @@ function events(){
   if(bench&&chassisSpec.id!=='2025')return toast('请在 03 车库选择 2025 冠军版，再打开底盘实验室');
   if(bench||!chassis.modal())chassis.open(bench);
  },garage.open,openT300,openCoast,openTrial,()=>{
+  if($('marginLab').open)$('marginLab').close();
   if(split.modal()&&location.hash!=='#split')split.close();
   if(blindUI.modal()&&location.hash!=='#blind')blindUI.close();if(proof.modal())proof.close();overtake.close();mergeUI.close();leaveTrial();
- },()=>openSpecial(false),()=>openSpecial(true),openBlind,openStyle,openSplit);
+ },()=>openSpecial(false),()=>openSpecial(true),openBlind,openStyle,openSplit,
+  rain=>rain?startMargin(rainDemo):marginUI.open());
  $('splitTrip').onclick=openSplit;
  const refreshTemper=initTemper(view.traffic);
  $('blindTrip').onclick=openBlind;
@@ -626,7 +656,7 @@ function events(){
   const snapshot={schema:'roadlab.bay.2',expedition:trip.expedition,hz:5,columns:['t','x','z','yaw','speed','accel','steer','auto','action','gap','goal','y','grade','lateral','roadS','roadR','limit','optical','styleContext','crosswalk','conditions'],sightKind:trip.sightKind??null,approach:trip.approach,
    vehicle:{...chassisSpec,...(chassisSpec.id==='2025'?{dctRatios,finalDrives,ratioOrder:['R',1,2,3,4,5,6,7]}:{})},
    trafficResponses:view.traffic.temperStats(),ticks:log,vision:frames,events:trip.events,meters:trip.meters,turns:trip.turns,changes:trip.shifts,redCrossings:trip.reds,contacts:trip.contacts,
-   weather:$('sky').value,profile:trial?.config.profile||input.profile(roadNow(),wetNow()),styles:input.currentStyles(),density:+$('density').value,route:trip.route.ids,
+   weather:$('sky').value,evidenceMode:trip.evidenceMode,profile:trial?.config.profile||input.profile(roadNow(),wetNow()),styles:input.currentStyles(),density:+$('density').value,route:trip.route.ids,
    chassis:{hz:5,order:['FL','FR','RL','RR'],columns:['t','setup','terrain','wet','pitchRad','rollRad','heaveM','verticalMps2','alignNm','loadN','travelM','utilization','roadM','modelId','driveGear','rpm','totalRatio','transferRatio','wheelTorqueNm','shiftPhase',
     'throttle','braking','aeroN','rollingN','gradeN','overrunN'],ticks:measurements},
    tour:tourIndex<0?null:{index:tourIndex,stops:net.places.map(p=>p.node)}};
@@ -683,6 +713,8 @@ if(['turn','sight','squall'].includes(trip.expedition))syncStreet();
 put('boot','正在绘制第一帧…');
 nav=navigation(net,()=>trip,view.traffic.actors,navigate);
 events();view.draw(trip,0);hud();
+if(location.hash==='#margin')marginUI.open();
+if(location.hash==='#raincam')startMargin(rainDemo);
 if(labStart)chassis.open(benchStart);
 if(coastStart)openCoast();
 if(mergeStart)openTrial();

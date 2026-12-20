@@ -13,6 +13,8 @@ SHELL = """
  import {makeNet} from './drive_net.js';
  import {RoadTrip,standard} from './drive_sim.js';
  import {createShadow} from './drive_shadow.js';
+ import {selectChassis} from './drive_dynamics.js';
+ window.changeCar=selectChassis;
  const net=makeNet();
  let trip;
  const shadow=createShadow(net,({solo,startS,speed})=>{
@@ -104,11 +106,22 @@ def run():
             el('export').click()
         data = json.loads(info.value.path().read_bytes())
         assert data['schema'] == 'roadlab.shadow.1' and not data['legacy']
+        assert data['modelId'] == '2027'
         for width, height in [(1366, 800), (390, 844)]:
             page.set_viewport_size(dict(width=width, height=height))
             assert page.evaluate('shadowPanel.scrollWidth <= shadowPanel.clientWidth')
             (ROOT / 'build').mkdir(exist_ok=True)
             page.screenshot(path=ROOT / 'build' / f'shadow-ui-{width}.png')
+        el('close').click()
+        page.evaluate("changeCar('2025')")
+        panel()
+        assert el('apply').is_disabled() and el('summary').is_hidden()
+        el('play').click()
+        assert page.evaluate('step(3000)')['taught'] == 0
+        el('close').click()
+        page.evaluate("changeCar('2027')")
+        panel()
+        assert el('summary').is_hidden() and not el('apply').is_checked()
         el('record').click()
         page.evaluate('step(12)')
         el('stop').click()
@@ -125,6 +138,8 @@ def run():
         page.evaluate('seedLegacy()')
         el('legacy').click()
         assert count() == 2
+        assert el('apply').is_enabled() and not el('apply').is_checked()
+        assert '车型未知' in el('list').locator('option:checked').inner_text()
         el('play').click()
         imported = page.evaluate('step(3000)')
         assert abs(imported['first'] - 300) < .05 and imported['done']

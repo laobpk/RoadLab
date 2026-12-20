@@ -18,6 +18,7 @@ const levels={
  water:   {label:'路面积水',kmh:80,headway:3.2,accel:1.1,corner:.81,rain:1.3,hold:true}
 };
 export const isWetWeather=name=>Object.hasOwn(levels,name);
+export const weatherKmh=name=>levels[name]?.kmh??120;
 
 // Distance along the S7 centreline. Only the next transition inside the
 // simulated observation range is exposed to the controller. The car does

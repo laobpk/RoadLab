@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {makeNet} from './web/drive_net.js';
 import {RoadTrip,standard} from './web/drive_sim.js';
-import {roadContext,roadKey,scopes,readTags,packTags,splitRows,fitGroup,guardStyle,resolveStyle} from './web/drive_styles.js';
+import {roadContext,roadKey,scopes,readTags,readModelIds,validModelIds,packTags,splitRows,fitGroup,guardStyle,resolveStyle} from './web/drive_styles.js';
 
 const net=makeNet(),road=net.express;
 const sample=(i,{v=12,a=0,gas=0,brake=0,gap=null,limit=16,turn=0,hit=0}={})=>
@@ -56,6 +56,43 @@ test('six independent fits and applied preferences cannot leak between roads or 
  delete applied['city.wet'];
  assert.deepEqual(resolveStyle(applied,'city',true),standard);
  for(const region of ['link','trial','legacy','unknown'])assert.deepEqual(resolveStyle(applied,region),standard);
+});
+
+test('a car never borrows another car’s evidence or unknown historical samples',()=>{
+ const rows=[...repeat(15,{v:12}),...repeat(14,{v:15}),...repeat(60,{v:14})];
+ const ids=[...Array(15).fill('2025'),...Array(14).fill('2027'),...Array(60).fill(null)];
+ const tags=rows.map(()=>'city.dry');
+ const fit=(car,labels=ids)=>fitGroup(splitRows(rows,tags,labels,car).groups['city.dry'],standard);
+ assert.equal(fit('2025').stats[0].value,.75);
+ assert.equal(fit('2027').stats[0].n,14);
+ assert.equal(fit('2027').ready,false);
+ for(const car of [null,undefined,'unknown','toString',2025])assert.equal(fit(car).ready,false);
+ assert.equal(fit('2025',ids.slice(1)).ready,false);
+ assert.equal(fit('2025',null).ready,false);
+});
+
+test('a collision window ends at a vehicle boundary, including unknown cars',()=>{
+ for(const boundary of ['2027',null]){
+  const ids=[...Array(15).fill('2025'),boundary,...Array(15).fill('2025')];
+  const rows=ids.map((id,i)=>sample(i,{hit:+(i===14||i===15)}));
+  const tags=rows.map(()=>'city.dry');
+  const {groups}=splitRows(rows,tags,ids,'2025');
+  assert.equal(groups['city.dry'].collision,11);
+  assert.equal(groups['city.dry'].usable.length,19);
+ }
+});
+
+test('model metadata is row-aligned, optional in older archives and strict on import',()=>{
+ const rows=repeat(3),tags=rows.map(()=>'city.dry'),ids=['2025',null,'2027'];
+ const meta=JSON.parse(JSON.stringify(packTags(rows,tags,ids)));
+ assert.deepEqual(readModelIds(rows,meta),ids);
+ const unknown=[null,null,null];
+ assert.deepEqual(readModelIds(rows,packTags(rows,tags)),unknown);
+ assert.deepEqual(readModelIds([...rows].reverse(),meta),unknown);
+ for(const bad of [null,{},ids.slice(1),['2025',2027,null],['toString','2027',null]]){
+  assert.equal(validModelIds(rows,bad),false);
+  assert.deepEqual(readModelIds(rows,{...meta,modelIds:bad}),unknown);
+ }
 });
 
 test('13-column records survive round trips and unmatched context metadata fails closed',()=>{
