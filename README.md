@@ -1,0 +1,40 @@
+# RoadLab 1.14
+
+一个可手动接管的驾驶与辅助驾驶仿真项目。在山海环线设置导航，让模拟车辆通过市区、山路和高速，或在实验场反复测试同一组车流。重点观察智驾何时松油、何时制动，以及什么情况下应该放弃变道。
+
+![绿带分流决策复盘](docs/reserve.jpg)
+
+## 运行
+
+在仓库根目录打开终端。仅体验驾驶和底盘实验时，有 Python 3 和支持 WebGL 2 的浏览器即可。
+
+```powershell
+python -m http.server 18790 --bind 127.0.0.1 --directory web
+```
+
+保持终端运行，在 Chrome 或 Edge 打开[山海环线](http://127.0.0.1:18790/drive.html#loop)。按 **F** 切换人工和智驾，**WASD** 驾驶，**M** 打开地图，**C** 切换视角，**V** 回看驾驶。可在页面的「03 车库」选择车型。
+
+Windows 完整版使用 Python 3.11 和 Visual Studio C++ 构建工具。双击 [RoadLab.cmd](RoadLab.cmd)，首次启动会编译本地核心。需要本机方向盘桥时使用 [RoadLab-T300.cmd](RoadLab-T300.cmd)。静态服务没有本机方向盘桥、视觉模型或日志回放接口。完整版默认使用 18799 端口。
+
+| 场景 | 静态预览 | 完整版 | 观察重点 |
+| --- | --- | --- | --- |
+| [绿带分流](Reserve.md) | [进入](http://127.0.0.1:18790/drive.html?v=114&split=reserve#split) | [进入](http://127.0.0.1:18799/drive.html?v=114&split=reserve#split) | 两侧都没有空间时，能否留出停车距离 |
+| [路口盲区](Sight.md) | [进入](http://127.0.0.1:18790/drive.html#sight) | [进入](http://127.0.0.1:18799/drive.html#sight) | 遮挡出现后、行人露头前的松油与制动 |
+| [高速超车](Reserve.md) | [进入](http://127.0.0.1:18790/drive.html?v=114&reserve=1#passing) | [进入](http://127.0.0.1:18799/drive.html?v=114&reserve=1#passing) | 取消超车后能否留在原车道跟车 |
+| [加速功率](Performance.md) | [进入](http://127.0.0.1:18790/drive.html#pull) | [进入](http://127.0.0.1:18799/drive.html#pull) | 按车速切换道路拟合、轮上测功及两组气象条件 |
+| [百公里制动](Performance.md) | [进入](http://127.0.0.1:18790/drive.html#stop100) | [进入](http://127.0.0.1:18799/drive.html#stop100) | 在同一距离对比干地、湿地与半刹 |
+
+![2025 款 03 动力与风阻](docs/pull.jpg)
+
+## 测试与资源
+
+在支持 ES 模块的 Node.js 22.12 或更高版本下运行核心回归测试。浏览器界面测试另外需要 Python Playwright、本地 Chrome 或 Edge 和已启动的完整版服务。
+
+```powershell
+node --test test_drive_reserve.mjs test_drive_pass_reserve.mjs test_drive_sight.mjs
+node --test test_drive_power.mjs test_drive_brake100.mjs test_drive_dct.mjs
+```
+
+[历史实验与模块索引](Experiments.md)保留开发记录。文档中 `build/`、`out/` 和 `rerun/` 下的本地报告、录屏、离线包需另行生成。使用本机 esbuild 可执行 `python -B -X utf8 drive_package.py` 构建离线版。仓库含浏览器运行所需的车模、处理过的发动机音色、封面和 [Three.js 许可](web/three.LICENSE.txt)。不含原始参考文件、行车视频、证件、设备日志、签名密钥或外部 ADAS Recorder 工程。
+
+RoadLab 用于仿真、算法回归和交互演示。测试记录的车辆参数和传感器效果存在简化，不能用于实车控制或道路安全判定。

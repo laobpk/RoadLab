@@ -1,0 +1,74 @@
+/* Listening stops. Keep the driving HUD out of the chooser's tab order. */
+#coast{--mint:#83f6d5;--padX:clamp(24px,4.4vw,58px);width:min(1080px,93vw);padding:0;background:#0e1925;border:1px solid #9bb8c74d;border-radius:20px;color:#f3f8ff;max-height:94dvh;overflow:auto;box-shadow:0 22px 80px #02081588}
+#coast::backdrop{background:#030b16ba;backdrop-filter:blur(12px)}
+.csStage{position:relative;isolation:isolate;overflow:hidden;background:#0c1928;display:flex;flex-direction:column;min-height:clamp(350px,min(44vw,58dvh),544px)}
+#csPhotos,#csPhotos:after,#csPhotos img{position:absolute;inset:0;pointer-events:none}
+#csPhotos{z-index:-1}
+#csPhotos img{width:100%;height:100%;object-fit:cover;object-position:center 64%;opacity:0;transform:translateX(11%);transition:opacity .36s}
+#csPhotos img.isOn{opacity:1}
+#csPhotos img{mask-image:linear-gradient(90deg,transparent,#000 17%)}
+#csPhotos:after{content:"";background:linear-gradient(0deg,#0e1925 0%,transparent 20%,transparent 80%,#0714219c),linear-gradient(90deg,#08131ff7 0%,#071522eb 12%,#061421a8 32%,transparent 62%)}
+.csTop,.csLogo,.csSettings,.csSettings label,#playCoast,#ear button,.csStop>span{display:flex;align-items:center}
+.csTop,.csSettings{justify-content:space-between}
+.csTop{padding:22px 26px 0 var(--padX)}
+.csLogo{gap:14px;color:#edf6ff;font:600 14px Bahnschrift,"Microsoft YaHei",sans-serif;letter-spacing:.14em}
+.csLogo svg,.csLogo span{color:var(--mint)}
+#closeCoast{line-height:1;font-size:24px;padding:7px 12px 10px;background:#0c1b2f80;border-radius:50%}
+.csCopy{margin:auto 0;padding:24px var(--padX) 45px;max-width:47%}
+#csTag{font:600 13px Bahnschrift,"Microsoft YaHei",sans-serif;letter-spacing:.16em;color:var(--mint)}
+.csCopy h1{font-size:clamp(40px,5vw,66px);line-height:1.12;letter-spacing:.035em;margin:15px 0 16px}
+#csHint{font-size:15px;line-height:1.85;max-width:21em;min-height:3.7em;color:#d6e3ee;margin:0 0 24px}
+#playCoast{padding:15px 24px;gap:11px;font-size:15px;background:var(--mint)}
+#playCoast:hover{background:#bdffea}
+.csFoot{padding:0 clamp(18px,3.4vw,40px) 22px}
+#csList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:3px 0 23px}
+.csStop{padding:17px 20px 18px;position:relative;text-align:left;border-color:#b9e3f426;background:#142230;white-space:normal}
+.csStop b{font-size:17px;font-weight:600}
+.csStop>span{gap:14px}
+.csStop i{color:#93a9bd;font:15px Consolas,monospace}
+.csStop small{display:block;color:#a7b9c9;padding-top:7px;font-size:12px}
+.csStop svg{position:absolute;right:20px;top:50%;transform:translateY(-50%);height:35px;width:31%;opacity:.45}
+.csStop[aria-pressed=true]{border-color:var(--mint);background:linear-gradient(115deg,#173739,#133137)}
+.csStop[aria-pressed=true] i,.csStop[aria-pressed=true] svg{color:var(--mint);opacity:1}
+.csSettings{gap:15px;color:#a0b6cb;font-size:12px}
+.csSettings label{gap:12px;white-space:nowrap;font-size:13px;color:#ddeaf3}
+#csVolume{width:clamp(92px,16vw,184px);accent-color:var(--mint)}
+#csLevel,#windowValue{min-width:3.1em;font-variant-numeric:tabular-nums;text-align:right}
+#csProblem{margin-top:12px;color:#ffbc79}
+#soundWindow{flex:1;min-width:0}
+#roadStudio,#audition{color:var(--a)}
+#ear{display:flex;padding:3px 6px;gap:2px;background:#091421d9}
+#ear button{padding:6px 9px;border:0;background:transparent;gap:9px;font-size:12px;color:#deedf4}
+#ear button:hover{color:var(--a);background:#7afbd917}
+#vu{width:29px;display:grid;gap:3px}
+#vu i{border-radius:1px;height:3px;background:linear-gradient(90deg,#7ef5d6 75%,#f3b36e);transform:scaleX(0);transform-origin:left}
+#paneState{color:var(--a)}
+#ear kbd{font-size:10px}
+@media(max-width:870px){
+ .csCopy{max-width:60%}.csStop svg{display:none}.csStop{padding:13px}.csFoot{padding-bottom:17px}#csList{margin-bottom:16px}
+ #csHint{font-size:13px;max-width:19em}#csPhotos:after{background:linear-gradient(0deg,#0e1925,transparent 15%,transparent 77%,#071421b0),linear-gradient(90deg,#091829 12%,#071422ad 38%,transparent 80%)}
+}
+@media(max-width:650px){
+ #coast{width:95vw;border-radius:14px;--padX:19px}
+ .csTop{padding:14px var(--padX) 0}
+ .csLogo{font-size:11px;gap:9px}
+ .csStage{min-height:0}
+ #csPhotos img{transform:none;object-position:56% 50%;height:clamp(192px,59vw,336px);mask-image:none}
+ #csPhotos:after{background:linear-gradient(0deg,#0e1925 0%,#0e1925 39%,transparent 66%,#04111f9c 100%)}
+ .csCopy{padding:clamp(100px,29vw,170px) 19px 20px;max-width:none;margin:0;background:linear-gradient(0deg,#0e1925 0%,#0e1925 43%,transparent 68%)}
+ .csCopy h1{font-size:32px;margin:9px 0}
+ #csHint{max-width:none;margin:0 0 12px}
+ #playCoast{padding:12px;width:100%;justify-content:center;font-size:14px}
+ #csList{gap:6px}.csStop{padding:9px 4px;text-align:center}.csStop i,.csStop small{display:none}
+ .csStop>span{justify-content:center}.csStop b{font-size:13px}
+ .csSettings{flex-wrap:wrap;font-size:11px}.csSettings label,#csVolume{flex:1}
+ #audition kbd,#ear kbd{display:none}#journeys .row>.row{gap:4px}#journeys .row>.row button{padding:7px 6px;font-size:12px}
+ #ear{padding:2px}#ear button{padding:6px 4px;font-size:11px}#vu{display:none}
+}
+@media(max-height:590px) and (min-width:651px){
+ .csStage{min-height:245px}.csCopy{padding:8px 0 22px var(--padX);max-width:54%}
+ .csTop{padding-top:10px}.csCopy h1{font-size:34px;margin:6px 0}
+ #csHint{font-size:13px;margin:0 auto 9px 0}#playCoast{padding:10px 17px}.csStop{padding:9px 12px}
+}
+@media(prefers-reduced-motion:reduce){#csPhotos img{transition:none}}
+

@@ -1,0 +1,46 @@
+{
+  "world": {
+    "version": 1,
+    "bend": 6,
+    "dashed": false,
+    "speed": 16,
+    "branch": "exit",
+    "junction": 50,
+    "tunnel": 170,
+    "work": 260,
+    "weather": "day",
+    "cars": [
+      {
+        "lane": 0,
+        "s": 51,
+        "v": 15,
+        "role": "brake",
+        "at": 5
+      },
+      {
+        "lane": 1,
+        "s": 23,
+        "v": 13,
+        "role": "exit",
+        "at": 4
+      },
+      {
+        "lane": -1,
+        "s": 18,
+        "v": 23,
+        "role": "stay",
+        "at": 4
+      },
+      {
+        "lane": 0,
+        "s": 105,
+        "v": 18,
+        "role": "stay",
+        "at": 4
+      }
+    ]
+  },
+  "profile": "five",
+  "times": [],
+  "keys": []
+}

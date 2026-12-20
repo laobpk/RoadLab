@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RoadLab 0.9 · 相机断流实验</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="faults.css">
+<header><a class="brand" href="/"><svg width="31" height="30" viewBox="0 0 34 31"><path fill="#63ebc0" d="M1 29 12 2h5l-6 27zm32 0L22 2h-3l5 27zM17 7h1v7h-2zm-1 12h3v10h-4z"/></svg>RoadLab</a>
+<b>相机断流实验</b><small>SIMULATION　/　0.9</small><div class="spacer"></div>
+<a href="/bev.html">四路环视 ↗</a><a href="/studio.html">场景编辑器 ↗</a><button id="config">＋ 新实验</button>
+<a id="download" download="roadlab-faults.json">↓ 导出数据</a></header>
+<main>
+<div id="error" role="alert" hidden></div>
+<div id="job" class="row" hidden><strong>双路闭环推理</strong><progress max="50"></progress><output id="count"></output><button id="cancel">取消</button></div>
+<div class="row topline"><select aria-label="已完成实验" id="history"></select><div class="spacer"></div>
+<label><input type="checkbox" checked id="boxes"> 检测框</label>
+<label><input type="checkbox" checked id="truth"> 真值轮廓</label></div>
+<section id="empty" hidden>没有实验记录。点击「新实验」开始本机渲染与识别。</section>
+<section id="replay" hidden>
+<div class="row intro"><div><div id="eyebrow"></div><h1 id="headline"></h1></div><div class="spacer"></div><div id="context"></div></div>
+<div class="pair"></div>
+<article class="timeline">
+<div class="row chartHead"><button id="chartMode">横向位置 ⇄</button><small id="unit">相对道路中心 · m</small><div class="spacer"></div><span class="key a">A　原策略</span><span class="key b">B　连续性检查</span><span class="key shade">异常交付</span></div>
+<canvas id="chart" height="140" aria-label="两套策略的车道位置随时间变化，点击跳转"></canvas>
+<div class="row buttons"><button class="primary" id="play">▶ 播放</button><button id="prev" title="上一帧">‹</button><input id="seek" aria-label="回放时间" min="0" max="50" value="0" type="range"><button id="next" title="下一帧">›</button><output id="stamp"></output><select aria-label="播放速度" id="rate"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></div>
+<div id="marks" class="row"></div>
+</article>
+<footer>两组独立运行 50 Hz 车辆动力学，四路合成相机以 5 Hz 采样，画面与检测延迟 200 ms 交付。俯视小图中实心色块是自车，青色框是估计，白色虚线是真值。接触由车身矩形相交判定，接触后仍按原动力学推演。仅限仿真。</footer>
+</section></main>
+<template id="panel"><article>
+<div class="row cap"><strong class="tag"></strong><b class="policy"></b><span class="spacer"></span><span class="result"></span></div>
+<div class="visual"><canvas width="1280" height="720" class="mosaic"></canvas><canvas width="340" height="720" class="over"></canvas></div>
+<div class="row action"><strong class="mode"></strong><span class="reason"></span><div class="spacer"></div><output class="speed"></output></div>
+<div class="row metrics"></div>
+</article></template>
+<dialog id="settings"><form id="form"><div class="row"><h2>新建断流实验</h2><span class="spacer"></span><button type="button" id="close">关闭</button></div>
+<label>交通场景<select id="case"></select></label>
+<label>注入通道<select id="camera"></select></label>
+<label>故障类型<select id="kind"></select></label>
+<label>起点 · 秒<input type="number" id="start" min="0" max="9.8" step=".2" required value="0"></label>
+<label>终点 · 秒<input type="number" id="end" min=".2" max="10" step=".2" required value="4"></label>
+<p>故障区间按采集时间计算，含起点，不含终点。冻结会重复上次画面和时间戳。间歇丢帧每三次丢一次。两组同用一套检测模型，B 需要四路连续 4 帧更新才允许确认新变道。</p>
+<p id="warning" role="alert"></p>
+<button class="primary" id="submit">本机运行 A / B 闭环</button></form></dialog>
+<script type="module" src="faults.js"></script></html>

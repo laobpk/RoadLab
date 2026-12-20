@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RoadLab · 智驾仿真实验室</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="vision.css">
+<header>
+ <div class="brand"><svg width="34" height="31" viewBox="0 0 34 31"><path fill="#63ebc0" d="M1 29 12 2h5l-6 27zm32 0L22 2h-3l5 27zM17 7h1v7h-2zm-1 12h3v10h-4z"/></svg>RoadLab</div>
+ <nav><button class="active">仿真驾驶</button><button>采集回放</button><button>模型对照</button><button id="vTab">视觉闭环</button></nav>
+ <a style="color:#68edc3;text-decoration:none;white-space:nowrap" href="/studio.html#wait">自主决策 ↗</a>
+ <a style="color:#68edc3;text-decoration:none;white-space:nowrap" href="/bev.html">四路环视 ↗</a>
+ <a style="color:#68edc3;text-decoration:none;white-space:nowrap" href="/lens.html">鱼眼标定 ↗</a>
+ <a style="color:#68edc3;text-decoration:none;white-space:nowrap" href="/faults.html" data-faults>断流实验 ↗</a>
+ <a data-city hidden style="color:#68edc3;text-decoration:none;white-space:nowrap" href="/city.html">城市测试 ↗</a>
+ <a data-drive hidden style="color:#68edc3;text-decoration:none;white-space:nowrap" href="/drive.html">自由驾驶 ↗</a>
+ <small id="status">●　LOCAL　 /　 50 Hz</small>
+ <button id="export" title="导出当前实验数据">↓　导出数据</button>
+</header>
+<main>
+<section>
+ <div id="stage">
+   <canvas id="scene"></canvas>
+   <div id="vStage" hidden>
+    <canvas id="vImage" width="1280" height="720"></canvas>
+    <div id="vReadout"><b>YOLOP</b><span id="vTime"></span></div>
+    <div id="vModes"><button id="vOverlay" class="active">识别叠图</button><button id="vRaw">原图</button><button id="vChase">追车</button></div>
+    <div id="vCaption"></div>
+   </div>
+   <div id="phone" hidden><video id="video" muted playsinline preload="auto"></video><canvas width="640" height="360" id="raster"></canvas></div>
+   <div id="tag"></div>
+   <div id="hud"><div><small id="badge">自动驾驶</small><div><strong id="speed">86</strong> <span id="unit">km/h</span></div></div></div>
+   <div id="views"><button class="active">追车</button><button>前视</button><button>俯视</button><button title="切换目标标签和当前曲率投影" id="lines" class="active">标记</button></div>
+   <div id="notice" hidden></div>
+   <div id="keys"><kbd>W</kbd><kbd>S</kbd> 加减速　<kbd>A</kbd><kbd>D</kbd> 转向　<kbd>空格</kbd> 暂停　<kbd>C</kbd> 视角</div>
+ </div>
+ <div class="transport">
+   <div class="row"><button id="reset" title="回到开头">↺</button><button id="play">▶</button><button id="next" title="单步">▸│</button>
+   <span id="clock"></span><input id="seek" aria-label="时间轴" type="range" min="0" max="20" step=".001" value="0">
+   <select id="rate" aria-label="播放速度"><option>.25×</option><option>.5×</option><option selected>1×</option><option>2×</option><option>4×</option></select></div>
+   <div class="row legend"><b id="chartName">速度曲线</b><span class="mint" id="line1"></span><span class="amber" id="line2"></span><small id="hint">点击曲线定位</small></div>
+   <canvas id="graph"></canvas>
+ </div>
+</section>
+<aside>
+ <div id="vControls" hidden>
+  <div class="title"><h2>视觉闭环</h2><small>RGB　/　640 × 360</small></div>
+  <select id="vHistory" aria-label="已完成的实验"></select>
+  <div id="vDesc"></div>
+  <div id="vSummary"></div>
+  <canvas id="vRoad" width="680" height="166" hidden></canvas>
+  <div id="vEvents" class="row" hidden></div>
+  <div class="row" id="vActions">
+   <button id="vNew">＋ 新实验</button><a id="vLog" download="perception.jsonl">↓ 感知日志</a>
+  </div>
+  <form id="vConfig" hidden>
+   <select id="vScene" aria-label="视觉场景"><option value="joint">联合驾驶 · 过弯与跟车</option><option value="bend">连续弯道 · 视觉转向</option><option value="cut">右侧车辆切入</option><option value="brake">前车急减速</option><option value="park">车道内静止车辆</option></select>
+   <select id="vEvent" aria-label="联合驾驶工况"><option value="merge">弯中加塞 · 右车切入</option><option value="brake">弯中制动 · 前车减速</option><option value="follow">弯中跟车 · 邻车干扰</option><option value="solo">原车道复测 · 单车恒速</option></select>
+   <div id="vBend" hidden>
+    <select id="vShape" aria-label="弯道方向"><option value="10">先右后左 · 缓弯</option><option value="-10">先左后右 · 缓弯</option><option value="15">先右后左 · 急弯</option><option value="-15">先左后右 · 急弯</option></select>
+    <div class="range"><label><span id="vSpeedTitle">固定车速</span><input id="vSpeed" type="range" min="10" max="22" step="1" value="15"></label><output id="vKmh">54 km/h</output></div>
+    <label class="vCheck"><input type="checkbox" id="vDash">使用间断标线</label>
+   </div>
+   <select id="vProfile" aria-label="相机时序"><option value="five">固定采样 · 5 Hz</option><option value="flip">Z Flip5 · 1 秒档</option><option value="fast">Z Flip5 · 0.5 秒档</option><option value="custom" disabled>采集回放选段 · 先注入时序</option></select>
+   <div class="range"><label>交付延迟<input id="vDelay" type="range" min="0" max="1500" step="20" value="200"></label><output id="vDelayNum">200 ms</output></div>
+   <div class="range"><label>检测阈值<input id="vThreshold" type="range" min=".05" max=".95" step=".05" value=".35"></label><output id="vThresholdNum">0.35</output></div>
+   <label class="vCheck"><input type="checkbox" id="vBlind">2.5 至 6.5 秒遮挡镜头</label>
+   <button id="vStart">运行 YOLOP 闭环</button>
+  </form>
+  <div id="vBusy" hidden><div class="row"><b id="vCount"></b><button id="vCancel">停止</button></div><progress id="vProgress" value="0" max="1"></progress></div>
+  <p id="vMessage" hidden></p>
+ </div>
+ <div id="simControls">
+ <div class="title"><h2>场景设置</h2><small>01 / SIM</small></div>
+ <select id="scenario"><option value="cut">01　右侧车辆切入</option><option value="brake">02　前车急减速</option><option value="park">03　车道内静止车辆</option></select>
+ <div class="range"><label>事件起点<input type="range" id="start" min="1" max="7" step=".1" value="2.6"></label><output id="when"></output></div>
+ <div class="range"><label>目标初速<input type="range" id="target" min="10" max="22" value="17"></label><output id="velocity"></output></div>
+ <div class="row" style="margin-top:14px"><b>感知输入</b><small id="freq"></small></div>
+ <select id="profile"><option value="ideal">固定频率 · 10 Hz</option><option value="gap">断流实验 · 2.5 – 6.5 s</option><option value="flip">Z Flip5 · 1 秒档实测时序</option><option value="fast">Z Flip5 · 0.5 秒档实测时序</option></select>
+ <div class="range"><label>处理延迟<input type="range" id="delay" min="0" max="2200" step="20" value="100"></label><output id="latency"></output></div>
+ <div class="row driver"><button class="active" id="auto">算法驾驶</button><button id="manual">手动接管</button></div>
+ </div>
+ <div id="logControls" hidden>
+ <div class="title"><h2>采集回放</h2><small>Z FLIP5</small></div>
+ <select id="record"></select>
+ <label id="drop">＋　打开 perception.jsonl<input type="file" accept=".jsonl,.json" id="import" hidden></label>
+ <p id="recInfo"></p>
+ <div id="quality" hidden>
+  <p id="statistics"></p>
+  <button id="worst">定位最长采样间隔</button>
+ </div>
+ <button id="inject">将此处起 20 秒时序用于仿真 →</button>
+ </div>
+ <div id="compare" hidden>
+ <div class="title"><h2>模型对照</h2><small>BATCH</small></div>
+ <p>同一控制器与目标轨迹。点击数字回放对应模型的最小纵向净距实验，单位为米。</p>
+ <div id="table"></div>
+ </div>
+ <div class="title"><h2 id="metricsTitle">车辆状态</h2><small id="model">C++　/　运动学</small></div>
+ <div id="metrics"></div>
+ <p id="reason"></p>
+</aside>
+</main>
+<footer>RoadLab　/　1.0　 ·　仅供离线仿真与研究<span id="foot">合成观测　 ·　直路三车道　 ·　无车辆连接</span></footer>
+<script type="module" src="app.js"></script>
+</html>
+

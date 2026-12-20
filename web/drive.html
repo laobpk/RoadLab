@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>RoadLab · 山海环线</title><link rel="icon" href="data:,"><link rel="stylesheet" href="drive.css"><link rel="stylesheet" href="drive_alpine.css">
+<link rel="stylesheet" href="drive_feedback.css"><link rel="stylesheet" href="drive_shadow.css"><link rel="stylesheet" href="drive_chassis.css">
+<link rel="stylesheet" href="drive_garage.css"><link rel="stylesheet" href="drive_coast.css">
+<link rel="stylesheet" href="drive_merge.css"><link rel="stylesheet" href="drive_debrief.css">
+<link rel="stylesheet" href="drive_proving.css"><link rel="stylesheet" href="drive_blind.css"><link rel="stylesheet" href="drive_split.css">
+<body>
+<canvas id="drive" aria-label="湾岸自由驾驶模拟场景"></canvas>
+<header>
+<a class="brand" href="/" title="返回 RoadLab"><svg width="32" height="30" viewBox="0 0 34 31"><path fill="currentColor" d="M1 29 12 2h5l-6 27zm32 0L22 2h-3l5 27zM17 7h1v7h-2zm-1 12h3v10h-4z"/></svg>RoadLab</a>
+<strong class="district">山海环线</strong><small>1.14</small>
+<button id="trips">选路线</button>
+<button id="garage">03 车库</button>
+<button id="mergeBtn" title="并线预判实验 (N)">并线预判</button>
+<button id="proveBtn" title="极限试车场 (L)">试车场</button>
+<span class="spacer"></span>
+<button id="chassis">底盘实验室</button><button id="shadow">影子对照</button>
+<button id="wheel">方向盘</button><button id="style">驾驶风格</button><button id="vision">AI 前视</button>
+<select id="sky" aria-label="天气"><option value="sunset">落日</option><option value="day">晴天</option><option value="night">夜间</option><option value="rain">雨天</option><option value="wetnight">雨夜</option></select>
+<button id="settings" aria-label="驾驶设置">设置</button><button id="pause" title="暂停 / 继续 (P)">Ⅱ 暂停</button>
+</header>
+<section id="turn" class="glass">
+<div class="arrow" id="glyph">↱</div>
+<div><small id="routeName">导航至东港码头</small><div id="direction"></div><div id="road"></div></div>
+</section>
+<section id="topography" class="glass" hidden>
+<div class="row"><b id="height"></b><span id="grade"></span><span id="latG"></span></div>
+<canvas width="520" height="76" id="relief" aria-label="行程海拔剖面和当前位置"></canvas>
+</section>
+<div id="message" role="status" hidden></div>
+<div id="mergeReady" class="glass" hidden><span id="readySpeed">准备接车　120 km/h</span> <b>3</b><small>回正方向盘，松开踏板</small></div>
+<div id="topRight"><div id="mode" class="glass"><b id="light"></b><span id="driver">智驾中</span><span id="decision"></span></div>
+<div class="glass" id="mergeHint" hidden></div>
+<div class="glass" id="controlHint" hidden></div>
+<div class="glass" id="temperHud" hidden></div>
+<div class="glass" id="ear" hidden>
+<button id="acousticHud" title="山海声场 (B)"><span id="vu" aria-hidden="true"><i></i><i></i></span><span id="soundZone">公路</span></button>
+<button id="windowKey" title="座舱开关车窗 (G)"><span id="paneState">开窗</span> <kbd>G</kbd></button>
+<button id="markAudio" title="导出最近 8 秒的 RoadLab 声音和行驶参数 (J)">留样 <kbd>J</kbd></button>
+</div>
+<div id="monitor" class="glass" hidden><div class="row"><b>前视识别</b><small id="inference">初始化中</small></div>
+<canvas width="640" height="360" id="rgb"></canvas><div class="row"><span id="detections"></span><label><input id="assist" type="checkbox">实验性减速</label></div>
+<div class="row laneRow"><span id="laneState">查找黄白线</span><label><input id="optical" type="checkbox">山路视觉转向</label></div></div>
+</div>
+<button class="glass" id="mapBtn" title="地图导航 (M)">
+<canvas width="540" height="404" id="mini"></canvas><div class="row"><b id="destination">东港码头</b><span id="remaining"></span><kbd>M</kbd></div>
+</button>
+<section id="dash" class="glass">
+<div class="row"><b id="gear">D</b><div class="speed"><output id="speed">0</output><small>km/h</small></div><span id="limit">60</span></div>
+<div id="dctInfo" hidden><span id="rpm"></span><span id="ratio"></span></div>
+<div class="meter"><i id="power"></i></div>
+<div class="row"><span id="distance">0.00 km</span><span id="time">00:00</span><span id="contacts">接触 0</span></div>
+</section>
+<div id="commands" class="glass">
+<div id="sightChoices" hidden>
+ <label for="sightKind">星港斑马线</label>
+ <select id="sightKind" aria-label="斑马线场景">
+  <option value="truck">货车遮挡 · 无人</option><option value="clear">视野开阔 · 无人</option>
+  <option value="ped">货车后有行人</option><option value="bike">货车后有骑行者</option>
+ </select>
+ <button id="sightRepeat" title="从同一起点重新开始所选场景">重跑</button>
+</div>
+<div id="sightResult" hidden></div>
+<div class="row"><button id="nav">地图 <kbd>M</kbd></button><button id="endTrial">退出实验 <kbd>N</kbd></button><button class="primary" id="auto">人工接管 <kbd>F</kbd></button><button id="cam">跟随 <kbd>C</kbd></button></div>
+<div class="keys">WASD 驾驶　Q 换挡　R 复位　V 回看　H 净屏</div></div>
+<div id="touch"><button data-key="a">◀</button><button data-key="d">▶</button><span class="spacer"></span><button data-key="s">刹车</button><button data-key="w">油门</button></div>
+<div id="veil" hidden><button id="resume" class="primary">▶ 继续驾驶</button></div>
+<div id="load"><div><b>RoadLab</b><p id="boot" role="status">正在启动驾驶程序…</p>
+<p id="bootDetail" hidden></p><div id="bootHelp">
+<a href="">重新加载</a>　<span>若页面没有响应，请双击 RoadLab.cmd 启动，或打开 build 中的 RoadLab-1.5.html。</span>
+</div><noscript>本模拟器需要浏览器启用 JavaScript。</noscript></div></div>
+<dialog id="journeys" class="panel">
+<div class="row"><div><small>ROADLAB　/　山海环线</small><h2>选一段路，直接出发</h2></div><div class="row"><button id="audition">山海声场 <kbd>B</kbd></button><button id="backTrip">返回驾驶</button></div></div>
+<div id="routes"></div>
+<div id="streetRoutes"><button id="splitTrip">绿带分流 <small>盲区与停车余量</small></button><button id="sightTrip">星港斑马线 <small>市区视野预判</small></button><button id="turnTrip">白帆湾左转 <small>滨海连接线</small></button></div>
+<div id="specialRoutes"><button id="blindTrip" title="盲区横穿">鬼探头 <kbd>X</kbd></button><button id="mergeTrip">并线预判 <kbd>N</kbd></button><button id="passTrip">自主超车 <kbd>O</kbd></button><button id="proveTrip">极限试车场 <kbd>L</kbd></button></div>
+<div class="row startOpts"><div><p>选路线会重置当前行程，保留驾驶风格。沿途可按 M 改目的地。</p></div>
+<label><input id="solo" type="checkbox">人工起步</label></div>
+</dialog>
+<dialog id="map" class="panel">
+<div class="row"><div><small>ROADLAB　/　BAY DISTRICT</small><h2>湾岸导航</h2></div><button id="closeMap">返回驾驶</button></div>
+<div class="mapBody"><canvas id="chart" width="1510" height="1250"></canvas>
+<aside><p>点选地标或任意路口，导航至附近的进站点。白色箭头表示当前位置。</p><div id="atlas"></div><div id="places"></div>
+<div id="selection"><small>目的地</small><h2 id="chosen"></h2><span id="range"></span></div>
+<button id="go" class="primary">设为目的地</button>
+<button id="tour">从南岸出发 · 8 站巡游</button>
+<small>巡游将重置本次行程，保留驾驶风格记录。</small></aside></div>
+</dialog>
+<dialog id="coast" aria-labelledby="coastTitle">
+ <div class="csStage">
+  <div id="csPhotos" aria-hidden="true"></div>
+  <div class="csTop"><div class="csLogo"><svg width="27" height="24" viewBox="0 0 27 24" aria-hidden="true"><path d="M2 11v2m5-7v12m6-16v20m6-15v10m6-8v6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg> ROADLAB <span>/</span> 山海声场</div>
+  <button id="closeCoast" aria-label="返回驾驶" title="返回驾驶 (Esc)">×</button></div>
+  <div class="csCopy">
+   <div id="csTag"></div>
+   <h1 id="coastTitle"></h1>
+   <p id="csHint"></p>
+   <button id="playCoast" class="primary"><svg width="15" height="16" viewBox="0 0 15 16" aria-hidden="true"><path fill="currentColor" d="M2 1L14 8 2 15Z"/></svg> 开启声音，智驾出发</button>
+  </div>
+ </div>
+ <div class="csFoot">
+  <div id="csList" role="group" aria-label="试听路段"></div>
+  <div class="csSettings">
+   <label for="csVolume">音量 <input type="range" id="csVolume" min="0" max="100" value="75"><output id="csLevel">75%</output></label>
+   <span>出发会重置行程　<kbd>G</kbd> 车窗　<kbd>J</kbd> 保存刚才 8 秒　<kbd>B</kbd> 换路段</span>
+  </div>
+  <div id="csProblem" role="alert" hidden></div>
+ </div>
+</dialog>
+<dialog id="options" class="panel">
+<div class="row"><h2>驾驶设置</h2><button id="closeSettings">关闭</button></div>
+<label>车流与行人<select id="density"><option value="1">正常</option><option value="0.5">稀疏</option><option value="0">空城</option></select></label>
+<label>随机邻车反应<input type="checkbox" id="temperOn"></label>
+<div id="temperRow" hidden><span>车流局号</span><input type="number" min="1" max="999999" id="temperSeed" aria-label="车流局号"><button id="temperNew">换一组</button></div>
+<p id="temperInfo" hidden></p>
+<label>画面分辨率<select id="quality"><option value="1">标准</option><option value=".72">流畅</option><option value="1.28">高清</option></select></label>
+<label>仿真速度<select id="rate"><option value=".5">0.5 ×</option><option selected value="1">1 ×</option><option value="2">2 ×</option><option value="4">4 ×</option></select></label>
+<label>路面导航引导<input type="checkbox" id="line" checked></label>
+<label>行车稳定控制（模拟 ESC）<input type="checkbox" id="escEnabled" checked></label>
+<label>发动机声与路噪<input type="checkbox" id="sound"></label>
+<label>发动机音源<select id="engineVoice"><option value="idle">低转采样 · 高转淡出</option><option value="off">仅环境声</option><option value="full">全转速模拟 · 实验</option></select></label>
+<label>行驶环境<button id="roadStudio">山海声场 <kbd>B</kbd></button></label>
+<label class="mixLine" for="soundWindow"><span>座舱车窗 <kbd>G</kbd></span><input id="soundWindow" type="range" min="0" max="100" value="0" aria-label="座舱车窗开度"><output id="windowValue">关闭</output></label>
+<label class="mixLine" for="soundVolume"><span>音效总音量</span><input id="soundVolume" type="range" min="0" max="100" value="75" aria-label="音效总音量"><output id="volumeValue">75%</output></label>
+<label class="mixLine" for="soundBalance"><span>路噪</span><input id="soundBalance" type="range" min="0" max="100" value="65" aria-label="发动机与路噪平衡"><span>发动机 <output id="balanceValue">65</output></span></label>
+<label>方向盘与踏板<button id="t300">T300 快速标定</button></label>
+<label>转向回正力矩<button id="feedback">力反馈实验室</button></label>
+<label>前视镜头效果<select id="lens"><option value="raw">原始</option><option value="glare">眩光</option><option value="cover">局部遮挡</option><option value="blur">运动模糊</option></select></label>
+<div id="stats"></div>
+<button id="contactReview">接触复盘</button>
+<div class="row"><button id="recover">回到车道</button><button id="new">重新出发</button><button id="save">导出行程</button></div>
+<p>切换密度将重新出发。智驾使用地图与仿真目标。AI 前视可选近处目标框限速和松岚山道黄白线转向辅助，识别可能有误，未锁定车道时使用地图。空格制动，停车后 Q 换挡，F 恢复智驾，C 切换座舱，H 隐藏界面和引导线。浏览器失焦会暂停。</p>
+<a href="/city.html">城市回归测试 ↗</a>　<a href="/faults.html">相机断流实验 ↗</a>
+</dialog>
+<script src="drive_boot.js" data-modules></script></body></html>

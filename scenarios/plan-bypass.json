@@ -1,0 +1,33 @@
+{
+  "name": "右道施工 · 提前绕行",
+  "id": "bypass",
+  "world": {
+    "version": 1,
+    "bend": -4,
+    "dashed": true,
+    "speed": 17,
+    "branch": "none",
+    "junction": 45,
+    "tunnel": 210,
+    "work": 94,
+    "weather": "day",
+    "egoLane": 1,
+    "cars": [
+      {
+        "lane": -1,
+        "s": 28,
+        "v": 16,
+        "role": "stay",
+        "at": 4
+      },
+      {
+        "lane": 0,
+        "s": 64,
+        "v": 19,
+        "role": "stay",
+        "at": 4
+      }
+    ]
+  },
+  "policy": "plan"
+}

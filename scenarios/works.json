@@ -1,0 +1,76 @@
+{
+  "world": {
+    "version": 1,
+    "bend": 6,
+    "dashed": false,
+    "speed": 16,
+    "branch": "exit",
+    "junction": 50,
+    "tunnel": 170,
+    "work": 95,
+    "weather": "day",
+    "cars": [
+      {
+        "lane": 1,
+        "s": 15,
+        "v": 14,
+        "role": "stay",
+        "at": 4
+      },
+      {
+        "lane": -1,
+        "s": 29,
+        "v": 14,
+        "role": "stay",
+        "at": 4
+      },
+      {
+        "lane": 0,
+        "s": 40,
+        "v": 14,
+        "role": "stay",
+        "at": 4
+      },
+      {
+        "lane": 1,
+        "s": 56,
+        "v": 14,
+        "role": "stay",
+        "at": 4
+      },
+      {
+        "lane": -1,
+        "s": 56,
+        "v": 14,
+        "role": "stay",
+        "at": 4
+      },
+      {
+        "lane": 0,
+        "s": 59,
+        "v": 14,
+        "role": "stay",
+        "at": 4
+      },
+      {
+        "lane": -1,
+        "s": 78,
+        "v": 14,
+        "role": "stay",
+        "at": 4
+      }
+    ],
+    "source": {
+      "name": "施工区",
+      "reason": "车辆候选最多 · 10 框",
+      "start": 2218.0426444444442,
+      "time": 2218.0426444444442,
+      "estimated": 7,
+      "count": 10,
+      "kind": "pc"
+    }
+  },
+  "profile": "five",
+  "times": [],
+  "keys": []
+}

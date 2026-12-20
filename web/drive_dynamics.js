@@ -1,0 +1,678 @@
+// RoadLab 1.14. SI units, vehicle axes +forward / +right / +up.
+// Loads and displacements are measured about static equilibrium. The vertical
+// integrator runs at 240 Hz, the planning and input boundary remains at 60 Hz.
+const {abs,atan,atan2,cos,hypot,max,min,sign,sin,sqrt,tan,PI}=Math;
+const clip=(x,lo,hi)=>max(lo,min(x,hi));
+const ramp=x=>{const u=clip(x,0,1);return u*u*(3-2*u)};
+const mix=(a,b,x)=>a+(b-a)*x;
+const g=9.81,muWheel=41,tireK=205000,Iz=2480,Ir=620,Ip=2210,maxWheel=.62;
+// The two output shafts have different final drives. Index zero is reverse.
+export const dctRatios=Object.freeze([2.905,3.529,2.810,1.395,1.043,1.105,.851,.725]);
+export const finalDrives=Object.freeze([4.647,4.647,3.435,4.647,4.647,3.435,3.435,3.435]);
+const ratios=dctRatios.map((n,i)=>n*finalDrives[i]);
+const idle=820,efficiency=.91,topSpeed=215/3.6;
+// Navigation stays at mid-wheelbase. Body centre and centre of gravity are
+// independent offsets. The CG is a simulation assumption for both models.
+function spec(data){
+ const {mass,wheelbase,frontOverhang,rearOverhang}=data;
+ const cgHeight=.515,cgForward=.16,centerForward=+((frontOverhang-rearOverhang)/2).toFixed(6);
+ const front=wheelbase/2-cgForward,rear=wheelbase/2+cgForward;
+ const staticLoad=Object.freeze([rear,rear,front,front].map(d=>mass*g*d/(2*wheelbase)));
+ return Object.freeze({...data,cgHeight,cgForward,centerForward,staticLoad});
+}
+export const vehicleSpecs=Object.freeze({
+ '2025':spec({id:'2025',length:4.684,width:1.843,height:1.460,mass:1560,wheelbase:2.730,
+  track:1.597,radius:.32705,frontOverhang:.891,rearOverhang:1.063,
+  tire:'245/35 R19',tireModel:'MC6',grossMassKg:1980,ratedAxleLoadsKg:Object.freeze([1030,950]),
+  approachDeg:14,departureDeg:18,combinedFuelL100km:6.8,
+  drive:'FWD',displacementCc:1969,cylinders:4,maxPowerKw:187,powerRpm:5500,
+  maxTorqueNm:350,torqueRpm:Object.freeze([1800,4800]),designKmh:215}),
+ '2027':spec({id:'2027',length:4.70,width:1.901,height:1.456,mass:1540,wheelbase:2.730,
+  track:1.612,radius:.335,frontOverhang:.985,rearOverhang:.985})
+});
+export let chassisSpec;
+let m,body,wb,radius,cgForward,arm,staticLoad,x,y;
+export function selectChassis(id){
+ chassisSpec=Object.hasOwn(vehicleSpecs,id)?vehicleSpecs[id]:vehicleSpecs['2027'];
+ ({mass:m,wheelbase:wb,radius,cgForward,cgHeight:arm,staticLoad}=chassisSpec);
+ body=m-4*muWheel;
+ const front=wb/2-cgForward,rear=wb/2+cgForward,half=chassisSpec.track/2;
+ x=[front,front,-rear,-rear];y=[-half,half,-half,half];
+ return chassisSpec;
+}
+function savedModel(){
+ try{return globalThis.window?.localStorage?.getItem('roadlab.03.model')}catch{return null}
+}
+selectChassis(savedModel());
+
+export function applyChassis(c){
+ const previous=Object.hasOwn(vehicleSpecs,c.modelId)?vehicleSpecs[c.modelId]:null;
+ const {id:modelId,length,width,height,centerForward}=chassisSpec;
+ Object.assign(c,{modelId,length,width,height,centerForward});
+ // Preserve suspension motion, spin, distance and current tyre utilisation
+ // through the switch. The next integration step recomputes actual forces.
+ if(c.wheelLoad&&previous&&previous!==chassisSpec){
+  for(let i=0;i<4;i++){
+   const scale=staticLoad[i]/previous.staticLoad[i];
+   c.wheelLoad[i]*=scale;
+   if(c.wheelFx)c.wheelFx[i]*=scale;
+   if(c.wheelLongGrip)c.wheelLongGrip[i]*=scale;
+   if(c.wheelGrip)c.wheelGrip[i]*=scale;
+   if(c.wheelFy)c.wheelFy[i]*=scale;
+   if(c.wheelTravel)c.wheelTravel[i]=c.wheelHeight[i]-(c.heave+x[i]*c.pitch+y[i]*c.roll);
+  }
+ }
+ if(previous!==chassisSpec)resetTransmission(c);
+ return c;
+}
+export const setups={
+ tour:{name:'舒适',spring:[20400,17600],damper:[1560,1410],bar:[5100,3500]},
+ road:{name:'标准',spring:[25100,21600],damper:[2130,1880],bar:[7700,5250]},
+ sport:{name:'运动',spring:[34500,30100],damper:[2990,2590],bar:[11200,8400]}
+};
+const four=()=>[0,0,0,0];
+export function resetDynamics(c){
+ applyChassis(c);
+ Object.assign(c,{pitch:0,roll:0,heave:0,heaveRate:0,pitchRate:0,rollRate:0,
+   wheelLoad:staticLoad.slice(),wheelHeight:four(),wheelRate:four(),wheelRoad:four(),
+   wheelTravel:four(),wheelSpin:four(),wheelSlip:four(),slipAngle:four(),wheelFx:four(),wheelFy:four(),
+   wheelGrip:four(),wheelLongGrip:four(),wheelDemand:four(),escBrake:four(),escMoment:0,escCut:0,
+   escEnabled:c.escEnabled!==false,escActive:false,directSteer:c.directSteer===true,
+   yawTarget:0,understeer:0,oversteer:0,stability:'normal',
+   alignTorque:0,sideSpeed:0,vertical:0,lateral:0,yawRate:0,traction:0,
+   throttle:0,braking:0,bodyDistance:0,slipRatio:0,friction:0,actuator:0});
+ resetTransmission(c);
+ return c;
+}
+
+// Engine ratings constrain the plateau and the peak power point. Idle,
+// off-plateau torque, clutch capacity, shift schedule and losses are estimates.
+const ratedTorque=187000*30/(PI*5500);
+export function engineTorqueAt(rpm){
+ if(rpm<1800)return mix(140,350,clip((rpm-idle)/(1800-idle),0,1));
+ if(rpm<=4800)return 350;
+ if(rpm<5500)return mix(350,ratedTorque,(rpm-4800)/700);
+ if(rpm<6300)return mix(ratedTorque,255,(rpm-5500)/800);
+ return 255*clip((6600-rpm)/300,0,1);
+}
+const wheelRpm=v=>abs(v)*30/(PI*radius);
+function resetTransmission(c){
+ const dct=chassisSpec.id==='2025',wheel=wheelRpm(c.v||0);
+ let gear=c.gear<0?-1:1;
+ if(dct&&gear>0)while(gear<7&&wheel*ratios[gear]>2250)gear++;
+ const ratio=dct?ratios[max(0,gear)]:0,sync=wheel*ratio;
+ Object.assign(c,{driveGear:gear,totalRatio:ratio,rpm:dct?max(idle,sync):0,
+  shiftPhase:0,shiftFrom:gear,shiftDelay:0,clutch:dct&&sync>=idle?1:0,
+  launchRpm:idle,clutchSlipRpm:dct?max(0,idle-sync):0,
+  transferRatio:ratio,engineTorque:0,wheelTorque:0,liftHold:0,
+  aeroN:0,rollingN:0,gradeN:0,overrunN:0,brakeAssist:0});
+}
+function upAt(gear,load){
+ // At light throttle, keep the engine near its low-speed torque plateau.
+ return mix(2200,gear===6?4950:5900,load*load);
+}
+// Third-party 03 chart, assumed stock. A handful of rounded wheel-HP
+// samples read against the red curve's own axis. The second (Stage 1)
+// screenshot supplies no samples. No extrapolation beyond the chart.
+export const dynoReference=Object.freeze({
+ rpmPerKmh:39, peakHp:235.9,peakRpm:5052,peakNm:347,torqueRpm:3767,
+ kwPerHp:.7456999,
+ curve:Object.freeze([[2000,30],[2220,57],[2440,80],[2660,102],[2880,120],
+  [3100,137],[3320,152],[3540,165],[3767,181.7],[3980,194],[4200,203],
+  [4420,211],[4640,221],[4860,231],[5052,235.9],[5300,232],[5520,226],
+  [5740,221],[5960,217],[6070,212],[6180,201]].map(row=>Object.freeze(row)))
+});
+export function dynoHp(rpm){
+ const a=dynoReference.curve;
+ if(!Number.isFinite(rpm)||rpm<a[0][0]||rpm>a.at(-1)[0])return null;
+ const i=a.findIndex(([r])=>r>=rpm);
+ if(!i)return a[0][1];
+ const [x,y]=a[i-1],[u,v]=a[i];
+ return mix(y,v,(rpm-x)/(u-x));
+}
+const shiftDelivery=c=>1-.16*sin(PI*c.shiftPhase);
+function gearbox(c,dt,load,manual){
+ const wheel=wheelRpm(c.v);
+ if(c.driveGear*c.gear<0||c.gear>0&&c.driveGear>1&&c.v<.4)resetTransmission(c);
+ c.shiftDelay=max(0,c.shiftDelay-dt);
+ // Briefly retain the high-load upshift map as the driver's foot comes off.
+ // Do not freeze an ongoing shift, protection upshift or low-speed downshift.
+ const highLoad=load>=.85&&c.rpm>3000;
+ c.liftHold=!manual||c.gear<0?0:highLoad?1.1:max(0,c.liftHold-dt);
+ if(c.gear>0&&!c.shiftPhase&&!c.shiftDelay){
+  const n=c.driveGear,sync=wheel*ratios[n];
+  let target=n;
+  if(n<7&&sync>upAt(n,c.liftHold>0&&!highLoad?1:load))target++;
+  else if(n>1&&sync<1250+load*load*2350&&wheel*ratios[n-1]<upAt(n-1,load)-350)target--;
+  if(target!==n){
+   c.shiftFrom=n;c.driveGear=target;c.totalRatio=ratios[target];
+   c.shiftPhase=Number.EPSILON;
+  }
+ }
+ // The outgoing and incoming clutch paths overlap, with a short torque dip.
+ // totalRatio is always the selected mechanical ratio. transferRatio is the
+ // instantaneous blend used for speed matching and torque transfer.
+ if(c.shiftPhase){
+  c.shiftPhase+=dt/(c.driveGear>c.shiftFrom?.26:.32);
+  if(c.shiftPhase>=1){c.shiftPhase=0;c.shiftFrom=c.driveGear;c.shiftDelay=.34}
+ }
+ c.transferRatio=mix(ratios[max(0,c.shiftFrom)],c.totalRatio,ramp(c.shiftPhase));
+ const sync=wheel*c.transferRatio;
+ // Pressure builds while launching. Let the engine run above input speed
+ // until the clutch can lock. At a standstill with no demand it stays open.
+ const launch=idle+1050*load;
+ c.launchRpm+=clip(launch-c.launchRpm,-dt*3400,dt*4900);
+ c.rpm=max(sync,c.launchRpm);
+ const pressure=sync>=c.launchRpm?1:load>0?.12+.40*load+.48*ramp(sync/c.launchRpm):0;
+ c.clutch+=clip(pressure-c.clutch,-dt*7,dt*(sync<c.launchRpm?1.25:3.4));
+ // The dyno experiment retains the shared launch (through 1→2). From
+ // second gear the input is already at the wheels. Only the transient
+ // torque dip and the tyre force limits still apply.
+ if(c.dynoBench){
+  const hp=c.shiftFrom>=2?dynoHp(c.rpm):null;
+  c.onDyno=hp!=null;
+  if(c.onDyno){
+   // Evaluate the power curve at the predicted end of this short step.
+   // This avoids a one-frame power overshoot as wheel speed increases.
+   const factor=dynoReference.kwPerHp*1000*shiftDelivery(c)/m;
+   let thrust=hp*factor/c.v;
+   for(let j=0;j<2;j++){
+    const next=c.v+dt*(thrust-roadLoad(c.v,c));
+    thrust=(dynoHp(wheelRpm(next)*c.transferRatio)??hp)*factor/next;
+   }
+   return thrust;
+  }
+ }
+ // A single timed pull constrains total available thrust, not measured
+ // gearbox efficiency. Fit only the full-load envelope, preserve partial
+ // loads, the low-speed torque plateau and the actual shaft ratios.
+ const available=min(engineTorqueAt(c.rpm)*min(manual?load:1,outputFraction(c.v)),420*c.clutch);
+ const transfer=c.transferRatio*efficiency*shiftDelivery(c);
+ const torqueLimit=available*transfer/(radius*m);
+ // Bound power all the way to the end of the frame, including the brief
+ // interval in which an upshift traverses the engine power peak.
+ const peak=chassisSpec.maxPowerKw*1000*efficiency*shiftDelivery(c);
+ return min(torqueLimit,peak/(m*max(1,abs(c.v)+dt*torqueLimit)));
+}
+// Estimated closed-throttle crankshaft loss, not a measured 03 map.
+// Fade out near idle, then blend toward positive drive with pedal travel.
+// Back-driving the transmission requires overcoming its losses at the wheels.
+export function overrunTorqueAt(rpm){
+ const k=clip(rpm,0,6600)/1000;
+ return ramp((rpm-1000)/500)*(15+2.5*k+.55*k*k);
+}
+function engineRetardation(c){
+ if(c.gear<0||c.v<=0||c.clutch<=0)return 0;
+ const torque=overrunTorqueAt(wheelRpm(c.v)*c.transferRatio);
+ const connected=c.clutch*shiftDelivery(c);
+ return torque*connected*c.transferRatio/(radius*efficiency);
+}
+// Repeatable spatial profiles. Both axles encounter the same disturbance at
+// the same location. Nothing depends on frame time or a random generator.
+export function roadProfile(s,r,kind='normal'){
+ if(kind==='flat')return 0;
+ if(kind==='pulse'||kind==='left'){
+  if(kind==='left'&&r>0)return 0;
+  const t=(s-35)/2.4;
+  return t>0&&t<1?.034*sin(PI*t)**2:0;
+ }
+ const base=.00165*sin(.48*s+.17*r)+.00084*sin(1.61*s+.45*r)
+   +.00039*sin(4.02*s+.74*r)+.0002*sin(9.36*s+.95*r);
+ if(kind!=='broken')return base;
+ const phase=Math.abs(((s%64+96)%64)-32);
+ const seam=phase<.6?.011*(cos(phase*PI/.6)+1)*.5:0;
+ const patch=ramp((sin(s*.059)+.3)*1.6);
+ return base*2.7+seam+patch*(.0054*sin(1.26*s+1.6*r)+.0027*sin(2.7*s-1.2*r));
+}
+function vertical(c,dt,cfg,pitchForce,rollForce,normal){
+ let z=0,p=0,r=0;
+ // Under hard braking pass part of the pitch moment directly to the
+ // axles (assumed anti-dive geometry). Equal and opposite axle forces
+ // preserve the total load transfer without exciting a rear wheel hop.
+ const anti=chassisSpec.id==='2025'&&c.gear>0?.5*ramp((-pitchForce/m-6)/5):0;
+ const couple=pitchForce*arm*anti/(2*wb);
+ for(let i=0;i<4;i++){
+  c.wheelTravel[i]=c.wheelHeight[i]-(c.heave+x[i]*c.pitch+y[i]*c.roll);
+ }
+ for(let i=0;i<4;i++){
+  const a=i>>1,d=c.wheelTravel[i],w=c.wheelRate[i];
+  const vel=w-c.heaveRate-x[i]*c.pitchRate-y[i]*c.rollRate;
+  const elastic=cfg.spring[a]*d+185000*sign(d)*max(0,abs(d)-.072);
+  const damping=cfg.damper[a]*vel*(vel<0?1.12:.9);
+  const spring=elastic+damping+cfg.bar[a]*(d-c.wheelTravel[i^1]);
+  const tire=c.wheelLoad[i]-staticLoad[i]*normal+(i<2?couple:-couple);
+  c.wheelRate[i]+=dt*(tire-spring)/muWheel;
+  c.wheelHeight[i]+=dt*c.wheelRate[i];
+  z+=spring;p+=spring*x[i];r+=spring*y[i];
+ }
+ c.vertical=z/body;
+ c.heaveRate+=dt*c.vertical;
+ c.pitchRate+=dt*(p+arm*pitchForce*(1-anti))/Ip;
+ c.rollRate+=dt*(r+arm*rollForce)/Ir;
+ c.heave+=dt*c.heaveRate;c.pitch+=dt*c.pitchRate;c.roll+=dt*c.rollRate;
+}
+// Lateral brush force with the friction remaining after longitudinal demand.
+// The force saturates continuously as tan(alpha) approaches 3 Fmax / C.
+function brush(tangent,stiffness,limit){
+ if(limit<=.01)return 0;
+ const q=min(1,abs(tangent)*stiffness/(3*limit));
+ return sign(tangent)*limit*q*(3-3*q+q*q);
+}
+// Simulation controller. The yaw reference is a lagged, friction-limited
+// single-track response. It knows nothing about the road, route or lane.
+// Brake pressure and torque reduction are the only actuator requests.
+function stability(c,dt,grip,normal,drive){
+ const u=c.v,r=c.yawRate,beta=c.slipRatio,fast=ramp((u-6)/5);
+ const K=m/wb*(-x[2]/108800-x[0]/101600);
+ const limit=.92*grip*normal*g/max(4,u);
+ const goal=clip(u*tan(c.steer)/(wb+K*u*u),-limit,limit)*fast;
+ c.yawTarget+=min(1,dt/.115)*(goal-c.yawTarget);
+ const err=c.yawTarget-r;
+ // Axle slip and yaw error must agree. This avoids treating the first
+ // few frames of a normal steering reversal as a loss of rear grip.
+ const front=.5*(abs(c.slipAngle[0])+abs(c.slipAngle[1]));
+ const rear=.5*(abs(c.slipAngle[2])+abs(c.slipAngle[3]));
+ const spin=abs(beta)>.055?-sign(beta):sign(r);
+ const excess=-err*spin;
+ const tail=fast*max(ramp((abs(beta)-.035)/.075),
+   ramp((excess-.055)/.20)*ramp((rear-.024)/.052));
+ const nose=fast*(1-tail)*ramp((front-.050)/.070)*max(ramp((abs(c.yawTarget)-abs(r)-.018)/.10),
+   ramp((front-rear-.026)/.074));
+ c.understeer+=min(1,dt*20)*(nose-c.understeer);
+ c.oversteer+=min(1,dt*20)*(tail-c.oversteer);
+ c.stability=c.oversteer>.15?'oversteer':c.understeer>.15?'understeer':'normal';
+ c.escMoment=0;c.escActive=false;
+ if(!c.escEnabled||!fast){
+  c.escBrake.fill(0);c.escCut=0;return;
+ }
+ const frontBrake=tail*clip((excess+2.8*max(0,abs(beta)-.035))/.23,0,.94);
+ const rearBrake=nose*clip((err*sign(c.yawTarget)-.045)*3.6,0,.48);
+ const selected=frontBrake>0?(spin>0?0:1):(c.yawTarget>0?3:2);
+ const pressure=frontBrake||rearBrake;
+ for(let i=0;i<4;i++){
+  const target=i===selected?pressure:0;
+  c.escBrake[i]+=clip(target-c.escBrake[i],-dt*13,dt*9);
+  c.escActive||=c.escBrake[i]>.01;
+ }
+ c.escCut=drive?clip(max(tail,nose)*1.35,0,1):0;
+ c.escActive||=c.escCut>.01;
+}
+// Stock-body Cd is a proxy. The projected area factor and air density
+// are assumptions. No independent Cd for the optional spoiler is known.
+const champion=vehicleSpecs['2025'],fill=.82;
+export const roadSpec=Object.freeze({rho:1.225,cd:.27,fill,efficiency,
+ area:champion.width*champion.height*fill,rollingMps2:.16,fullLoadFactor:.90});
+const dragPerV2=.5*roadSpec.rho*roadSpec.cd*roadSpec.area;
+const outputFraction=v=>mix(1,roadSpec.fullLoadFactor,ramp((v*3.6-50)/40));
+export const brakeReference=Object.freeze({kmh:100,distance:31.57});
+// Road-test records reported by the owner. Keep different generations
+// separate. Only the warm case is used to set the common power envelope.
+export const pullRecords=Object.freeze({
+ mild:Object.freeze({family:'2023/2025',tempC:15.44,kpa:102.1,rh:61,seconds:10.88,zero100:6.15,zero160:14.16}),
+ cold:Object.freeze({family:'2023/2025',tempC:-2.01,kpa:103.1,rh:65,seconds:11.34}),
+ newer:Object.freeze({family:'2027',seconds:12.64})
+});
+export function airDensity({tempC:t,kpa,rh}){
+ // Bolton vapour pressure over water, station pressure in kPa.
+ if(![t,kpa,rh].every(Number.isFinite)||rh<0||rh>100||kpa<=0||t<=-243.5)
+  throw new RangeError('Temperature, absolute pressure and relative humidity required');
+ const e=611.2*Math.exp(17.67*t/(t+243.5))*rh/100;
+ return ((kpa*1000-e)/287.05+e/461.5)/(273.15+t);
+}
+// Equivalent axle braking only, not a tyre data sheet or ABS valve model.
+// Shape the upper half of the pedal and integrate pressure at tyre rate.
+const stopSpec=Object.freeze({dryLong:1.31155,request:15,rise:120,release:105});
+function rolling(){return chassisSpec.id==='2025'?roadSpec.rollingMps2:.19}
+function aero(v,c){return (chassisSpec.id==='2025'?(c.dragFactor??dragPerV2)/m:.00049)*v*v}
+function roadLoad(v,c){return rolling()+aero(v,c)}
+// Effective tyre contact patch over a shallow bridge expansion joint. The
+// lab's perfectly flat surface and standalone bench tests remain undisturbed.
+export function deckProfile(road,s){
+ const joints=road?.joints;
+ if(!joints?.length||s<joints[0]-.4||s>joints.at(-1)+.4)return 0;
+ for(const u of joints){
+  if(u>s+.4)break;
+  const d=abs(s-u);
+  if(d<.4)return -.0036*(1+cos(PI*d/.4))*.5;
+ }
+ return 0;
+}
+function plane(c,dt,command,normal,gravity,grip,config,kind,startDistance,driveLimit,road,retardN,manualForce){
+ const u=c.v,vy=c.sideSpeed,r=c.yawRate,speed=abs(u);
+ // Allow a sliding car to rotate through broadside without deleting its
+ // lateral momentum when speed along the body happens to approach zero.
+ const dynamic=max(ramp((speed-4)/5),ramp((abs(vy)-.20)/.8),ramp((abs(r)-.4)/.65));
+ const steer=c.steer,curve=tan(steer)/wb;
+ const dct=chassisSpec.id==='2025',drag=sign(u)*roadLoad(u,c);
+ // Keep pedal force constant during the four tyre substeps. Recomputing
+ // it from instantaneous drag would create phantom rear brakes on lift.
+ let request=manualForce??m*(command+gravity+drag);
+ const engineN=min(retardN,max(0,-request));
+ c.overrunN=0;
+ const drive=request*c.gear>0&&(u*c.gear>=0||!c.braking);
+ stability(c,dt,grip,normal,drive);
+ if(dct){
+  c.wheelTorque=0;c.engineTorque=0;
+  if(drive){
+   const governor=max(0,(gravity+drag)*c.gear+2*((c.gear>0?topSpeed:8)-speed));
+   request=c.gear*min(abs(request),m*driveLimit,m*governor);
+  }
+  c.engineTorque=drive?abs(request)*(1-c.escCut)*radius/(c.transferRatio*efficiency):0;
+ }
+ const reqLateral=u*u*curve*normal;
+ // Only straight-line manual runs constrain the launch estimate. Fade
+ // it out with lateral demand, preserving the pre-existing corner model.
+ const hard=manualForce!=null&&grip>.9?(drive?
+  ramp((c.throttle-.5)*2)*(1-ramp(abs(reqLateral)/3)):ramp((-request/m-5.5)/4)):0;
+ const stretch=mix(1,stopSpec.dryLong/grip,hard);
+ let longitudinal=0,lateral=0,moment=0,returning=0,usage=0;
+ const dir=c.dir??1;
+ const base=c.roadS==null?c.bodyDistance:c.roadS+dir*(c.bodyDistance-startDistance);
+ // Compute Fz before allocating friction. Both solvers use the very same
+ // contact sample, including during a sudden unload over a bump.
+ let sum=0;
+ for(let i=0;i<4;i++){
+  const s=base+dir*(x[i]+cgForward);
+  const patch=road&&c.roadS!=null&&kind!=='flat'?deckProfile(road,s):0;
+  c.wheelRoad[i]=roadProfile(s,(c.roadR??0)+dir*y[i],kind)+patch;
+  const tire=tireK*(c.wheelRoad[i]-c.wheelHeight[i])-96*c.wheelRate[i];
+  c.wheelLoad[i]=max(0,staticLoad[i]*normal+tire);
+  sum+=c.wheelLoad[i];
+ }
+ for(let i=0;i<4;i++){
+  const fz=c.wheelLoad[i],ratio=clip(fz/staticLoad[i],.1,2);
+  const mu=grip*(1-.09*(ratio-1));
+  const budget=mu*fz;
+  const weight=drive?(i<2?.31:.19):mix(i<2?.32:.18,fz/max(1,sum),.78);
+  const delta=i<2?atan(tan(steer)/(1-curve*y[i])):0;
+  const cs=cos(delta),sn=sin(delta),a=u-r*y[i],b=vy+x[i]*r;
+  const along=a*cs+b*sn,across=b*cs-a*sn;
+  const slip=-across/max(3.5,abs(along));
+  c.slipAngle[i]=atan(slip)*dynamic;
+  // Front drive on the 2025 car, four-wheel service braking on both.
+  // The low-speed lateral approximation still uses both axles.
+  const stiffness=(i<2?54400:50800)*ratio**.80;
+  const share=dct&&drive?(i<2?.5:0):weight;
+  // Propulsion shares a saturated contact patch with cornering. Project
+  // the combined demand onto the circle instead of making lateral grip
+  // free under power. Service and selective braking use the remaining
+  // longitudinal budget and reduce the lateral brush capacity.
+  const lateralRequest=m*reqLateral*weight;
+  const free=mix(clip(lateralRequest,-budget,budget),brush(slip,stiffness,budget),dynamic);
+  // Only the front axle back-drives the engine. Service braking gets
+  // the remainder of the requested deceleration, never the full sum twice.
+  const frontDrag=i<2?engineN*.5:0;
+  const raw=(request+engineN)*share-frontDrag,thrust=raw*(1-c.escCut);
+  // Keep lateral authority under heavy service braking. Even if a spin
+  // reverses the local direction of travel a brake cannot propel a wheel.
+  const service=-sign(along||c.gear)*min(abs(raw),stretch*sqrt(max(0,budget*budget-.64*free*free)));
+  const driveForce=drive?thrust*min(1,budget/max(.01,hypot(thrust/stretch,free))):service;
+  if(dct&&drive)c.wheelTorque+=driveForce*radius;
+  if(frontDrag)c.overrunN+=min(frontDrag,max(0,-driveForce));
+  const brake=sign(along)*c.escBrake[i]*budget;
+  const longBudget=budget*stretch;
+  const fx=clip(driveForce-brake,-longBudget,longBudget);
+  const cap=sqrt(max(0,budget*budget-(fx/stretch)**2));
+  const rolling=clip(lateralRequest,-cap,cap);
+  const fy=mix(rolling,brush(slip,stiffness,cap),dynamic);
+  const use=budget>1?hypot(fx/stretch,fy)/budget:0;
+  c.wheelGrip[i]=budget;c.wheelLongGrip[i]=longBudget;
+  c.wheelDemand[i]=budget>1?hypot((thrust-brake)/stretch,mix(lateralRequest,stiffness*slip,dynamic))/budget:0;
+  if(brake||c.escCut){
+   // Compare to this wheel's force without ESC at the same pose and load.
+   const fx0=drive?raw*min(1,budget/max(.01,hypot(raw/stretch,free))):service;
+   const cap0=sqrt(max(0,budget*budget-(fx0/stretch)**2));
+   const fy0=mix(clip(lateralRequest,-cap0,cap0),brush(slip,stiffness,cap0),dynamic);
+   const s=dynamic*sn,b=mix(1,cs,dynamic);
+   c.escMoment+=(x[i]*s-y[i]*b)*(fx-fx0)+(x[i]*b+y[i]*s)*(fy-fy0);
+  }
+  usage=max(usage,use);
+  c.wheelFx[i]=fx;c.wheelFy[i]=fy;c.wheelSlip[i]=use;
+  const forward=mix(fx,fx*cs-fy*sn,dynamic),side=mix(fy,fy*cs+fx*sn,dynamic);
+  longitudinal+=forward;lateral+=side;moment+=x[i]*side-y[i]*forward;
+  if(i<2)returning-=fy*(.020+.031*(1-use**2))/14.6;
+  c.wheelSpin[i]=(c.wheelSpin[i]+dt*along/radius)%(PI*2);
+ }
+ // Smooth handoff below walking/city speed, where slip angles are ill-conditioned.
+ const lat=lateral/m;
+ const yawKinematic=abs(reqLateral)>.001?u*normal*curve*min(1,abs(lat/reqLateral)):u*normal*curve;
+ const yawDynamic=r+dt*moment/Iz;
+ const yawRate=mix(yawKinematic,yawDynamic,dynamic);
+ const nextSide=dynamic*(vy+dt*(lat-u*r));
+ const acc=longitudinal/m+dynamic*vy*r-gravity-drag;
+ const spinBack=c.gear>0&&(abs(vy)>3||u<0);
+ const next=clip(u+dt*acc,c.gear>0?(spinBack?-topSpeed:0):-8,c.gear>0?(dct?topSpeed:38):0);
+ const yaw=c.yaw+(r+yawRate)*.25*dt;
+ const forward=(next+u)*.5*normal,across=(vy+nextSide)*.5;
+ c.x+=dt*(forward*sin(yaw)+across*cos(yaw));
+ c.z+=dt*(-forward*cos(yaw)+across*sin(yaw));
+ c.bodyDistance+=dt*forward;
+ const angle=c.yaw+(r+yawRate)*.5*dt;
+ c.yaw=atan2(sin(angle),cos(angle));c.v=next;
+ c.yawRate=yawRate;c.sideSpeed=nextSide;c.lateral=lat;
+ c.slipRatio=atan2(nextSide,max(abs(next),1-ramp(abs(nextSide))));
+ c.traction=usage;
+ c.alignTorque+=min(1,dt*26)*(clip(mix(-steer*speed*.51,returning,dynamic),-14,14)-c.alignTorque);
+ // Body-frame speed change includes vy*r in a slide. Only actual contact
+ // forces transfer load; counting that rotation as braking lifts the rear.
+ vertical(c,dt,config,next===0?m*gravity:longitudinal,lateral,normal);
+}
+export function advanceVehicle(c,dt,steer,gas,brake,autoCmd,wet=false,setup='road',terrain='normal',road=null,lift=false){
+ if(!c.wheelLoad)resetDynamics(c);
+ const config=Object.hasOwn(setups,setup)?setups[setup]:setups.road;
+ const v=c.v,normal=1/hypot(1,c.grade||0),gravity=g*(c.grade||0)*normal;
+ const manual=autoCmd==null,grip=wet?.62:.96;
+ // Leave some room for driver error while retaining keyboard controllability.
+ const maxSteer=manual&&c.directSteer?maxWheel:min(maxWheel,atan(wb*(wet?7.35:10.9)/(v*v+.1)));
+ const target=clip(steer*maxWheel,-maxSteer,maxSteer);
+ const dct=chassisSpec.id==='2025',resistance=sign(v||c.gear)*roadLoad(v,c);
+ const coast=!manual&&lift&&c.gear>0&&v>=0;
+ const load=manual?gas*(1-clip(brake*5,0,1)):coast?0:clip((autoCmd+gravity+resistance)/5.2,0,1);
+ const driveLimit=dct?gearbox(c,dt,load,manual):min(5.2,85/max(1,abs(v)));
+ c.aeroN=m*aero(v,c);c.rollingN=v?m*rolling():0;c.gradeN=m*gravity;
+ // Distinguish requested drag from available drag. On reapplying the gas,
+ // residual negative actuator effort still belongs on the front axle.
+ const retardN=dct?engineRetardation(c):0;
+ const liftN=retardN*ramp(1-load/.15);
+ // Limit the acceleration command to avoid winding up the actuator when
+ // launching on a saturated front axle. Braking has priority over throttle.
+ const pedal=dct?min(6.5,driveLimit):gas*driveLimit;
+ // Autopilot requests net acceleration. Its negative wheel demand can use
+ // engine drag too, but it must not receive an extra uncommanded slowdown.
+ const boosted=dct&&manual&&c.gear>0&&v>0?ramp((brake-.5)*2):0;
+ const service=brake*9.2+boosted*(stopSpec.request-9.2);
+ let wanted=manual?pedal*c.gear-sign(v||c.gear)*service-resistance-gravity-liftN/m:autoCmd;
+ // Zero net acceleration normally adds power to cancel road load. With
+ // the pedal released, retain that load and the existing engine drag.
+ if(coast)wanted=min(wanted,-resistance-gravity-liftN/m);
+ if(manual&&abs(v)<.18&&brake>.12&&!gas)wanted=-v/dt;
+ // Jerk-limit the actuator demand, not the observed acceleration. The latter
+ // includes cornering drag and can create unintended runaway braking.
+ if(dct&&manual&&brake>.03&&c.actuator*(v||c.gear)>0)c.actuator=0;
+ const initial=c.actuator,reverse=dct&&c.gear<0;
+ // Finish venting a heavy brake application promptly on release. Do
+ // not carry this quicker response into the subsequent throttle opening.
+ const release=dct&&c.gear>0&&v>0?max(c.brakeAssist,boosted):0;
+ const down=reverse?8:mix(16,stopSpec.rise,boosted);
+ const up=reverse?16:mix(8,stopSpec.release,release);
+ const demand=t=>clip(wanted,initial-down*t,
+  release&&initial<0?max(min(0,initial+up*t),initial+8*t):initial+up*t);
+ let desired=demand(dt);
+ c.brakeAssist=release&&desired<min(0,wanted)?release:boosted;
+ if(coast)desired=min(desired,-resistance-gravity);
+ if(v===0&&desired*c.gear<=0)desired=0;
+ c.actuator=desired;
+ c.throttle=manual?(dct?load:gas):coast?0:clip((desired+gravity+resistance)/5.2,0,1);
+ c.braking=manual?brake:clip(-(desired+gravity+resistance+retardN/m)/9.2,0,1);
+ c.friction=grip;
+ const manualForce=dct&&manual&&c.gear>0&&v>0?m*(desired+gravity+resistance):null;
+ const steps=Math.max(1,Math.ceil(dt*240)),h=dt/steps,startDistance=c.bodyDistance;
+ for(let j=0;j<steps;j++){
+  c.steer+=clip(target-c.steer,-h*1.65,h*1.65);
+  const force=manualForce!=null&&release?m*(demand((j+.5)*h)+gravity+resistance):manualForce;
+  plane(c,h,desired,normal,gravity,grip,config,terrain,startDistance,driveLimit,road,retardN,force);
+ }
+ if(dct){
+  const wheel=wheelRpm(c.v);
+  c.rpm=max(c.launchRpm,wheel*c.transferRatio);
+  c.clutchSlipRpm=c.rpm-wheel*c.totalRatio;
+ }
+ c.accel=c.v===0?0:(c.v-v)/dt;
+ if(!c.v){c.actuator=0;c.brakeAssist=0}
+ for(let i=0;i<4;i++)c.wheelTravel[i]=c.wheelHeight[i]-(c.heave+x[i]*c.pitch+y[i]*c.roll);
+}
+
+// Independent copies for the bench; advancing the test must never alter
+// the driver's journey, and one sample may not alias the next.
+function studioFrame(c,time){
+ const frame={...c,x:0,z:0,yaw:0,time};
+ for(const key in frame)if(Array.isArray(frame[key]))frame[key]=c[key].slice();
+ return frame;
+}
+function testCar(kmh,setup){
+ if(chassisSpec.id!=='2025'||!Object.hasOwn(setups,setup))throw new RangeError('2025 03 and a suspension setup required');
+ return resetDynamics({v:kmh/3.6,x:0,y:0,z:0,yaw:0,steer:0,accel:0,gear:1,grade:0});
+}
+export function runBrake100({wet=false,pedal=1,setup='road'}={}){
+ if(![1,.5].includes(pedal))throw new RangeError('Select a full or half pedal test');
+ const hz=60,duration=7,speed=brakeReference.kmh,c=testCar(speed,setup),frames=[];
+ let stop=null,stopTime=null;
+ for(let n=0;n<=duration*hz;n++){
+  if(n)advanceVehicle(c,1/hz,0,0,pedal,null,wet,setup,'flat');
+  if(c.v===0&&stop==null){stop=c.bodyDistance;stopTime=n/hz}
+  frames.push(studioFrame(c,n/hz));
+ }
+ if(stop==null)throw new Error('Brake test exceeded replay duration');
+ return {hz,speed,wet,pedal,setup,frames,stop,stopTime,duration};
+}
+
+// Full throttle before crossing 60. Interpolate each threshold on the same
+// run to avoid rounding two independent times to a 60 Hz boundary.
+export function runPowerPull({setup='road',dyno=false,weather='mild'}={}){
+ if(!['mild','cold'].includes(weather))throw new RangeError('Use same-generation 03 observations only');
+ const record=pullRecords[weather],rho=airDensity(record);
+ const hz=60,duration=16,c=testCar(0,setup),marks={0:0},frames=[];
+ c.dragFactor=.5*rho*roadSpec.cd*roadSpec.area;
+ c.dynoBench=dyno;c.onDyno=false;
+ for(let n=0;n<=duration*hz;n++){
+  const prev=c.v*3.6;
+  if(n)advanceVehicle(c,1/hz,0,1,0,null,false,setup,'flat');
+  const kmh=c.v*3.6;
+  for(const k of [60,80,100,120,140,160]){
+   if(prev<k&&kmh>=k)marks[k]=(n-1+(k-prev)/(kmh-prev))/hz;
+  }
+  // Report transmitted power, not all the torque requested during a
+  // traction-limited launch. Recover input torque before clutch overlap.
+  const wheelKw=c.wheelTorque*c.v/(radius*1000);
+  const inputNm=c.wheelTorque/(efficiency*c.transferRatio*shiftDelivery(c));
+  const engineKw=inputNm*c.rpm*PI/30000;
+  const dragKw=c.dragFactor*c.v**3/1000,rollKw=m*rolling()*c.v/1000;
+  const f=studioFrame(c,n/hz);
+  if(c.onDyno)f.engineTorque=null;
+  frames.push({...f,engineKw:dyno?null:engineKw,wheelKw,lossKw:dyno?null:engineKw-wheelKw,
+   dragKw,rollKw,netKw:wheelKw-dragKw-rollKw});
+ }
+ if(!marks[160])throw new Error('Pull did not reach target speed');
+ return {hz,duration,setup,dyno,frames,marks,weather,record,rho,elapsed:marks[160]-marks[60],reference:record.seconds};
+}
+
+// Reproducible inputs for a scrub-able bench. Run the driving model with a
+// new car per test. Never step the player's journey or discard their log.
+export const maneuvers={
+ brake:{name:'起步急刹',duration:9,focus:5.75,v:0},
+ weave:{name:'连续变向',duration:7,focus:1.48,v:18},
+ left:{name:'左轮过坎',duration:3,focus:1.04,v:10}
+};
+export function runBench(event='brake',setup='road',wet=false){
+ const spec=maneuvers[event],frames=[];
+ const c=resetDynamics({v:spec.v,x:0,y:0,z:0,yaw:0,steer:0,accel:0,gear:1});
+ if(event==='left')c.bodyDistance=25;
+ let start=0,stop=null,speed=0;
+ const peaks={pitch:0,dive:0,roll:0,g:0,bump:0,load:0,grip:0};
+ for(let i=0;i<=spec.duration*60;i++){
+  const time=i/60;
+  if(i>0){
+   const t=(i-1)/60,brake=event==='brake',weave=event==='weave';
+   if(brake&&i===277){start=c.bodyDistance;speed=c.v}
+   const steer=weave&&t>.65&&t<5.45?.106*sin((t-.65)*PI/1.2):0;
+   advanceVehicle(c,1/60,steer,+(brake&&t<4.6),+(brake&&t>=4.6),brake?null:0,wet,setup,event==='left'?'left':'flat');
+   if(brake&&i>276&&!c.v&&stop===null)stop=c.bodyDistance-start;
+  }
+  const pitch=c.pitch*180/PI,roll=c.roll*180/PI;
+  peaks.pitch=max(peaks.pitch,pitch);peaks.dive=max(peaks.dive,-pitch);
+  peaks.roll=max(peaks.roll,abs(roll));peaks.g=max(peaks.g,abs(c.lateral)/g);
+  peaks.bump=max(peaks.bump,abs(c.vertical)/g);peaks.load=max(peaks.load,...c.wheelLoad);
+  peaks.grip=max(peaks.grip,...c.wheelSlip);
+  // The studio camera tracks the chassis. Preserve orientation relative to
+  // the surface and wheel motion, omit planar translation and heading.
+  frames.push(studioFrame(c,time));
+ }
+ return {event,setup,wet,frames,peaks,stop,speed};
+}
+
+// Reproduce an actual pull through the gears. Initialising directly at
+// 170 km/h would start in seventh and miss the high-rpm lift in fifth.
+export function runLiftOff({speed=170,grade=0,setup='road'}={}){
+ if(chassisSpec.id!=='2025'||![120,170].includes(speed)||abs(grade)>.03||!Number.isFinite(grade))
+  throw new RangeError('Lift-off bench requires the 2025 DCT, 120 or 170 km/h and a grade within ±3%');
+ const hz=60,duration=40,target=speed===170?120:100,frames=[];
+ const c=resetDynamics({v:0,gear:1,x:0,y:0,z:0,yaw:0,steer:0,accel:0,grade});
+ const step=gas=>advanceVehicle(c,1/hz,0,gas,0,null,false,setup,'flat');
+ for(let n=0;c.v*3.6<speed;n++){
+  if(n>=hz*40)throw new Error('Unable to reach lift-off speed');
+  step(1);
+ }
+ // Remove at most one tick's overshoot to compare identical starting speeds.
+ c.v=speed/3.6;c.rpm=wheelRpm(c.v)*c.transferRatio;
+ const start=c.bodyDistance;
+ let crossing=null;
+ for(let i=0;i<=duration*hz;i++){
+  if(i)step(0);
+  const time=i/hz,distance=c.bodyDistance-start;
+  if(!crossing&&c.v*3.6<=target)crossing={time,distance};
+  // Only retain arrays needed by the studio. The road is shown in local axes.
+  const {v,driveGear,rpm,steer,accel,pitch,roll,heave,modelId,throttle,braking,
+    aeroN,rollingN,gradeN,overrunN,shiftPhase}=c;
+  frames.push({time,x:0,z:0,yaw:0,gear:1,modelId,v,driveGear,rpm,steer,accel,pitch,roll,heave,
+   bodyDistance:distance,throttle,braking,aeroN,rollingN,gradeN,overrunN,shiftPhase,
+   wheelSpin:c.wheelSpin.slice(),wheelHeight:c.wheelHeight.slice(),wheelRoad:c.wheelRoad.slice(),
+   wheelSlip:c.wheelSlip.slice(),wheelLoad:c.wheelLoad.slice(),wheelTravel:c.wheelTravel.slice()});
+ }
+ return {speed,target,grade,setup,duration,hz,crossing,frames};
+}
+
+// Timing inspired by the sine-with-dwell maneuver in 49 CFR 571.126 S7.9.
+// Simulated road-wheel amplitude and surface are exploratory, not a
+// regulatory test or a calibration of the production vehicle's ESC.
+export function stabilityInput(time,scale=1,mirror=false){
+ const hz=.7,t=time-.75,phase=t-clip(t-.75/hz,0,.5);
+ const wave=phase>0&&phase<1/hz?sin(2*PI*hz*phase):0;
+ return {steer:wave*(mirror?-1:1)*clip(scale,0,2)*.102/maxWheel,gas:0,brake:0};
+}
+export function runStability({esc=true,wet=true,setup='road',speed=80,scale=1,mirror=false}={}){
+ const duration=5,hz=60,deg=180/PI,frames=[];
+ speed=clip(speed,20,130);scale=clip(scale,0,2);
+ const c=resetDynamics({x:0,y:0,z:0,yaw:0,steer:0,gear:1,v:speed/3.6,accel:0,
+   escEnabled:esc,directSteer:true});
+ c.friction=wet?.62:.96;
+ c.wheelGrip=c.wheelLoad.map(f=>c.friction*f);c.wheelLongGrip=c.wheelGrip.slice();
+ const stats={peakSlip:0,peakYaw:0,peakUnder:0,peakOver:0,escTime:0,minSpeed:speed,
+   finalHeading:0,finalOffset:0};
+ for(let i=0;i<=duration*hz;i++){
+  const time=i/hz,input=stabilityInput(time,scale,mirror);
+  if(i)advanceVehicle(c,1/hz,input.steer,input.gas,input.brake,null,wet,setup,'flat');
+  const speedKmh=hypot(c.v,c.sideSpeed)*3.6;
+  stats.peakSlip=max(stats.peakSlip,abs(c.slipRatio)*deg);
+  stats.peakYaw=max(stats.peakYaw,abs(c.yawRate)*deg);
+  stats.peakUnder=max(stats.peakUnder,c.understeer);
+  stats.peakOver=max(stats.peakOver,c.oversteer);
+  stats.minSpeed=min(stats.minSpeed,speedKmh);
+  if(c.escActive)stats.escTime+=1/hz;
+  const frame={...c,time,input,speedKmh};
+  for(const key in frame)if(Array.isArray(frame[key]))frame[key]=c[key].slice();
+  frames.push(frame);
+ }
+ stats.finalHeading=abs(c.yaw)*deg;stats.finalOffset=c.x;
+ return {esc,wet,setup,speed,scale,mirror,duration,frames,stats};
+}
+

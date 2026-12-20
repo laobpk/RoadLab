@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RoadLab · 场景编辑器</title><link rel="icon" href="data:,"><link rel="stylesheet" href="studio.css">
+<header><a href="/" class="brand"><svg width="31" height="30" viewBox="0 0 34 31"><path fill="#63ebc0" d="M1 29 12 2h5l-6 27zm32 0L22 2h-3l5 27zM17 7h1v7h-2zm-1 12h3v10h-4z"/></svg> RoadLab</a>
+ <b>场景编辑器</b><small>STUDIO　/　0.7</small><div class="spacer"></div>
+ <a href="/lens.html#editor">鱼眼标定 ↗</a>
+ <a href="/bev.html#editor">四路环视 ↗</a>
+ <a href="/#joint">视觉实验室 ↗</a><button id="open">打开</button><button id="save">↓ 导出场景</button>
+ <input type="file" id="file" accept=".json" hidden></header>
+<main>
+ <section>
+  <div class="row presets"><select id="preset"><option value="0">01　山谷高速 · 匝道制动</option><option value="1">02　雨中超车 · 分流</option><option value="2">03　夜间施工 · 突然切入</option><option value="3">04　空白道路</option><option value="4" disabled>自定义场景</option></select>
+   <button id="reset">重置</button><span class="spacer"></span><div id="policies"><button data-policy="plan">自主决策</button><button data-policy="follow">仅跟车</button><button data-policy="cruise">恒速对照</button></div></div>
+  <div id="stage"><canvas id="view"></canvas>
+   <div id="tag"><i></i><span id="mode">中心线巡航预览</span></div>
+   <div id="cams"><button class="on">追车</button><button>前视</button><button>俯视</button></div>
+   <div id="hud"><strong id="km">—</strong> km/h　 <span id="dist"></span></div>
+   <div id="warning"></div>
+   <div id="nearby" hidden><small>周边车流　·　向右行驶 →</small><canvas id="radar" width="480" height="144"></canvas></div>
+   <div id="decision" hidden><small id="driver"></small><b id="intent"></b><div id="reason"></div>
+    <div class="gaps"><span id="target"></span><span id="front"></span><span id="rear"></span></div></div>
+  </div>
+  <div id="playbar" class="row"><button id="play" class="primary">▶ 播放</button><button id="start">↺</button><input id="time" type="range" min="0" max="500" value="0"><output id="stamp">0.00 / 20 s</output><button id="auto">退出接管</button></div>
+  <article class="plan">
+   <div class="row"><b>车辆起点</b><select id="egoLane" aria-label="自车起始车道"><option value="-1">自车 · 左道</option><option value="0">自车 · 中道</option><option value="1">自车 · 右道</option></select><small>拖动车辆调整位置　·　单位 m</small><span class="spacer"></span><button id="add">＋ 添加车辆</button></div>
+   <canvas id="map"></canvas>
+   <div id="events" class="row"></div>
+   <div class="row" id="summary"><small id="outcome"></small><span class="spacer"></span><small>W S 加减速　 A D 转向　 空格 暂停</small><button id="report">导出轨迹</button></div>
+  </article>
+  <div id="error" role="alert"></div>
+ </section>
+ <aside>
+  <nav><button class="on">道路与车辆</button><button>采集转场景</button><button>实验记录</button></nav>
+  <div class="pane">
+   <h3>环境 <small>ENVIRONMENT</small></h3>
+   <div class="row" id="weather"><button>晴天</button><button>夜晚</button><button>降雨</button><button>浓雾</button><button>逆光</button></div>
+   <div class="grid"><label>分流类型<select id="branch"><option value="exit">右侧匝道</option><option value="fork">分叉道路</option><option value="none">无分支</option></select></label>
+    <label>分流点 m<input id="junction" type="number" min="20" max="260"></label>
+    <label>隧道入口 m<input id="tunnel" type="number" min="0" max="400"></label>
+    <label>右道施工 m<input id="work" type="number" min="0" max="400"></label></div>
+   <small>隧道和施工填 0 关闭</small>
+   <div class="line">弯道幅度<input id="bend" type="range" min="-15" max="15"><output id="shape"></output></div>
+   <div class="line">起始速度<input id="speed" type="range" min="5" max="30"><output id="rate"></output></div>
+   <label class="row"><input type="checkbox" id="dashed">车道分隔线采用虚线</label>
+   <h3>交通参与者 <small>TRAFFIC</small><button id="remove">移除</button></h3>
+   <div id="vehicles" class="row"></div>
+   <div id="car" class="grid"><label>起始车道<select id="lane"><option value="-1">左道</option><option value="0">中道</option><option value="1">右道</option></select></label>
+   <label>纵向位置 m<input id="s" type="number" min="-40" max="350"></label>
+   <label>行为<select id="role"><option value="auto">自主跟车 / 超车</option><option value="stay">本车道跟车</option><option value="cut">定时切入</option><option value="brake">定时制动</option><option value="exit">驶出匝道</option></select></label>
+   <label>目标速度 m/s<input id="v" type="number" min="0" max="35" step=".5"></label>
+   <label id="trigger">触发时刻 s<input id="at" type="number" min="0" max="20" step=".1"></label></div>
+  </div>
+  <div class="pane" hidden>
+   <h3>采集转场景 <small>RECORDINGS</small></h3>
+   <select id="records"></select><button id="import">＋ 本地 perception.jsonl</button><input hidden id="log" type="file" accept=".jsonl,.ndjson">
+   <p>选择疑难帧作为起点，试算后续 20 秒。点击候选帧切换。</p>
+   <div id="picks"></div>
+   <video id="clip" muted playsinline preload="metadata" hidden></video>
+   <p id="description"></p>
+   <button id="apply" class="primary">生成可编辑场景</button>
+   <p>车辆位置来自单帧框底投影，使用假设的相机参数。车速、道路和事件均为假设。无有效框时保留示例车流，仅复用实测时序。</p>
+  </div>
+  <div class="pane" hidden><h3>已完成实验 <small>HISTORY</small></h3>
+   <p>恢复场景会载入当时的参数与采样时序。回放中可对照原图、分割叠图和追车视角。</p><div id="history"></div></div>
+  <footer><div id="source"></div><small>独立对照实验　/　YOLOP 前视 · 保持起始车道</small><div class="row">
+   <select id="profile"><option value="five">5 Hz · 200 ms</option><option value="flip">Z Flip5 · 1 s</option><option value="fast">Z Flip5 · 0.5 s</option><option value="custom" disabled>选段时序</option></select>
+   <button class="primary" id="run">运行视觉闭环 ↗</button></div>
+   <progress id="progress" max="1" hidden></progress><div id="status">自主决策和跟车使用仿真地图与周边车流。前视实验单独运行，不执行变道。</div><a id="result" hidden>查看识别与驾驶回放 ↗</a></footer>
+ </aside>
+</main><script type="module" src="studio.js"></script></html>

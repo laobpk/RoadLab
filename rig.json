@@ -1,0 +1,14 @@
+{
+  "vehicle": "领克 03 · 2025 · LYNK OS N 2.0",
+  "access": "unverified",
+  "calibrated": false,
+  "model": "rectified-pinhole",
+  "width": 640,
+  "height": 360,
+  "lenses": [
+    {"id":"front","mount":"前保险杠中央","fx":265,"cy":150,"height":0.78,"right":0,"forward":2.23,"angle":0},
+    {"id":"rear","mount":"后备箱盖牌照上方","fx":265,"cy":140,"height":1.02,"right":0,"forward":-2.23,"angle":3.141592653589793},
+    {"id":"left","mount":"左后视镜","fx":202,"cy":114,"height":1.18,"right":-1.03,"forward":0.72,"angle":-1.5707963267948966},
+    {"id":"right","mount":"右后视镜","fx":202,"cy":114,"height":1.18,"right":1.03,"forward":0.72,"angle":1.5707963267948966}
+  ]
+}

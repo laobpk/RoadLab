@@ -1,0 +1,88 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{color-scheme:dark;--a:#63ebc0;--bg:#0b1016;--card:#131b24;--line:#293747;--muted:#9faebe}
+body{margin:0;background:var(--bg);color:#ecf2f9;font:14px "Segoe UI","Microsoft YaHei UI",sans-serif}
+a{color:var(--a);text-decoration:none}a:hover{text-decoration:underline}
+header,.brand,.row,nav,.line,h3{display:flex;align-items:center;gap:10px}
+header{padding:0 2.2vw;height:64px;border-bottom:1px solid var(--line);gap:18px}
+.brand{font-size:24px;font-weight:700;color:white;letter-spacing:-.8px}
+header b{border-left:1px solid var(--line);padding-left:18px;font-size:16px}
+small,p,#status,footer #source{color:var(--muted);font-size:12px;line-height:1.68}
+small{letter-spacing:.4px}
+.spacer{flex:1}
+button,input,select{font:inherit;cursor:pointer;accent-color:var(--a);min-width:0}
+button,select,input[type=number]{color:#e2e9f4;background:#1c2733;padding:8px 11px;border-radius:7px;border:1px solid #304054;white-space:nowrap}
+button:hover,select:hover{background:#29394a}
+button.on{color:var(--a);background:#153732;border-color:#296156}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--a);color:#07312b;font-weight:650;border-color:transparent}
+main{max-width:1940px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr) clamp(350px,27vw,420px);gap:20px;padding:18px 2.2vw}
+section{min-width:0}
+.presets{margin-bottom:13px}
+#stage,article,aside{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#stage{position:relative;height:clamp(335px,min(55vh,43vw),810px)}
+#view,#map,video{display:block;width:100%;height:100%}
+#tag,#cams,#hud,#warning{position:absolute;background:#0b131edb;border-radius:8px;padding:9px 14px;top:16px;left:16px;backdrop-filter:blur(10px);font-weight:550}
+i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--a);margin-right:10px}
+#cams{left:auto;right:16px;padding:3px}
+#cams button{background:transparent;border:0;font-size:13px}
+#cams button.on{background:#ffffff20}
+#hud,#warning{top:auto;bottom:16px;font:15px Consolas,monospace}
+#km{font-size:28px}#dist{color:var(--a)}
+#warning{left:auto;right:16px;font:14px "Microsoft YaHei";color:#ffad79}
+#warning:empty,#error:empty,footer #source:empty{display:none}
+#playbar{margin:13px 0}
+input[type=range]{flex:1;width:50px}
+output{color:#cfdeec;font:14px Consolas}
+article{padding:12px 17px}
+#map{height:118px;cursor:grab;touch-action:none}
+#events{flex-wrap:wrap;gap:6px;min-height:29px}
+#events button,#remove,.entry button,#report,#egoLane{font-size:12px;padding:5px 9px}
+#policies{display:flex;background:#131b24;border:1px solid var(--line);border-radius:9px;padding:3px;gap:3px}
+#policies button{border:0;background:transparent;color:#b8c8da;font-size:13px;padding:6px 12px}
+#policies .on{color:var(--a);background:#20413e}
+#decision{position:absolute;bottom:16px;right:16px;background:#0b141fe8;backdrop-filter:blur(12px);padding:13px 17px;border-radius:10px;border:1px solid #ffffff29;min-width:255px}
+#decision b{display:block;color:var(--a);font-size:21px;line-height:1.6}
+#decision small{color:#abbccc;font:11px Consolas,"Microsoft YaHei";letter-spacing:.7px}
+#reason{font-size:13px;color:white}
+.gaps{display:flex;gap:10px;font:12px Consolas,"Microsoft YaHei";border-top:1px solid #ffffff30;padding-top:9px;margin-top:10px;color:#c1d1e1}
+#events .action{color:var(--a);border-color:#27564f}
+#events .issue{color:#ff9b7a}
+#summary{border-top:1px solid var(--line);padding-top:8px;margin-top:9px}
+#outcome{color:#ccdbea}
+footer>.row{margin-top:7px}
+#stage #warning{top:68px;bottom:auto}
+#nearby{position:absolute;left:16px;top:65px;background:#0b141fe0;backdrop-filter:blur(10px);padding:7px 10px;border-radius:9px;pointer-events:none}
+#nearby small{font-size:11px;color:#c1d1e1}
+#radar{display:block;width:218px;height:65px}
+@media(max-width:1020px){#nearby{display:none}}
+@media(max-width:1160px){#summary small:nth-of-type(2){display:none}.presets{flex-wrap:wrap;gap:5px}#policies button{padding:6px}}
+@media(max-width:650px){#decision{right:6px;bottom:7px;padding:7px;min-width:0}#decision b{font-size:16px}#driver,.gaps{display:none}#stage #hud{left:6px;bottom:7px;padding:7px;font-size:12px}#stage #km{font-size:18px}}
+#error{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:12px 20px;background:#49282a;color:#ffd8c9;border-radius:8px;z-index:5}
+aside{display:flex;flex-direction:column;align-self:start;min-height:calc(100vh - 104px)}
+nav{border-bottom:1px solid var(--line);gap:0}
+nav button{flex:1;border-radius:0;border:0;border-bottom:2px solid transparent;background:none;padding:15px 4px;color:#a4b2c2}
+nav button.on{border-color:var(--a);background:none}
+.pane{padding:0 18px 16px}
+h3{margin:16px 0 11px;font-size:15px}h3 small{font:11px Consolas;letter-spacing:1px}
+#weather,#vehicles{gap:6px}
+#weather button{flex:1;padding:8px 2px;font-size:13px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 13px;margin:12px 0 6px}
+label,.line{color:#acbdcf;font-size:13px}
+.grid label{display:grid;gap:5px;min-width:0}
+.grid input,.grid select{width:100%;padding:7px 9px;font-size:14px}
+.line{margin:12px 0}
+.line output{width:80px;text-align:right}
+#vehicles{flex-wrap:wrap}
+#vehicles button{padding:5px 10px}
+#remove{margin-left:auto}
+footer{margin-top:auto;border-top:1px solid var(--line);padding:15px 18px}
+footer select{flex:1}#status,progress{margin-top:8px}footer #source{color:#f1c487;margin-bottom:10px}
+#history{max-height:55vh;overflow:auto}
+.entry{border-top:1px solid var(--line);padding:12px 0;line-height:1.8}
+.entry .row{justify-content:space-between;margin-top:7px;font-size:13px}
+#records,#import,#apply,progress,#picks button{width:100%;margin-bottom:8px}
+#picks button{text-align:left;font-size:13px;overflow:hidden;text-overflow:ellipsis}
+video{height:auto;max-height:180px}
+@media(max-width:1100px){.presets small,header small{display:none}main{gap:12px;padding:14px}#stage{height:42vw}}
+@media(max-width:850px){main{display:block}aside{margin-top:16px;min-height:0}header{height:auto;flex-wrap:wrap;gap:10px;padding:10px}header b,.plan small,#auto:disabled{display:none}#stage{height:52vw;min-height:270px}#cams{top:8px;right:6px}#tag{left:6px;top:8px;font-size:12px}#cams button{padding:7px}#stamp{font-size:12px}}

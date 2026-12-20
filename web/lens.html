@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RoadLab · 鱼眼标定实验室</title><link rel="icon" href="data:,"><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="lens.css">
+<header><a class="brand" href="/"><svg width="31" height="30" viewBox="0 0 34 31"><path fill="#63ebc0" d="M1 29 12 2h5l-6 27zm32 0L22 2h-3l5 27zM17 7h1v7h-2zm-1 12h3v10h-4z"/></svg>RoadLab</a>
+<b>鱼眼标定实验室</b><small>OPTICS　/　0.8</small><div class="spacer"></div><a href="/bev.html">环视感知 ↗</a><button id="open">导入</button><input hidden type="file" id="file" accept=".json"><button id="save">↓ 导出参数</button></header>
+<main>
+<div class="bar row"><select id="scene" aria-label="场景"><option value="pad">01　标定场 · 地面靶标</option><option value="traffic">02　高速 · 四周来车</option></select><button id="prev" title="上一帧">‹</button><input type="range" id="frame" min="0" max="100" value="0" aria-label="取样时刻"><button id="next" title="下一帧">›</button><output id="time">静态</output><div class="spacer"></div><small>领克 03　/　四路虚拟相机　·　未标定</small><button id="reset">全部重置</button></div>
+<div id="error" hidden></div>
+<div class="layout">
+<section id="images">
+ <div class="row title"><b>鱼眼原图</b><span class="spacer"></span><button id="focus">放大所选</button></div>
+ <div id="views"><canvas width="1024" height="1024" id="raw"></canvas><div id="labels"></div></div>
+ <div class="row title"><b id="correctedTitle">前视校正</b><span class="spacer"></span><button id="ideal">查看理想相机</button></div>
+ <div class="picture"><canvas width="640" height="360" id="corrected"></canvas><canvas width="640" height="360" id="reference" hidden></canvas><canvas id="detections" width="640" height="360"></canvas></div>
+</section>
+<section class="center">
+ <div class="row title"><b>360° 地面拼接</b><span class="spacer"></span><label><input id="source" type="checkbox"> 显示来源</label></div>
+ <div id="pad">
+  <canvas id="stitch" width="640" height="896"></canvas>
+  <svg class="car" viewBox="0 0 100 240" aria-label="自车车身示意">
+   <defs><linearGradient id="paint"><stop stop-color="#7193a7"/><stop offset=".14" stop-color="#d1e7f1"/><stop offset=".54" stop-color="#fcffff"/><stop offset=".85" stop-color="#c5dce7"/><stop offset="1" stop-color="#6f93aa"/></linearGradient></defs>
+   <path fill="url(#paint)" stroke="#adc6d8" stroke-width="2" d="M7 23Q10 6 30 4H70Q90 6 93 23L97 61V204Q96 233 79 235H21Q4 233 3 204V61Z"/>
+   <path fill="#122332" d="M10 60Q50 43 90 60L84 95Q50 87 16 95ZM12 170Q50 177 88 170L91 204Q50 214 9 204ZM9 72L16 100V164L8 184ZM91 72L84 100V164L92 184Z"/>
+   <path fill="none" stroke="#95b9c8" stroke-width="2" d="M16 21L23 51M84 21L77 51M17 219H83"/>
+   <path fill="#f65153" d="M9 211L27 216V224L10 220ZM91 211L73 216V224L90 220Z"/>
+   <path fill="white" d="M9 28L13 14L34 10L30 17ZM91 28L87 14L66 10L70 17Z"/>
+  </svg>
+  <div id="pins"></div>
+ </div>
+ <div class="bottom row"><span>拖动圆点调整机位</span><span class="spacer"></span><span>10 × 14 m</span></div>
+</section>
+<section class="params">
+ <div class="row title"><b>相机参数</b><span class="spacer"></span><small id="state"></small></div>
+ <div id="channels" class="row"></div>
+ <div class="row tabs"><button class="on" id="actual">实际安装</button><button id="calib">校正参数</button></div>
+ <div id="mount"></div>
+ <div id="fields"></div>
+ <div class="row actions"><button id="offset">注入 5° 偏差</button><button id="sync">同步四路参数</button></div>
+ <button class="primary" id="solve">识别靶点并标定当前相机</button>
+ <div id="fit"></div>
+ <p id="help">修改安装参数后，校正仍用原值。同步会将模拟安装值复制给校正模型。</p>
+</section>
+</div>
+<section class="metrics" id="metrics"></section>
+<section class="compare">
+ <div class="row"><b>YOLOP 检测对照</b><span class="spacer"></span><label><input type="checkbox" id="live">调整后自动检测</label><button id="infer" class="primary">检测两张图</button></div>
+ <p id="results">将理想相机与校正画面送入同一模型，比较车辆框和估计纵深。建议使用高速场景。</p>
+</section>
+<p>几何指标在虚拟地面点上计算，不计遮挡。车身是示意遮罩。地面拼接不恢复物体高度，车辆等立体物体可能拉伸或重影。仅用于离线仿真。</p>
+</main><script type="module" src="lens.js"></script></html>

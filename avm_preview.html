@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RoadLab · 领克 03 环视实测</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1015;color:#e6edf3;font:15px/1.55 "Segoe UI","Microsoft YaHei",sans-serif}
+main{margin:auto;padding:28px 4vw;max-width:1560px}header,nav,figcaption,footer{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header,figcaption,footer{justify-content:space-between}b,em,a{color:#74e6cb;font-style:normal}h1{font-size:26px;font-weight:600;margin:6px 0}
+small,p,footer{color:#a8b7c6}small{font-size:13px}p{margin:8px 0 20px}button{cursor:pointer;color:inherit;background:#202c36;border:1px solid #394958;border-radius:6px;padding:8px 16px}
+button[aria-pressed=true]{background:#8eedd7;color:#041d1a}input{accent-color:#74e6cb;vertical-align:middle;width:116px}
+section{display:grid;grid-template-columns:1fr 1fr;gap:16px}figure{margin:0;background:#141e27;border:1px solid #273744;border-radius:9px;overflow:hidden}
+figcaption{padding:10px 15px}canvas{display:block;width:100%}footer{margin:18px 0 0;border-top:1px solid #34404d;padding:14px 0}
+#rates{font:14px/1.7 Consolas,monospace;display:flex;gap:16px;flex-wrap:wrap}
+@media(max-width:900px){section{grid-template-columns:1fr}main{padding:20px 12px}nav{gap:8px}}
+</style>
+<main>
+<header><div><b>ROADLAB　/　LYNK &amp; CO 03</b><h1>环视实测 · 工程模式预览</h1></div>
+<nav><button aria-pressed="true">采样 A</button><button aria-pressed="false">采样 B</button>
+<label>显示亮度 <input type="range" min="1" max="6" step="0.5" value="3"> <output>3×</output></label></nav></header>
+<p>屏幕分区 1280 × 445 px　·　斜纹标出车辆浮窗遮挡范围　·　亮度仅影响显示，1× 为原亮度</p>
+<section></section>
+<footer><strong>车机内部预览　1280 × 800 px</strong><div id="rates"></div></footer>
+<small>帧率由两次相机服务计数和时间戳计算。AVM 编号与相机 ID、安装位置的对应关系待验证。两次屏幕采样仅供目视检查。</small>
+<p><a href="summary.json">测量结果</a>　<a href="A.png">完整截图 A</a>　<a href="B.png">完整截图 B</a></p>
+</main>
+<script>
+const data=/*REPORT*/null;
+const $=s=>document.querySelector(s), buttons=[...document.querySelectorAll('button')];
+let sample=0;
+const imgs=['A.png','B.png'].map(src=>{const im=new Image();im.src=src;return im});
+const views=data.tiles.map(t=>{
+  const v=document.createElement('figure');
+  v.innerHTML='<figcaption><b>'+t.label+'</b><small>两次采样平均亮度差　'+t.luma_change.toFixed(2)+' / 255</small></figcaption><canvas width="1280" height="445"></canvas>';
+  $('section').append(v);return v.querySelector('canvas').getContext('2d');
+});
+for(const [id,v] of Object.entries(data.camera_service)){
+  const el=document.createElement('span');el.innerHTML='ID '+id+' <em>'+v.fps.toFixed(2)+' fps</em>';$('#rates').append(el);
+}
+function draw(){
+  const gain=$('input').value;
+  $('output').value=gain+'×';
+  buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===sample)));
+  views.forEach((ctx,i)=>{
+    const t=data.tiles[i], [x,y,r,b]=t.box;
+    ctx.filter='brightness('+gain+')';
+    ctx.drawImage(imgs[sample],x,y,r-x,b-y,0,0,r-x,b-y);
+    ctx.filter='none';
+    if(!t.mask)return;
+    const [l,u,h,d]=t.mask;
+    ctx.save();ctx.beginPath();ctx.rect(l,u,h-l,d-u);ctx.clip();
+    ctx.fillStyle='#16212a';ctx.fillRect(l,u,h-l,d-u);
+    ctx.strokeStyle='#283a46';ctx.lineWidth=3;ctx.beginPath();
+    for(let j=l-d;j<h;j+=24){ctx.moveTo(j,d);ctx.lineTo(j+d,0)}ctx.stroke();
+    ctx.fillStyle='#cbd6de';ctx.font='25px Microsoft YaHei';ctx.textAlign='center';
+    ctx.fillText('浮窗遮挡',(l+h)/2,(u+d)/2);ctx.restore();
+  });
+}
+Promise.all(imgs.map(i=>i.decode())).then(()=>{
+  buttons.forEach((b,i)=>b.onclick=()=>{sample=i;draw()});$('input').oninput=draw;draw();
+}).catch(()=>{$('p').textContent='未能加载本地截图，请确认 A.png 和 B.png 与本页保存在同一目录。'});
+</script></html>

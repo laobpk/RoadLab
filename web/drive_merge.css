@@ -1,0 +1,89 @@
+#mergeBtn,#mergeTrip{color:#84f4d9}
+#mergeTrip{width:100%;margin-top:12px}
+#mergeLab{width:min(986px,96vw);max-width:96vw;max-height:94dvh;background:radial-gradient(ellipse at 80% -15%,#22455266,transparent 65%),#0c1823;color:#eff7fe;border-radius:22px;border:1px solid #a8dff03d;padding:26px 30px;box-shadow:0 36px 110px #0007;scrollbar-color:#425065 transparent}
+#mergeLab::backdrop{background:#050c16b8;backdrop-filter:blur(9px)}
+.ml-head,.ml-tools,.ml-tuning,.ml-foot,.ml-params,.ml-learning,.ml-group,#mergeLab label,.ml-caption,.ml-legend,#mergeHud>div{display:flex;align-items:center;gap:10px}
+.ml-head,.ml-tuning,.ml-foot,.ml-params,.ml-caption,#mergeHud>div{justify-content:space-between}
+.ml-head small{letter-spacing:2px;color:var(--a);font-weight:600}
+.ml-head h2{font-size:28px;margin:5px 0 0}
+.ml-layout{display:grid;grid-template-columns:23% 1fr;gap:22px;margin:20px 0 22px}
+.ml-list{display:grid;gap:7px;grid-template-rows:repeat(5,1fr)}
+.ml-list button{display:grid;grid-template-columns:30px 1fr;align-items:center;text-align:left;padding:7px 13px;row-gap:1px;background:#ffffff03;border:1px solid #9bcee21a;border-radius:11px}
+.ml-list button:hover{background:#ffffff0c}
+.ml-list span{grid-row:span 2;font:600 12px Consolas,monospace;color:#7d97aa}
+.ml-list strong{font-size:16px;font-weight:600}
+.ml-list small{color:#94aaba}
+#mergeLab [aria-pressed=true]{color:var(--a);background:#5ff1d215;border-color:#5ff1d288}
+.ml-list [aria-pressed=true] span{color:inherit}
+.ml-main{min-width:0}
+.ml-scene{position:relative;border:1px solid #c5faff2b;border-radius:14px;overflow:hidden;font-size:13px;font-variant-numeric:tabular-nums}
+.ml-scene canvas{display:block;width:100%;height:auto}
+.ml-caption,.ml-legend{position:absolute;left:3%;right:3%;top:5%;color:#c5d5df;line-height:1}
+.ml-legend{top:auto;bottom:5.5%;gap:24px}
+.ml-legend b{font-weight:500;display:flex;align-items:center;gap:7px}
+.ml-legend b:before{content:"";background:#ff8a3c;width:8px;height:8px;border-radius:50%}
+.ml-legend b+b:before{background:#fdd05e}
+.ml-main p{font-size:14px;margin:14px 0 18px;color:#cbdeea;line-height:1.6}
+.ml-tuning{gap:7%}
+#mergeLab label{cursor:pointer;white-space:nowrap}
+#mergeLab input{margin:0}
+.ml-tuning label{flex:1;min-width:0}
+.ml-tuning input{flex:1;min-width:0;width:auto}
+.ml-tuning output{min-width:46px;color:var(--a);font-weight:600;font-size:16px}
+.ml-group{gap:3px;padding:3px;background:#0003;border-radius:12px;border:1px solid #bce5ff1a}
+.ml-group button{padding:7px 16px;background:none;border-color:transparent;color:#bccfdd}
+.ml-group button:hover{color:white;background:#ffffff10}
+.ml-params{border-top:1px solid var(--line);padding-top:16px}
+.ml-params label,.ml-learning{color:#c9dae5;font-size:13px}
+.ml-learning{margin:14px 2px 16px;min-height:24px;flex-wrap:wrap;gap:8px 20px}
+.ml-learning span{color:#91aabd;font-size:12px}
+.ml-learning button{padding:2px 8px;font-size:12px;margin-left:auto}
+.ml-foot{padding-top:18px;border-top:1px solid var(--line);gap:15px}
+.ml-foot b{font-weight:500}
+.ml-foot small{display:block;margin-top:6px}
+.ml-foot .primary{font-size:16px;padding:13px 26px;border-radius:12px}
+.ml-foot [data-ml-blind]{padding:14px 18px;color:#ffd787}
+#mergeLab .ml-foot button{flex:1}
+#mergeReady{position:fixed;top:28%;left:50%;transform:translateX(-50%);padding:14px 24px;text-align:center;pointer-events:none;white-space:nowrap}
+#mergeReady b{color:var(--a);font-size:24px;margin-left:8px}
+#mergeReady small{display:block;margin-top:6px}
+#mergeHud{position:fixed;left:var(--pad);top:calc(64px + var(--pad));width:265px;padding:15px 18px;overflow:hidden;font-variant-numeric:tabular-nums}
+#mergeHud>div+div{margin:12px 0 7px}
+#mergeHud span{font-size:12px;color:var(--a)}
+#mergeHud strong,#mergeHint{color:#ffda7a}
+#mergeHud i{display:block;background:var(--a);height:3px;position:absolute;left:0;bottom:0;width:100%;transform-origin:left}
+#mergeHint{padding:8px 14px;font-size:13px}
+.ml-record,.mr-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px 12px;margin:10px 0 14px;font-size:12px;color:#a6bece}
+.ml-record b,#mergeHud em{color:var(--a);font-weight:500}
+.ml-record b.paused{color:#ffca81}
+#mergeHud em{display:block;font-size:12px;margin-top:9px;font-style:normal}
+#mergeArchive{width:min(94vw,610px);max-height:90dvh;background:#101f2c;color:white;padding:22px;border:1px solid #ffffff28;border-radius:17px}
+#mergeArchive::backdrop{background:#07131ebb;backdrop-filter:blur(8px)}
+#mergeArchive p,.mr-body{color:#b2cadb;font-size:13px}
+.mr-body{display:grid;gap:7px;overflow:auto;max-height:53dvh;padding-right:4px}
+.mr-body button{display:grid;grid-template-columns:1fr auto;text-align:left;gap:6px;white-space:normal}
+.mr-body span{color:var(--a);grid-area:1/2/3/3;align-self:center}
+.mr-body b{color:white;font-size:14px}
+.mr-foot{margin:14px 0 0}
+@media(max-width:490px){#mergeLab .ml-head{align-items:flex-start;flex-wrap:wrap}#mergeArchive{padding:12px}#mergeArchive button{padding:7px}.mr-body small{font-size:10px}}
+body:not(.merging) #endTrial,.clean #mergeHud,.merging :is(#turn,#topography,#nav,#mapBtn,#monitor,#contacts,#commands .keys),.merging header>:not(.brand,small,.spacer,#mergeBtn,#pause,.district){display:none}
+@media(max-width:1380px){header{gap:7px}header button,header select{padding:8px 10px}}
+@media(max-width:1250px){header .district{display:none}}
+@media(max-width:1160px){header .brand,header small{display:none}header button,header select{padding:8px}}
+@media(max-width:980px){header{gap:5px}header button,header select{padding:7px 6px;font-size:12px}}
+@media(max-width:840px){#mergeLab{padding:18px}.ml-layout{grid-template-columns:23% 1fr;gap:14px}.ml-list button{padding:5px}.ml-list strong{font-size:14px}.ml-list small{font-size:11px}.ml-scene{font-size:11px}.ml-group button{padding:7px 11px}header{flex-wrap:wrap;justify-content:center}#mergeHud{top:62px;width:min(235px,52vw);padding:10px}}
+@media(max-width:670px){
+ #mergeLab{padding:14px;border-radius:15px}.ml-head h2{font-size:22px}.ml-head small{font-size:10px;letter-spacing:1px}.ml-tools{gap:4px}.ml-tools button{padding:6px 8px;font-size:12px}
+ .ml-layout{grid-template-columns:100%;margin:14px 0;gap:10px}
+ .ml-list{grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:auto;gap:4px}
+ .ml-list button{display:block;text-align:center;white-space:normal;padding:8px 0}
+ .ml-list strong{font-size:12px;word-break:keep-all}.ml-list span,.ml-list small{display:none}
+ .ml-scene{font-size:10px}.ml-legend{gap:12px}.ml-legend b{gap:3px}
+ .ml-main p{font-size:13px;margin:9px 0}.ml-params,.ml-foot{align-items:stretch;flex-direction:column;gap:10px;padding-top:12px}.ml-group button{padding:6px 9px;flex:1;font-size:13px}
+ .ml-tuning{gap:8px;font-size:12px}.ml-tuning output{font-size:13px;min-width:33px}.ml-learning{margin:9px 0 12px;gap:6px 9px}
+ .ml-foot .primary{padding:10px}.ml-foot b{font-size:13px}
+ #mergeHud{font-size:12px;left:8px}#mergeHud small{font-size:10px}#mergeHud>div{gap:2px}#mergeHud>div+div{margin:6px 0}
+ .merging #topRight{top:62px;right:8px}.merging #ear{display:none}
+}
+@media(max-width:370px){.ml-list strong{font-size:11px}.ml-head small{letter-spacing:0}.ml-head small,.ml-scene{font-size:9px}.ml-group button{padding:6px}.ml-learning span{font-size:11px}#mergeLab{padding:10px}}
+

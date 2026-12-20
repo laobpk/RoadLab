@@ -1,0 +1,279 @@
+// Highway decisions use the observed traffic snapshot, never NPC route plans.
+// Positions are measured along the centreline. Lane offsets are travel-relative.
+import {clamp,heading} from './drive_net.js';
+import {annotate} from './drive_guidance.js';
+
+const left=2.45,right=6.10;
+const {min,max,abs}=Math;
+const abortProgress=.30,unwindSpan=42,observeTime=.48,signalTime=1.4;
+const moveSpan=(v,wet)=>clamp(v*(wet?4.8:4.1),100,155);
+const ease=x=>x*x*x*(10+x*(-15+6*x));
+const labels={
+ idle:'',waiting:'跟车观察',signalLeft:'打灯准备超车',left:'向左变道',passing:'超越前车',
+ signalRight:'打灯准备回归',right:'回到右道',done:'完成超车',cancel:'取消超车'
+};
+
+// An opt-in demonstration uses exactly the same planner as ordinary traffic.
+// Only the two independent vehicles below know their future cruise speed.
+export function makePassTraffic(road,car,fastRear=true,front=82){
+ const dir=car.dir||1;
+ const fleet=[];
+ function add(id,lane,delta,v,tint){
+  fleet.push({id,zone:'highway',type:'car',express:true,dir,tint,width:1.86,length:4.5,
+   braking:false,indicator:0,v,roadS:car.roadS+dir*delta,roadR:dir*lane});
+ }
+ add('pass-lead',right,front,20,0xf3ca49);
+ if(fastRear)add('pass-rear',left,-38,39,0x2a96ff);
+ return (dt,time,ego)=>{
+  for(const a of fleet){
+   const q=road.at(a.roadS,a.roadR);
+   a.roadS+=dir*dt*a.v/Math.hypot(1-q.k*q.r,q.grade);
+   const p=road.at(a.roadS,a.roadR);
+   a.x=p.x;a.y=p.y;a.z=p.z;a.yaw=p.yaw+(dir<0?Math.PI:0);
+   a.grade=dir*p.grade/(1-p.k*p.r);
+  }
+  return fleet;
+ };
+}
+
+// Keep route chainage and junction indices stable. Rewrite the actual guide
+// ribbon and curvature preview together when a manoeuvre is committed.
+function shape(trip,lane,span,until,abort=false){
+ const {route,car:c,net:{express:road}}=trip,points=route.points;
+ const origin=points[trip.i],next=points[trip.i+1];
+ const slope=(next.roadR-origin.roadR)/max(.01,next.s-origin.s);
+ let end=trip.i;
+ for(let i=trip.i;i<points.length;i++){
+  const p=points[i],distance=p.s-trip.s;
+  if(p.roadS==null||p.dir!==c.dir||distance>until)break;
+  const k=ease(clamp(distance/span,0,1));
+  const returnPath=ease(clamp((distance-until+145)/145,0,1));
+  const goal=lane+(right-lane)*returnPath;
+  // The old path keeps bending towards the blocked lane. On cancellation
+  // preserve only its initial tangent, then unwind that lateral velocity.
+  const from=abort&&distance>0?c.roadR+slope*1.5*(1-Math.exp(-distance/1.5)):p.roadR;
+  const r=from+(goal*c.dir-from)*k;
+  const q=road.at(p.roadS,r);
+  p.roadR=r;p.x=q.x;p.z=q.z;
+  end=i;
+ }
+ for(let j=trip.i;j<end;j++)points[j].yaw=heading(points[j],points[j+1]);
+ annotate(route,road);
+}
+
+function occupies(o,dir,lane){
+ const offset=o.roadR*dir-lane;
+ return abs(offset)<=2.15||abs(offset)<4.35&&Math.sign(offset)===-o.indicator;
+}
+
+function laneGap(near,c,lane,wet){
+ let frontGap=Infinity,rearGap=Infinity,reason='';
+ const speed=max(0,c.v);
+ for(const {o,s} of near){
+  if(!o.express||o.dir!==c.dir||o.type!=='car')continue;
+  if(!occupies(o,c.dir,lane))continue;
+  const gap=abs(s)-(o.length+c.length)*.5-abs(c.centerForward||0);
+  if(s>=0){
+   frontGap=min(frontGap,gap);
+   if(gap<max(24,speed*(wet?1.5:1.15))+max(0,speed-o.v)*4+(o.braking?16:0))
+    reason='前方空隙不足';
+  }else{
+   rearGap=min(rearGap,gap);
+   const catchUp=max(0,o.v-speed);
+   if(gap<max(20,o.v*(wet?1.25:1))+catchUp*(wet?6.8:5.8))
+    reason=catchUp>2?'后方快车接近':'侧后方有车';
+  }
+ }
+ return {frontGap:Number.isFinite(frontGap)?frontGap:null,rearGap:Number.isFinite(rearGap)?rearGap:null,reason};
+}
+
+// A short original-lane rear margin is not automatically an argument
+// for staying there. Compare the normal plan to remaining behind the lead,
+// using one predicted ego trajectory until the body clears the lane. No
+// extra throttle, abbreviated signal or promised braking from a follower.
+function compareRear(traffic,c,wet,profile,wait){
+ const lane=traffic.filter(n=>occupies(n.o,c.dir,right));
+ const followers=lane.filter(n=>n.s<0),leaders=lane.filter(n=>n.s>0);
+ const gap=(n,t,x)=>abs(n.s)-(n.o.length+c.length)*.5-abs(c.centerForward||0)+x-n.o.v*t;
+ const dt=1/30;
+ let v=c.v,x=0,exit=null,until=null,exitGap=Infinity;
+ for(let i=0;i<300;i++){
+  const t=i*dt;
+  if(until==null){
+   for(const n of followers)exitGap=min(exitGap,gap(n,t,x));
+   // Progress 0.56 on the quintic moves the centre about 2.23 m, allowing
+   // for both half-widths and a small heading error. Do not infer
+   // clearance from this approximation for wider traffic.
+   if(t>=wait&&exit==null)exit=x+.56*moveSpan(v,wet);
+   if(exit!=null&&x>=exit)until=t+2.1;
+  }else if(t>=until){
+   const normal=followers.every(n=>n.o.width<=1.95)&&c.width<=1.95;
+   const stayGap=min(...followers.map(n=>gap(n,t,x)));
+   return {exitGap,stayGap,keepPlan:normal&&exitGap>1.4&&stayGap<0};
+  }
+  // Approximate the longitudinal follow law used by RoadTrip. This is a
+  // short, flat-road prediction from public state, not a second autopilot.
+  let target=v;
+  for(const n of leaders){
+   const u=max(0,n.o.v-(n.o.braking?4:0)),room=n.clear+u*t-x-2.6;
+   target=min(target,max(0,u+.48*(room-v*profile.headway)),
+    Math.sqrt(max(0,u*u+2*profile.brake*room)));
+  }
+  const next=max(0,v+dt*max(-max(profile.brake+1,5.2),(target-v)*1.85));
+  x+=dt*(v+next)*.5;v=next;
+ }
+ return null;
+}
+
+// Can we still abandon the pass and follow in the original lane? These
+// are margins after a hypothetical recovery, not the destination gaps.
+// Recompute up to the start of lateral travel. A closing source gap once
+// underway is NOT an instruction to steer back into it.
+function recoveryRoom(traffic,c,wet,profile,wait,targetOpen){
+ const v=max(12,c.v),brake=clamp(profile.brake??4,.1,wet?3:4);
+ const decision=wait+abortProgress*moveSpan(v,wet)/v;
+ const unwind=unwindSpan/v,horizon=decision+unwind;
+ // For rear traffic, include our observed slowing through the preparation
+ // and reserve braking during the unwind. Never grant a follower a yield.
+ // A lower wet-road comfort target must not reduce the rear allowance.
+ const slowing=max(0,-(c.accel??0));
+ const lost=slowing*decision*(decision*.5+unwind)+.5*max(4,slowing)*unwind*unwind;
+ let front=Infinity,rear=Infinity;
+ for(const {o,s} of traffic){
+  if(!occupies(o,c.dir,right))continue;
+  const gap=abs(s)-(o.length+c.length)*.5-abs(c.centerForward||0);
+  if(s>=0){
+   // Budget another 4 m/s of lost lead speed when its brake lamps are on.
+   // Coast until the abort boundary, then match speeds while unwinding.
+   const closing=max(0,v-max(0,o.v-(o.braking?4:0)));
+   front=min(front,gap-closing*decision-closing*closing/(2*brake)-2.6-.35*v);
+  }else{
+   rear=min(rear,gap-max(0,o.v-v)*horizon-lost-max(6,o.v*(wet?.6:.5)));
+  }
+ }
+ const comparison=targetOpen&&front>=0&&rear<0?compareRear(traffic,c,wet,profile,wait):null;
+ // Veto optional passing only when staying in lane is a viable fallback.
+ // Where neither option has confirmed clearance, warn instead of forcing
+ // the ego to stay in the path of a closing rear vehicle.
+ const pressure=comparison&&comparison.stayGap<0;
+ const reason=front<0?'原道前方余量不足':rear<0&&!pressure?'原道后方余量不足':'';
+ return {front:Number.isFinite(front)?front:null,rear:Number.isFinite(rear)?rear:null,horizon,reason,comparison};
+}
+
+export function createPassing(){
+ let elapsed=0,openTime=0,start=0,span=0,deadline=0,cleared=false,stillAhead=false,missing=0;
+ const state={phase:'idle',label:'',reason:'',indicator:0,targetId:null,frontGap:null,
+  rearGap:null,reserve:null,warning:'',progress:0,completed:0,cap:Infinity,to:null,unwind:0,update,reset};
+ function phase(name,reason=''){
+  state.phase=name;state.label=labels[name];state.reason=reason;
+  state.indicator=name==='signalLeft'||name==='left'?-1:name==='signalRight'||name==='right'?1:0;
+  state.to=name==='left'?left:name==='right'?right:null;
+  if(name!=='waiting'&&name!=='signalLeft'){state.reserve=null;state.warning=''}
+  state.progress=0;elapsed=0;openTime=0;
+ }
+ function reset(){
+  phase('idle');
+  state.targetId=state.frontGap=state.rearGap=null;
+  state.cap=Infinity;state.unwind=0;cleared=stillAhead=false;missing=0;
+ }
+ function update(trip,dt,near,profile){
+  const c=trip.car,road=trip.net.express;
+  state.cap=Infinity;
+  if(!trip.auto||!trip.passingEnabled||!road||!trip.route.keepRight||!c.dir||c.roadS==null||
+     c.roadS<road.entry+260||c.roadS>road.exit-260||trip.arrived){
+   if(state.phase!=='idle')reset();
+   return;
+  }
+  elapsed+=dt;state.unwind=max(0,state.unwind-dt);
+  if(state.phase==='cancel'||state.phase==='done'){
+   if(elapsed>=2.1)reset();
+   return;
+  }
+  const dir=c.dir,r=dir*c.roadR;
+  const remaining=dir===1?road.exit-c.roadS:c.roadS-road.entry;
+  // Reserve pavement for reverting to the route before an exit or stop.
+  const room=min(remaining-315,trip.remaining-185);
+  const cruise=trip.limit*min(1,profile.cruise);
+  const traffic=near.filter(n=>n.o.express&&n.o.type==='car'&&n.o.dir===dir);
+  let lead=traffic.find(n=>n.o.id===state.targetId);
+  if(state.phase==='idle'){
+   if(room<730||c.v<16||abs(r-right)>.48||trip.laneMove)return;
+   for(const n of traffic){
+    if(n.s>0&&abs(n.o.roadR*dir-right)<1.65&&(!lead||n.s<lead.s))lead=n;
+   }
+   if(!lead||lead.clear<10||lead.clear>139||lead.o.v<8||lead.o.indicator===-1||
+      cruise-lead.o.v<3.3||room<280+cruise*(lead.clear+36)/(cruise-lead.o.v))return;
+   state.targetId=lead.o.id;
+   phase('waiting');
+  }
+  const outward=['waiting','signalLeft','left'].includes(state.phase);
+  if(lead)stillAhead=lead.s<-(c.length+lead.o.length)*.5;
+  const gaps=laneGap(traffic,c,outward?left:right,trip.wet);
+  if(state.phase==='waiting'||state.phase==='signalLeft'){
+   const wait=state.phase==='waiting'?max(0,observeTime-openTime)+signalTime:max(0,signalTime-elapsed);
+   state.reserve=recoveryRoom(traffic,c,trip.wet,profile,wait,!gaps.reason);
+   const cmp=state.reserve.comparison;
+   state.warning=cmp&&cmp.stayGap<0&&!cmp.keepPlan?'后车逼近 · 退路紧张':'';
+   gaps.reason||=state.reserve.reason;
+  }
+  Object.assign(state,gaps);
+  const ready=!gaps.reason;
+  if(ready&&state.reserve?.comparison?.keepPlan)state.reason='后车逼近 · 保留左移';
+  openTime=ready?openTime+dt:0;
+  function startMove(to){
+   start=trip.s;
+   span=moveSpan(c.v,trip.wet);
+   if(to===left)deadline=trip.s+room;
+   shape(trip,to,span,deadline-trip.s);
+   phase(to===left?'left':'right');
+   trip.shifts++;trip.log(state.label);
+  }
+  const changed=outward&&(!lead||lead.s<6||lead.o.indicator===-1||
+   abs(lead.o.roadR*dir-right)>1.38||cruise-lead.o.v<2.25);
+  if(state.phase==='waiting'||state.phase==='signalLeft'){
+   if(changed||c.v<12||room<max(650,210+cruise*(lead.clear+30)/max(2,cruise-lead.o.v))){
+    phase('cancel',room<650?'临近出口':'前车状态改变');return;
+   }
+   if(state.phase==='waiting'){
+    if(ready&&openTime>observeTime)phase('signalLeft');
+   }else if(!ready)phase('waiting',gaps.reason);
+   else if(elapsed>=signalTime)startMove(left);
+   return;
+  }
+  if(state.phase==='left'||state.phase==='right'){
+   state.progress=clamp((trip.s-start)/span,0,1);
+   if((!ready||changed)&&state.progress<abortProgress){
+    // Before reaching the lane line there is room to blend back. Later
+    // an abrupt reversal would itself endanger both lanes.
+    shape(trip,outward?right:left,unwindSpan,deadline-trip.s,true);
+    state.unwind=1;
+    phase(outward?'cancel':'passing',gaps.reason||'前车状态改变');
+    return;
+   }
+   if(state.progress===1&&abs(r-state.to)<.42){
+    if(outward)phase('passing');
+    else{
+     const passed=cleared&&stillAhead;
+     if(passed)state.completed++;
+     phase(passed?'done':'cancel',passed?'':'返回原车道');
+     trip.log(state.label);
+    }
+   }
+   return;
+  }
+  // Keep the left lane until the entire slower car is behind, then ask
+  // for a fresh gap. A disappearing target never counts as an overtake.
+  missing=lead?0:missing+dt;
+  if(lead&&lead.s<-(c.length+lead.o.length)*.5-25)cleared=true;
+  if(state.phase==='passing')state.label=lead&&lead.s>0&&abs(lead.o.roadR*dir-left)<1.65?
+   '内道跟车':cleared?'寻找回归空隙':labels.passing;
+  const leftSpace=deadline-trip.s;
+  const returnNow=cleared||missing>1||leftSpace<400;
+  if(leftSpace<300&&!ready)state.cap=Math.sqrt(4*max(0,leftSpace-176));
+  if(state.phase==='signalRight'){
+   if(!ready)phase('passing',gaps.reason);
+   else if(elapsed>=signalTime)startMove(right);
+  }else if(returnNow&&ready&&openTime>.45)phase('signalRight');
+ }
+ return state;
+}

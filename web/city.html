@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RoadLab · 城市回归测试</title><link rel="icon" href="data:,"><link rel="stylesheet" href="city.css">
+<header><a class="brand" href="/"><svg width="30" height="28" viewBox="0 0 34 31"><path fill="#65ebc1" d="M1 29 12 2h5l-6 27zm32 0L22 2h-3l5 27zM17 7h1v7h-2zm-1 12h3v10h-4z"/></svg>RoadLab</a>
+<b>城市回归测试</b><small>1.0</small><div class="grow"></div><a href="/faults.html">断流实验 ↗</a><a href="/studio.html">场景编辑器 ↗</a><button id="open" class="mint">＋ 新批次</button></header>
+<main>
+<div id="alert" hidden></div>
+<div class="bar"><select id="history" aria-label="历史批次"></select><small id="range"></small><div class="grow"></div><button id="resume" hidden>继续运行</button><a id="csv" download="city.csv">↓ 批次 CSV</a></div>
+<div class="bar" id="progress" hidden><span>对照运行中</span><progress></progress><output id="count"></output><button id="pause">暂停并保存</button></div>
+<div id="summary"></div>
+<div id="empty" hidden>没有实验记录。点击「新批次」运行场景。</div>
+<div class="workspace" hidden>
+<aside id="library">
+<div class="bar"><strong>场景库</strong><div class="grow"></div><small id="matches"></small></div>
+<div class="filter"><select id="kind" aria-label="场景类别"></select><input type="search" id="seed" placeholder="种子编号" aria-label="筛选种子"></div>
+<div id="cases"></div><div class="bar pager"><button id="back">‹</button><small id="pages"></small><button id="more">›</button></div>
+</aside>
+<section class="screen">
+<div class="bar top"><strong id="title"></strong><div class="grow"></div><div class="toggle"><button id="a">A 反应策略</button><button id="b">B 预测策略</button></div></div>
+<div id="stage"><canvas id="district"></canvas>
+<div id="view"><button data-view="chase" class="on">跟随</button><button data-view="driver">驾驶位</button><button data-view="top">俯视</button></div>
+<div id="flag"></div>
+<div class="hud"><div><output id="velocity"></output> km/h</div><span id="action"></span></div>
+</div>
+<div class="bar legend"><label><input type="checkbox" id="outlines" checked> 位置框</label><span class="truth">真值</span><span class="seen">已交付观测</span><div class="grow"></div><small id="age"></small></div>
+<div class="bar ctrl"><button id="play" class="mint">▶ 播放</button><button id="prev">‹</button><input type="range" min="0" max="450" value="0" id="time" aria-label="模拟时刻"><button id="next">›</button><output id="stamp"></output><select id="rate" aria-label="速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></div>
+<div class="bar chartTitle">纵向加速度 <small>m/s²</small><span class="grow"></span><span class="truth">请求</span><span class="seen">实际</span></div>
+<canvas id="chart" height="100"></canvas>
+<div class="bar bottom"><small id="params"></small><span class="grow"></span><button id="rerun">↻ 复现本例</button><a id="save" download="city-case.json">↓ JSON</a></div>
+</section>
+<aside class="diagnosis">
+<div class="bar"><strong>事件复盘</strong><div class="grow"></div><small>50 Hz</small></div>
+<div id="verdict"></div><div id="events"></div><p id="why"></p>
+<div class="bar"><strong>单项对照</strong><span class="grow"></span><small>其余条件不变</small></div>
+<div id="checks"></div>
+<p>时间点标记首次满足诊断条件的时刻。对照结果用于追查可能的原因，无法单独证明因果关系。</p>
+</aside>
+</div>
+<footer>RoadLab 1.0　 /　对象级仿真 · 每例最长 9 秒 · 观测 10 Hz · 车辆动力学 50 Hz · 失败包括车身接触、红灯越线或越出测试走廊。画面用于回放，未运行图像识别。<span id="version"></span></footer>
+</main>
+<dialog id="setup"><form><div class="bar"><strong>新建对照批次</strong><div class="grow"></div><button type="button" id="close">关闭</button></div>
+<label>场景<select id="suite"></select></label>
+<label>起始种子<input type="number" id="start" min="0" max="2147473647" required value="2000"></label>
+<label>每类数量<input type="number" id="amount" min="1" max="10000" required value="100"></label>
+<p id="size"></p><p>同一场景和种子会生成相同的道路、运动、延迟和丢帧条件。两套策略分别运行。长批次每 500 组保存一次，也可以手动暂停和续跑。</p>
+<button class="mint" id="submit">开始对照</button></form></dialog>
+<script type="module" src="city.js"></script></html>

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RoadLab 0.7 · 四路环视感知</title><link rel="icon" href="data:,"><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="bev.css">
+<header><a class="brand" href="/"><svg width="31" height="30" viewBox="0 0 34 31"><path fill="#63ebc0" d="M1 29 12 2h5l-6 27zm32 0L22 2h-3l5 27zM17 7h1v7h-2zm-1 12h3v10h-4z"/></svg>RoadLab</a>
+<b>四路环视感知</b><small>BEV　/　0.7</small><div class="spacer"></div><a href="/lens.html">鱼眼标定 ↗</a><a href="/studio.html">场景编辑器 ↗</a><button id="rig">相机参数</button><a id="export" download="roadlab-bev.json">↓ 实验数据</a></header>
+<main>
+<a href="/faults.html" data-faults>对比相机断流前后的决策 ↗</a>
+<div class="row bar"><select id="history" aria-label="历史回放"></select><span class="spacer"></span><select id="cases" aria-label="新实验"></select><button id="run" class="primary">运行四路实验</button></div>
+<div id="status" role="status"></div>
+<div class="layout">
+<section>
+ <div class="row title"><b>同步相机</b><small>640 × 360　/　5 Hz　·　仿真</small><span class="spacer"></span><label><input type="checkbox" id="boxes" checked> 检测框</label></div>
+ <canvas id="atlas" width="1280" height="720"></canvas>
+ <div class="row legend"><span>▢　YOLOP</span><span>▢　双轮几何</span><span class="spacer"></span><small>画面未镜像　·　模拟交付延迟 200 ms</small></div>
+ <div id="controls" class="row"><button class="primary" id="play">▶ 播放</button><button id="back">‹</button><input type="range" id="seek" min="0" max="100" value="0" aria-label="时间"><button id="next">›</button><output id="stamp"></output></div>
+ <div id="events" class="row"></div>
+</section>
+<section id="top">
+ <div class="row title"><b>鸟瞰跟踪</b><small>车头朝上</small><span class="spacer"></span><label><input type="checkbox" id="truth" checked> 对照真值</label></div>
+ <canvas id="bird" width="520" height="850"></canvas>
+ <div class="row legend"><span>▰　估计</span><span>▢　真值</span><span class="spacer"></span>单位 m</div>
+ <div id="plan"></div>
+</section></div>
+<div id="metrics"></div>
+<p>四路合成 RGB 估计周围车辆，按 200 ms 延迟交付并预测到当前时刻。道路、施工和自车定位来自仿真地图。虚框仅用于事后对照。近场统计范围为纵向 ±45 m、横向 ±10 m，匹配半径 4 m。</p>
+</main>
+<dialog id="config"><button id="close">关闭</button><h2>四路相机布局</h2><div id="mounts"></div><p>安装位置由车主描述。高度、朝向、等效焦距及同步均为仿真假设，采用已去畸变的针孔模型。尚未读取实车数据。</p></dialog>
+<script type="module" src="bev.js"></script></html>

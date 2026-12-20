@@ -1,0 +1,47 @@
+{
+  "name": "后车逼近 · 等待空隙",
+  "id": "wait",
+  "world": {
+    "version": 1,
+    "bend": 5,
+    "dashed": true,
+    "speed": 18,
+    "branch": "none",
+    "junction": 45,
+    "tunnel": 218,
+    "work": 0,
+    "weather": "day",
+    "egoLane": 0,
+    "cars": [
+      {
+        "lane": 0,
+        "s": 44,
+        "v": 10,
+        "role": "stay",
+        "at": 4
+      },
+      {
+        "lane": 1,
+        "s": 24,
+        "v": 15,
+        "role": "stay",
+        "at": 4
+      },
+      {
+        "lane": 1,
+        "s": 69,
+        "v": 16,
+        "role": "stay",
+        "at": 4
+      },
+      {
+        "lane": -1,
+        "s": -32,
+        "v": 27,
+        "role": "stay",
+        "at": 4
+      }
+    ]
+  },
+  "policy": "plan"
+}

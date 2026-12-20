@@ -1,0 +1,67 @@
+.sh-dialog.panel{width:min(94vw,760px);padding:21px 24px 16px;background:linear-gradient(145deg,#192d39,#0e1a26 60%);border-color:#648fa878;color:#ecf5fc;font-variant-numeric:tabular-nums}
+.sh-dialog .sh-heading,.sh-dialog .sh-guide,.sh-dialog .sh-tools,.sh-dialog .sh-apply,.sh-dialog .sh-tail,.sh-dialog .sh-labels{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.sh-dialog .sh-heading small{letter-spacing:2px;color:var(--a);font-size:11px}
+.sh-dialog .sh-heading h2{font-size:25px;margin:3px 0}
+.sh-dialog .sh-guide,.sh-dialog .sh-apply{padding:16px 0}
+.sh-dialog button:disabled,.sh-dialog select:disabled{opacity:.42;cursor:default;pointer-events:none}
+.sh-dialog .sh-guide p,.sh-dialog .sh-apply p,.sh-dialog [data-sh=note]{font-size:12px;color:#afc7d6;line-height:1.55;margin:4px 0 0}
+.sh-dialog :is([data-sh=record],[data-sh=play]){min-width:127px;padding:12px 16px}
+.sh-dialog [data-sh=play]{border-color:#ffc47780;color:#ffcf91;background:#ffc47715;font-weight:650}
+.sh-dialog [data-sh=play]:hover{background:#ffc47736}
+.sh-dialog .sh-tools{padding:12px 0;border-top:1px solid var(--line)}
+.sh-dialog .sh-tools select{flex:1;min-width:0;max-width:100%;font-weight:600}
+.sh-dialog .sh-tools button,.sh-dialog .sh-tail button,.sh-dialog .sh-tools select{padding:8px 12px;font-size:13px}
+.sh-dialog .sh-plot{border-radius:11px;position:relative;background:linear-gradient(115deg,#08131dee,#0c1925);box-shadow:inset 0 0 0 1px #7d9fb732;padding:13px 16px 10px}
+.sh-dialog .sh-plot svg{display:block;width:100%;fill:#a3becf;font:12px Consolas,monospace}
+.sh-dialog .sh-labels{justify-content:flex-start;font-size:12px;gap:18px;margin-bottom:5px}
+.sh-dialog .sh-labels small,.sh-dialog .sh-tail small{margin-left:auto;color:#a5bdcd}
+.sh-dialog .sh-labels span:before{content:"";display:inline-block;width:16px;border-top:3px solid #77f2d3;vertical-align:middle;margin-right:6px}
+.sh-dialog .sh-labels span:nth-child(2):before{border-top:2px dashed #ffc775}
+.sh-dialog .sh-labels span:nth-child(3):before{border-color:#97b1ff}
+.sh-dialog .sh-empty{position:absolute;inset:36px 17px 16px;color:#9cb4c5;display:grid;place-content:center;font-size:13px;background:repeating-linear-gradient(0deg,#afdee316 0 1px,transparent 1px 33.33%),repeating-linear-gradient(90deg,#90bbc11c 0 1px,transparent 1px 12.5%)}
+.sh-dialog .sh-numbers{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;color:#a2baca;font-size:12px;margin-top:12px}
+.sh-dialog .sh-numbers:empty{display:none}
+.sh-dialog .sh-numbers b{display:block;font-size:16px;margin:4px 0 0;color:#e9f6ff}
+.sh-dialog .sh-summary{margin-top:12px;padding:10px 13px;border-left:3px solid #97b1ff;background:#97b1ff12;border-radius:0 7px 7px 0;font-size:13px;line-height:1.65}
+.sh-dialog .sh-apply label{padding:0;display:inline-flex;gap:6px;cursor:pointer;font-weight:600;border:0;color:#ffcf91}
+.sh-dialog input{width:16px;height:16px;margin:0}
+.sh-dialog .sh-tail{border-top:1px solid var(--line);padding:13px 0 5px}
+.sh-dialog [data-sh=note]{color:#b9dacc;min-height:19px}
+#shadowHud{position:fixed;top:calc(274px + var(--pad));left:var(--pad);width:253px;padding:13px 14px 11px;font-variant-numeric:tabular-nums}
+#shadowHud>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#shadowHud b{color:#ffca87}
+#shadowHud .sh-progress{margin:10px 0 7px;background:#cad8e02b;height:4px;overflow:hidden;border-radius:4px}
+#shadowHud .sh-progress i{display:block;height:100%;background:var(--a)}
+#shadowHud small{display:block;color:#cfe0ed;font-size:12px}
+#shadowHud button{width:100%;font-size:12px;margin-top:10px;padding:6px 9px}
+body.clean #shadowHud{display:none}
+@media(max-height:710px),(max-width:780px){
+ body:has(#shadowHud:not([hidden])) #topography{display:none}
+ #shadowHud{top:calc(182px + var(--pad));padding:10px 12px}
+}
+@media(max-width:780px){
+ #shadowHud{top:168px;max-width:calc(100vw - 2 * var(--pad));font-size:12px}
+}
+@media(max-height:530px){
+ #shadowHud{top:64px;left:50%;transform:translateX(-50%);width:206px;font-size:12px;padding:9px}
+ #shadowHud .sh-progress{display:none}
+ #shadowHud small{font-size:11px;margin-top:4px}
+ #shadowHud button{padding:4px;margin-top:5px}
+}
+@media(max-width:580px){
+ .sh-dialog.panel{padding:13px}
+ .sh-dialog .sh-heading h2{font-size:21px}
+ .sh-dialog .sh-guide,.sh-dialog .sh-apply{align-items:stretch;flex-direction:column;gap:7px;padding:12px 0}
+ .sh-dialog .sh-plot{padding:10px 8px}
+ .sh-dialog .sh-plot svg{font-size:18px}
+ .sh-dialog .sh-labels{gap:10px;font-size:11px}
+ .sh-dialog .sh-labels span:before{width:10px;margin-right:3px}
+ .sh-dialog .sh-empty{font-size:11px;inset:31px 8px 10px}
+ .sh-dialog .sh-numbers{grid-template-columns:repeat(2,1fr);gap:8px}
+ .sh-dialog .sh-numbers b{font-size:14px}
+ .sh-dialog .sh-tools,.sh-dialog .sh-tail{gap:5px}
+ .sh-dialog .sh-tail{flex-wrap:wrap}
+ .sh-dialog .sh-tail small{flex-basis:100%}
+ .sh-dialog .sh-tools button,.sh-dialog .sh-tools select,.sh-dialog .sh-tail button{padding:8px;font-size:12px}
+ .sh-dialog :is([data-sh=record],[data-sh=play]){padding:9px}
+}

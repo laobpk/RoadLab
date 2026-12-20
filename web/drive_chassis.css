@@ -1,0 +1,166 @@
+@media(max-width:930px){header{gap:4px}header button,header select{font-size:12px;padding:7px 5px}header .brand{display:none}}
+@media(max-width:720px){header .spacer{display:none}#turn,#topRight{top:88px}}
+#chassisLab{width:min(1160px,96vw);max-width:96vw;max-height:95dvh;padding:22px;background:#0d1924;font-variant-numeric:tabular-nums;scrollbar-width:thin}
+#chassisLab small,#loadHud small{color:#a7b9c9;font-size:12px}
+#chassisLab button,#chassisLab select{padding:8px 14px}
+.ch-head{margin-bottom:16px}
+.ch-head>div:first-child{min-width:194px}
+#chassisLab .ch-head small{font:600 11px Consolas,monospace;letter-spacing:1.1px;color:var(--a)}
+#chassisLab h2{margin:4px 0 0;letter-spacing:.04em}
+.ch-group{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+#chassisLab .ch-group button:disabled{opacity:.45;cursor:default}
+#chassisLab [aria-pressed=true]{color:var(--a);background:#1c383e;border-color:#60d6c35e}
+.ch-content{display:grid;grid-template-columns:minmax(0,1fr) minmax(322px,31%);gap:24px}
+.ch-scene{position:relative;border-radius:12px;overflow:hidden;border:1px solid #78939b44;background:radial-gradient(ellipse at center 37%,#385465,#1e3241 49%,#0a141f 92%)}
+.ch-scene canvas{display:block;width:100%;height:clamp(258px,41dvh,397px);cursor:grab;touch-action:none}
+.ch-scene canvas:active{cursor:grabbing}
+.ch-scene :is(.ch-caption,.ch-pose,small){position:absolute;pointer-events:none;display:flex;align-items:center}
+.ch-caption{inset:0 0 auto;justify-content:space-between;padding:14px 18px;background:linear-gradient(#09141fba,transparent);color:#def4fa}
+.ch-caption b{font:600 18px Consolas,monospace;color:var(--a)}
+.ch-scene small{right:16px;bottom:15px}
+.ch-pose{bottom:13px;left:16px;gap:19px;font-size:13px;text-shadow:0 1px 4px #000}
+.ch-distance{display:flex;align-items:center;gap:11px;margin-top:14px;font:12px Consolas,monospace;color:#aac0d1}
+.ch-strip{position:relative;height:5px;flex:1;margin-top:1px;border-radius:4px;background:#32414e}
+.ch-strip i{position:absolute;inset:0 auto 0 0;width:var(--progress);border-radius:4px;background:var(--trace)}
+.ch-strip i:after{content:"";position:absolute;right:0;top:50%;transform:translate(50%,-50%);border:2px solid #fff;background:var(--trace);width:8px;height:8px;border-radius:50%;z-index:1}
+.ch-strip b{position:absolute;left:var(--reference);bottom:10px;transform:translateX(-50%);color:var(--a);white-space:nowrap}
+.ch-strip b:after{content:"";position:absolute;top:100%;left:50%;height:16px;width:2px;background:var(--a)}
+#chassisLab button[data-atmark]{color:var(--a);font:12px "Segoe UI","Microsoft YaHei UI",sans-serif;padding:5px 11px;border-color:#60d6c362}
+#chassisLab [data-pedal]{color:var(--a)}
+.ch-marks{display:flex;gap:6px;align-items:center;margin-top:12px}
+#chassisLab .ch-marks button{padding:5px 0;flex:1;font-size:12px}
+.ch-marks small{margin-left:4px}
+.ch-seconds{margin-left:35px;height:14px;position:relative;font:12px Consolas,monospace;color:#a4bacb}
+.ch-seconds span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.ch-seconds span:last-child{transform:translateX(-100%)}
+#chassisLab.ch-pull .ch-scene canvas{height:clamp(245px,37dvh,364px)}
+#chassisLab.ch-pull [data-legend]{flex-wrap:wrap}
+#chassisLab.ch-pull .ch-sub{padding:12px 0 8px}
+#chassisLab.ch-pull .ch-graph canvas{height:clamp(96px,13dvh,145px)}
+.ch-conditions{display:flex;align-items:center;justify-content:space-between;margin-top:9px;gap:5px;flex-wrap:wrap}
+#chassisLab select[data-ambient]{font-size:12px;min-width:0;padding:4px 7px}
+#chassisLab.ch-pull [data-power]>div{padding-block:9px}
+.ch-dyno{margin:12px 0 0;padding:9px 12px 5px;background:#091521;color:#ffbc74;border-radius:8px;font-size:13px}
+.ch-dyno canvas{display:block;width:100%;height:80px}
+#chassisLab.ch-reference [data-power]>div:nth-child(-n+2){display:none}
+#chassisLab select[data-source]{font-size:13px;padding:5px 8px;min-width:0}
+#chassisLab [data-power]{margin:12px 0 8px;display:grid;gap:2px}
+#chassisLab [data-power]>div{display:grid;grid-template-columns:80px 1fr 60px;gap:8px;align-items:center;padding:11px 12px;color:var(--flow);border-radius:8px;font-size:13px}
+#chassisLab [data-power]>:is(:first-child,:nth-child(3)){background:#ffffff08}
+#chassisLab [data-power]>div>div{background:#2a3b4c;border-radius:6px}
+#chassisLab [data-power] i{display:block;height:6px;background:currentColor;border-radius:6px}
+#chassisLab [data-power] b{text-align:right;font:600 18px Consolas,monospace}
+#chassisLab [data-power]>:is(:nth-child(2),:nth-child(4),:nth-child(5)){font-size:12px}
+#chassisLab [data-power]>:is(:nth-child(2),:nth-child(4),:nth-child(5)) span:before{content:"− ";font-weight:700}
+#chassisLab [data-power]>div:last-child{margin-top:4px;background:#65efcf0e;box-shadow:inset 0 0 0 1px #65efcf42;font-weight:600}
+#chassisLab [data-power]>div:last-child b{font-size:21px}
+.ch-times{display:grid;grid-template-columns:1fr 1fr 1fr;background:#091521;border-radius:8px;padding:13px 0;margin-top:11px}
+.ch-times div{text-align:center;color:#abc1d2;font-size:12px}
+.ch-times div+div{border-left:1px solid var(--line)}
+.ch-times b{display:block;color:#e1edf6;margin-top:6px;font-size:15px}
+.ch-times [data-elapsed]{color:var(--a)}
+.ch-sub{padding:16px 0 10px}
+[data-legend]{display:flex;gap:16px;font-size:12px}
+.ch-graph{display:flex;background:#0a131f;border-radius:7px}
+.ch-lines{position:relative;min-width:0;flex:1}
+.ch-graph [data-axis]{width:35px;position:relative;font:12px Consolas,monospace;color:#b0c6d9}
+.ch-graph [data-axis] span{position:absolute;right:7px;transform:translateY(-50%)}
+.ch-graph [data-axis]:not([hidden])+.ch-lines canvas{cursor:crosshair}
+.ch-graph canvas{display:block;width:100%;height:clamp(65px,12dvh,128px)}
+.ch-graph i{position:absolute;width:2px;top:0;bottom:0;background:#fff;pointer-events:none}
+.ch-transport{margin-top:10px}
+#chassisLab .ch-transport button,#chassisLab .ch-transport select{padding:6px 10px;font-size:13px}
+.ch-transport input{cursor:pointer;flex:1;min-width:20px}
+.ch-transport output{font:13px Consolas,monospace}
+.ch-right{border-left:1px solid var(--line);padding-left:23px}
+.ch-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 10px}
+.ch-tiles>div{padding:12px;border-radius:9px;background:#ffffff08;border:1px solid #ffffff10}
+.ch-tiles span{color:#c3d4df;font-size:13px}
+.ch-tiles strong{float:right;font:600 20px/1 Consolas,monospace}
+.ch-rail{margin:10px 0 6px;background:#32414e;border-radius:4px;clear:both}
+.ch-rail i{display:block;height:4px;border-radius:4px}
+.ch-tiles output{font:13px Consolas,monospace;color:#ccdeeb}
+.ch-summary{display:flex;justify-content:space-between;align-items:center;margin:22px 0 8px}
+.ch-table>div,.ch-table button{display:grid;grid-template-columns:1fr 1fr 1fr;text-align:right;width:100%;padding:6px 14px}
+.ch-table>div{font-size:12px;color:#a7b9c9}
+.ch-table button{margin:4px 0;background:#ffffff04;color:white}
+.ch-table span:first-child{text-align:left}
+#chassisLab [data-note]{margin:12px 0 0;font-size:13px;white-space:pre-line}
+#chassisLab [data-forces]{margin:12px 0 10px;display:grid;gap:7px}
+#chassisLab [data-forces]>div{display:grid;grid-template-columns:1fr auto;align-items:center;row-gap:6px;background:#ffffff08;border:1px solid #ffffff0d;border-radius:8px;padding:9px 12px;color:#c8d8e6;font-size:13px}
+#chassisLab [data-forces] b{color:#edf6ff;font:600 17px/1 Consolas,monospace}
+#chassisLab [data-forces] i{grid-column:1/-1;display:block;height:4px;background:#8caeff;border-radius:4px}
+#chassisLab [data-forces] [data-force="overrunN"]+i{background:var(--a)}
+#chassisLab [data-forces] .assisting :is(b,i){color:#ffbf78}
+#chassisLab [data-forces] .assisting i{background:currentColor}
+.ch-lift-hud{font-size:12px;border-block:1px solid var(--line);margin-bottom:6px;padding:5px 0;color:var(--a);white-space:pre-line;line-height:1.7}
+.ch-foot{display:flex;align-items:center;gap:25px;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+#chassisLab .ch-foot label{border:0;padding:0;gap:7px}
+#chassisLab .ch-foot select{min-width:88px}
+#loadHud{padding:12px;width:236px;pointer-events:none;font-variant-numeric:tabular-nums}
+#loadHud .ch-tiles>div{padding:6px 8px}
+#loadHud .ch-tiles :is(span,output),#loadHud .row:last-child{font-size:11px}
+#loadHud .ch-tiles strong{font-size:16px}
+#loadHud .ch-rail{margin:6px 0 3px}
+#loadHud .ch-tiles{gap:4px;margin:7px 0}
+.road-feedback [data-fb-export]:hover{background:#a3fcec}
+@media(max-height:790px) and (min-width:851px){
+ #chassisLab{padding:15px 20px}
+ .ch-head{margin-bottom:12px}.ch-summary{margin:11px 0 4px}
+ .ch-tiles>div{padding:8px 10px}.ch-foot{margin-top:10px;padding-top:10px}
+ #chassisLab .ch-table button{padding:6px 12px}
+ #chassisLab [data-power]>div{padding-block:8px}
+ .ch-scene canvas{height:39dvh}
+}
+@media(max-width:1080px){
+ #chassisLab .ch-group button{padding:7px 6px;font-size:13px}
+}
+@media(max-width:1000px){
+ #chassisLab .ch-scene small{display:none}.ch-content{gap:16px}.ch-right{padding-left:16px}
+ .ch-foot{gap:10px}.ch-foot kbd{display:none}
+}
+@media(max-width:850px){
+ #chassisLab{padding:14px}.ch-content{display:block}
+ .ch-right{border:0;margin-top:20px;padding:0}
+ .ch-head,.ch-foot{flex-wrap:wrap}
+ .ch-group{order:3;width:100%}.ch-group button{flex:1}
+ .ch-foot .primary{width:100%}.ch-foot .spacer{display:none}
+ .ch-foot{justify-content:space-between}
+ .ch-scene canvas,#chassisLab.ch-pull .ch-scene canvas{height:clamp(190px,46vw,332px)}
+ .ch-pose{inset:auto 0 0;padding:12px 10px 9px;gap:10px;font-size:11px;background:linear-gradient(transparent,#0a1420dd)}
+ .ch-caption{font-size:12px;padding:10px}.ch-caption b{font-size:14px}
+ #loadHud{width:196px;padding:8px}
+ #loadHud .ch-tiles>div{padding:5px 3px}#loadHud .ch-tiles output{font-size:10px}
+}
+@media(max-width:520px){
+ #chassisLab .ch-group{gap:3px}
+ .ch-lift-hud{font-size:10px}
+ #chassisLab .ch-sub{flex-wrap:wrap;gap:4px}
+ #chassisLab .ch-group button{padding:7px 2px;font-size:12px}
+ #chassisLab .ch-group:has([data-test=stop100]:not([hidden])){display:grid;grid-template-columns:repeat(4,1fr)}
+ #chassisLab .ch-group:has([data-test=stop100]:not([hidden])) [data-test="recent"]{grid-column:span 2}
+ #chassisLab .ch-marks{gap:3px}
+ #chassisLab .ch-marks small{display:none}
+ #chassisLab [data-power]>div{padding:7px 10px}
+ #chassisLab.ch-pull [data-metric]{display:none}
+ #chassisLab.ch-pull [data-legend]{width:100%;justify-content:space-between;gap:3px;font-size:11px}
+ .ch-times b{font-size:13px}
+ .ch-head>div:first-child{min-width:0}#chassisLab h2{font-size:19px}
+ #chassisLab button,#chassisLab select{font-size:13px;padding:7px}
+ [data-legend]{gap:7px;font-size:11px}.ch-sub{font-size:12px}
+ .ch-transport{gap:4px}.ch-transport output{font-size:11px}
+ .ch-foot{font-size:12px}
+ #chassisLab .ch-foot select{min-width:0}
+ #loadHud{width:170px}
+ #loadHud .ch-tiles strong{font-size:14px}
+ #loadHud .ch-tiles output{letter-spacing:-.8px}
+}
+@media(max-width:425px){
+ #chassisLab .ch-group button{padding-block:6px}
+ .ch-distance{gap:7px}
+ #chassisLab button[data-atmark]{padding:5px 7px}
+ .ch-pose{gap:8px}
+ .ch-tiles>div{padding:9px}
+ .ch-tiles output{font-size:12px}
+}
+@media(max-height:780px){#topRight:has(#monitor:not([hidden])) #loadHud{display:none}}

@@ -1,0 +1,147 @@
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{color-scheme:dark;--a:#66f1d2;--line:#ffffff25;--shadow:0 6px 28px #02091335;--pad:clamp(15px,2.15vw,40px)}
+body{margin:0;background:#121923;color:#f3f8ff;font:14px "Segoe UI","Microsoft YaHei UI",sans-serif;overflow:hidden}
+#drive{position:fixed;inset:0;display:block;width:100%;height:100%}
+button,select{font:inherit;color:inherit;background:#ffffff0b;border:1px solid var(--line);border-radius:9px;padding:10px 14px;cursor:pointer;white-space:nowrap}
+option{background:#101923}input{accent-color:var(--a)}
+button:hover,select:hover,button.on{background:#66f1d224;border-color:#66f1d262}
+a{color:var(--a);text-decoration:none}
+button.primary{background:var(--a);color:#092c2c;font-weight:650}button.primary:hover{background:#aeffea}
+header,.brand,.row,#turn,#mode,#touch,.panel label{display:flex;align-items:center;gap:10px}
+.row,.panel label{justify-content:space-between}
+.spacer{flex:1}
+header{position:fixed;top:0;width:100%;padding:12px var(--pad);background:#0a131deb;backdrop-filter:blur(16px);border-bottom:1px solid #ffffff18}
+header button,header select{padding:8px 13px}
+.brand{color:white;font-size:24px;font-weight:700;letter-spacing:-1px}
+.brand svg{color:var(--a)}
+.district{font-size:16px;border-left:1px solid var(--line);padding-left:18px;margin-left:8px}
+small{font-size:12px;color:#b6cada}
+.glass,#message{background:linear-gradient(120deg,#0a1725ef,#0d1929cf);border:1px solid #fff3;backdrop-filter:blur(15px);box-shadow:var(--shadow);border-radius:17px}
+#turn,#topRight,#mapBtn,#commands,#dash,#touch,#message{position:fixed}
+#turn,#topRight{top:calc(64px + var(--pad))}
+#turn,#mapBtn{left:var(--pad)}
+#turn{padding:14px 21px 15px 13px;min-width:253px;gap:14px}
+.arrow{background:#77ffdb1c;color:var(--a);width:72px;height:72px;border-radius:13px;text-align:center;font:700 56px/70px "Segoe UI Symbol"}
+#direction{font-size:23px;font-weight:700;margin:3px 0}
+#road{font-size:13px}
+#topRight,#dash{right:var(--pad)}
+#topRight{display:flex;align-items:flex-end;flex-direction:column;gap:12px}
+#mode{padding:12px 16px;font-weight:600}
+#light{width:9px;height:9px;border-radius:50%;background:var(--a);box-shadow:0 0 15px var(--a)}
+#decision{border-left:1px solid var(--line);padding-left:11px;color:#aadbd9}
+#monitor{width:clamp(302px,26vw,520px);overflow:hidden}
+#monitor .laneRow{border-top:1px solid var(--line);padding-top:7px;padding-bottom:7px}
+#laneState{color:var(--a)}
+body.cabin #commands{padding:4px;bottom:7px}
+body.cabin #commands .keys{display:none}
+body.cabin #commands button{padding:5px 10px;font-size:12px;min-width:72px}
+body.cabin #commands kbd{display:none}
+body.clean :is(header,#mapBtn,#dash,#turn,#topography,#topRight,#commands,#touch){display:none}
+body.clean #veil{inset:0}
+@media(min-width:781px){body.cabin #dash{display:none}}
+#monitor .row{padding:10px 12px;font-size:12px}
+#rgb,#mini,#chart{display:block;width:100%}
+#mapBtn,#commands,#dash{bottom:var(--pad)}
+#mapBtn{display:block;padding:0;width:clamp(190px,17vw,278px);overflow:hidden}
+#mapBtn .row{padding:12px 14px}
+#remaining{color:var(--a);font:15px Consolas}
+kbd{padding:2px 5px;border:1px solid #ffffff52;background:#0e172c25;border-radius:4px;font:12px Consolas}
+#dash{padding:16px 22px;width:clamp(230px,18vw,275px)}
+#gear{font:italic bold 27px Arial;color:var(--a)}
+#limit{width:38px;height:38px;text-align:center;border:4px solid #f65256;background:white;border-radius:50%;color:#141a21;font:700 19px/30px Arial}
+.speed{text-align:center}
+#speed{font:italic 700 61px/.95 "Segoe UI",sans-serif;letter-spacing:-4px;font-variant-numeric:tabular-nums}
+.speed small{padding-left:8px}
+.meter{margin:16px 0 11px;background:#ffffff24;height:5px;border-radius:8px;overflow:hidden}
+#power{display:block;background:var(--a);height:100%}
+#dash .row:last-child,.keys{font-size:12px;color:#cbd8e5}
+#commands,#message{left:50%;transform:translateX(-50%);text-align:center}
+#commands{padding:10px}
+#commands button{min-width:90px}#commands kbd{margin-left:5px}
+#commands .primary kbd{border-color:#1237334a}
+.keys{margin:10px 5px 0}
+#message{top:96px;padding:11px 19px;font-weight:600}
+#load,#veil{position:fixed;inset:0;background:#0b1522;display:grid;place-items:center;text-align:center}
+#load b{font-size:48px;color:var(--a);letter-spacing:-2px}
+#load>div{max-width:min(92vw,650px);padding:18px;line-height:1.7;overflow-wrap:anywhere}
+#bootDetail{font-family:Consolas,monospace;color:#ffc490}
+#bootHelp{color:#a4bbcb;font-size:13px}
+#bootHelp a{text-decoration:underline}
+#veil{background:#0b15223d;backdrop-filter:blur(2px);inset:62px 0 0}
+#resume{padding:14px 24px}
+#touch{display:none;pointer-events:none}
+#touch button{touch-action:none;pointer-events:auto;padding:16px;user-select:none;background:#142232cf}
+.panel{color:white;background:#101b26;padding:22px 26px;border:1px solid var(--line);border-radius:16px;width:min(92vw,510px);max-height:92dvh}
+.panel::backdrop{background:#05112199;backdrop-filter:blur(8px)}
+.panel h2{margin:6px 0;font-size:22px}
+.panel p{font-size:13px;color:#b3c6d7;line-height:1.8}
+.panel label{padding:12px 0;border-bottom:1px solid var(--line)}
+.panel label select{min-width:145px}
+#stats{font:13px/2 Consolas,"Microsoft YaHei";color:var(--a);margin:14px 0}
+#map{width:min(95vw,1160px)}
+#trips{color:#86ffdc;border-color:#4d857c;background:#173438}
+#journeys{width:min(94vw,1040px);background:linear-gradient(155deg,#142634,#0d1720 65%);padding:26px}
+#streetRoutes{display:flex;gap:10px;margin-top:14px}
+#streetRoutes button{flex:1;background:#17363d;border-color:#7feddb44}
+#streetRoutes button:hover{background:#205050}
+#streetRoutes small{margin-left:1em}
+#sightChoices{display:flex;align-items:center;justify-content:center;gap:8px;border-bottom:1px solid var(--line);padding:0 2px 8px;margin-bottom:8px}
+#sightResult{display:flex;align-items:center;gap:8px;justify-content:space-around;margin-bottom:9px;color:#b4c9d9;font-size:12px}
+#sightResult b{display:block;font:600 14px Consolas;color:#85f5e1;margin-top:3px}
+@media(max-width:620px){#sightResult{gap:4px;font-size:10px}#sightResult b{font-size:11px}}
+#sightChoices label{font-size:13px;color:var(--a);white-space:nowrap}
+#commands #sightChoices :is(select,button){padding:6px 8px;font-size:13px;min-width:0}
+@media(max-width:620px){
+ #streetRoutes small,#sightChoices label{display:none}
+ #streetRoutes{gap:6px}#streetRoutes button{padding:8px 4px;font-size:13px}
+ #commands #sightChoices :is(select,button){font-size:12px;padding:4px}
+}
+#journeys h2{font-size:25px;margin:3px 0}
+#journeys small{color:#71edd1;letter-spacing:2px}
+#routes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:21px 0 8px}
+#routes button{background:#182733;text-align:left;overflow:hidden;padding:0;border-radius:13px;transition:border-color .2s,transform .2s}
+#routes button:hover{border-color:var(--a);transform:translateY(-2px)}
+#routes img{width:100%;aspect-ratio:2.2;display:block;object-fit:cover}
+#routes .row{padding:12px 14px 3px}
+#routes .row b{font-size:17px}
+#routes .row span{font-size:13px;color:var(--a)}
+#routes .sub{display:block;font-size:13px;color:#bbcedc;padding:1px 14px 14px}
+#journeys label{white-space:nowrap;cursor:pointer;border:0}
+#topography{position:fixed;left:var(--pad);top:calc(182px + var(--pad));width:253px;padding:11px 15px 9px;font-size:12px}
+#topography b{color:var(--a);font-size:13px}
+#relief{width:100%;height:32px;display:block;margin-top:6px}
+@media(max-width:1150px){header{gap:6px}header button,header select{padding:8px 10px}.district{display:none}}
+@media(max-width:900px){header>small{display:none}#routes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:780px),(max-height:600px){#topography{display:none}}
+@media(max-width:580px){#journeys{padding:12px}#journeys h2{font-size:17px}#routes{gap:8px;margin-top:12px}#routes .row{padding:7px;font-size:13px;display:block}#routes .row b{display:block;font-size:14px}#routes .sub{display:none}.startOpts{align-items:start}.startOpts p{font-size:11px}#journeys label{font-size:12px}}
+.mapBody{display:grid;grid-template-columns:minmax(0,1fr) 246px;align-items:center;gap:22px;margin-top:13px}
+#chart{border-radius:12px;cursor:crosshair;max-height:72vh}
+#places{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#places button{padding:12px 4px}
+#selection{padding:16px 0}#go{width:100%;padding:14px}
+#tour{width:100%;margin:10px 0 6px;color:#83f2d4}
+#tour+small{display:block;font-size:12px;line-height:1.5;color:#b1c4d2}
+@media(max-width:1040px){header{gap:5px}header button,header select{padding:8px}.district,header small{display:none}#commands button{min-width:0;padding:9px}#commands kbd{display:none}#commands .row{gap:6px}#speed{font-size:42px}#dash{width:192px;padding:12px}#gear{font-size:21px}#mapBtn{width:172px}#mapBtn kbd{display:none}.keys{font-size:11px}}
+@media(max-width:780px){header{padding:6px;flex-wrap:wrap;justify-content:center}.brand{font-size:17px}header button,header select{font-size:12px;padding:7px 6px}#turn,#topRight{top:70px}#turn{padding:8px;min-width:0;gap:6px}.arrow{font-size:36px;line-height:50px;width:46px;height:50px}#direction{font-size:16px}#road,#routeName{font-size:11px}#commands{bottom:78px;padding:5px}.keys{display:none}#mapBtn{width:130px;bottom:147px}#mapBtn .row{font-size:11px;padding:6px}#remaining{font-size:11px}#dash{bottom:147px;width:145px;padding:8px}#dash .row:last-child,.speed small{display:none}#speed{font-size:30px;letter-spacing:-1px}#limit{width:29px;height:29px;font-size:13px;line-height:21px}.meter{margin:8px 0 0}.mapBody{display:block}#places{grid-template-columns:1fr 1fr}#places button{padding:6px}#monitor{width:58vw}#mode{padding:8px;font-size:12px}#message{top:165px;width:max-content;max-width:80vw}}
+@media(max-width:560px){header .spacer,.brand{display:none}#turn,#topRight{top:86px}#light{display:none}#mode{display:block;text-align:center}#decision{display:block;padding:0;border:0}#monitor{margin-top:9px;width:65vw}}
+@media(pointer:coarse),(max-width:780px){#touch{display:flex;bottom:12px;left:12px;right:12px}#commands{bottom:76px}}
+@media(max-height:550px){#mapBtn{width:105px;bottom:80px}#mapBtn .row{display:none}#dash{bottom:80px}#monitor{max-height:40vh;width:30vw}#turn,#topRight{top:52px}#commands{bottom:10px}#touch button{padding:10px}}
+
+
+@media(max-width:780px) and (min-height:551px){
+ body:has(#sightChoices:not([hidden])) :is(#mapBtn,#dash){bottom:225px}
+ body.cabin:has(#sightChoices:not([hidden])) #commands{bottom:76px}
+}
+@media(max-width:560px) and (max-height:550px){
+ body:has(#sightChoices:not([hidden])) #mapBtn{display:none}
+ body:has(#sightChoices:not([hidden])) #dash{bottom:171px}
+}
+#dctInfo:not([hidden]){display:flex;justify-content:space-between;margin-top:9px;color:#a8bdcb;font:13px Consolas,monospace}
+#dctInfo:not([hidden])+.meter{margin-top:7px}
+#rpm{color:#ffb371}
+#options .mixLine{gap:12px;font-size:13px;color:#d9e9f7}
+#soundVolume{flex:1;min-width:0;accent-color:#79e1c4}
+#volumeValue{min-width:3em;text-align:right;font-variant-numeric:tabular-nums}
+#soundBalance{width:85px;flex:1;accent-color:#70edcd}
+#balanceValue{display:inline-block;text-align:right;min-width:26px;color:#70edcd}
+@media(max-width:780px){#dctInfo:not([hidden]){font-size:10px}#gear{font-size:17px}}
