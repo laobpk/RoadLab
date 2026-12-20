@@ -104,7 +104,7 @@ export function createSightHud(){
   const side=(blocker?.r??state.entry)<0?'左':'右';
   const cause=subject?(subject.type==='bike'?'骑行者':'行人'):blind?side+'侧遮挡':checking?'观察入口':'入口可见';
   hud.style.setProperty('--sight',subject?coral:(blind||cover||checking)?amber:mint);
-  put(weather,wet?night?'雨夜':'雨天':night?'夜间':'');
+  put(weather,wet?night?'雨夜':'湿地':night?'夜间':'');
   put(distance,room>0?room.toFixed(room<10?1:0):'通过中');unit.hidden=room<=0;
   put(reason,cause);put(action,(manual?'建议':'')+label);
   draw(g,state);

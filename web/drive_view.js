@@ -100,9 +100,10 @@ export function createView(canvas,net){
    frame=cpu;
   }
   const front=view==='driver'||view==='cabin';
-  position(c,front);vehicle.draw(trip,dt,cam,front);ribbon(trip,showRoute);
-  world.update(dt,trip.time,c,cam);renderer.render(scene,cam);
-  if(view==='cabin'){cockpit??=createCockpit(renderer);cockpit.draw(trip)}
+  position(c,front);
+  const transition=world.update(dt,trip.time,c,cam);
+  vehicle.draw(trip,dt,cam,front,transition);ribbon(trip,showRoute);renderer.render(scene,cam);
+  if(view==='cabin'){cockpit??=createCockpit(renderer);cockpit.draw(trip,transition)}
   return frame;
  }
  resize();
@@ -136,6 +137,6 @@ export function createView(canvas,net){
    canvas2d.getContext('2d').drawImage(canvas,0,0,W,H);
   }finally{traffic.setEncounter(null)}
  }
- return {draw,blindPreview,traffic,resize,weather:name=>world.setMood(name),camera:name=>{view=name;yaw=null},
+ return {draw,blindPreview,traffic,resize,weather:world.setMood,camera:name=>{view=name;yaw=null},
   quality:q=>{quality=q;resize()}};
 }

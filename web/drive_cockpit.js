@@ -243,10 +243,13 @@ export function createCockpit(renderer){
   box(wheel,alloy,d*.041,.006,.099,.018,.084,.007).rotation.z=d*.334;
  }
  box(wheel,ambient,0,.012,.101,.009,.032,.008);
- const size=new T.Vector2();
- function draw(trip){
+ const size=new T.Vector2(),priorTint=new T.Color();
+ const light={
+  day:[0xdbedff,1.88,2.23],sunset:[0xffdfc3,1.88,2.23],night:[0x668fcb,.74,.52],
+  damp:[0xdbedff,1.88,1.43],rain:[0xc4ddff,1.44,.77],storm:[0xc4ddff,1.15,.48],water:[0xc4ddff,.92,.25]
+ };
+ function draw(trip,transition){
   const c=trip.car,t=trip.time||0,night=trip.weather==='night'||trip.weather==='wetnight';
-  const rain=trip.wet||trip.weather==='rain'||trip.weather==='wetnight';
   const warm=trip.weather==='sunset'||!trip.weather;
   renderer.getSize(size);
   const a=size.x/max(1,size.y);
@@ -281,11 +284,15 @@ export function createCockpit(renderer){
   cabin.rotation.z=clip((c.roll||0)*.26,-.021,.021);
   cabin.position.x=clip((c.lateral||0)*.0017,-.013,.013);
   cabin.position.y=clip((c.pitch||0)*.18+(c.heave||0)*.12+rebound*.052+ripple,-.018,.018);
-  sky.color.setHex(night?0x668fcb:rain?0xc4ddff:warm?0xffdfc3:0xdbedff);
-  sky.intensity=night?.74:rain?1.44:1.88;
+  const [tint,diffuse,direct]=night?light.night:light[trip.weather]||(trip.wet?light.rain:warm?light.sunset:light.day);
+  sky.color.setHex(tint);sky.intensity=diffuse;sun.intensity=direct;
+  if(transition){
+   const [prevTint,prevDiffuse,prevDirect]=light[transition.from],a=1-transition.amount;
+   sky.color.lerp(priorTint.setHex(prevTint),a);
+   sky.intensity+=(prevDiffuse-diffuse)*a;sun.intensity+=(prevDirect-direct)*a;
+  }
   sun.color.setHex(night?0x81c3ff:warm?0xffd09c:0xfff6e8);
   sun.position.x=.81*sin(c.yaw-.32);
-  sun.intensity=night?.52:rain?.77:2.23;
   ambient.color.setHex(night?0x27c8b2:0x258e87);
   dialMaterial.color.setScalar(night?.64:1);navMaterial.color.copy(dialMaterial.color);
   screen.draw(trip);

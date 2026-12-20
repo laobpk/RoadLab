@@ -86,6 +86,11 @@
 .ch-table button{margin:4px 0;background:#ffffff04;color:white}
 .ch-table span:first-child{text-align:left}
 #chassisLab [data-note]{margin:12px 0 0;font-size:13px;white-space:pre-line}
+.ch-film{display:grid;grid-template-columns:auto repeat(3,1fr);align-items:center;gap:5px;margin-top:12px;font-size:13px}
+.ch-film b{margin-right:5px}
+#chassisLab .ch-film button{font-size:12px;padding:5px 3px;border-radius:7px}
+#chassisLab .ch-film:not([hidden])+[data-note]{margin-top:6px}
+.ch-tyres:has([aria-pressed=true]) [data-tyre-info]{color:var(--a)}
 .ch-tyres{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:13px}
 .ch-tyres>b{margin-right:10px}
 .ch-tyres>div,#chassisLab .ch-tyres button{display:grid;grid-template-columns:.78fr 1fr 1fr .92fr;text-align:right;width:100%;padding:6px 8px;font-size:12px}
@@ -120,12 +125,29 @@
  #chassisLab [data-power]>div{padding-block:8px}
  .ch-scene canvas{height:39dvh}
 }
+@media(max-height:875px) and (min-width:851px){
+ #chassisLab.ch-stop{padding-block:14px}
+ .ch-stop .ch-head{margin-bottom:10px}
+ .ch-stop .ch-tiles{margin:7px 0 5px;gap:6px}
+ .ch-stop .ch-tiles>div{padding:7px 10px}
+ .ch-stop .ch-rail{margin:6px 0 4px}
+ .ch-stop .ch-summary{margin:9px 0 3px}
+ #chassisLab.ch-stop .ch-table :is(div,button){padding-block:5px}
+ .ch-film{margin-top:8px}
+ #chassisLab.ch-stop [data-note]{font-size:12px;line-height:1.5}
+ .ch-tyres{margin-top:8px;padding-top:7px}
+ #chassisLab .ch-tyres :is(div,button){padding-block:4px}
+ .ch-tyres small:last-child{margin-top:4px;line-height:1.45}
+}
 @media(max-width:1080px){
  #chassisLab .ch-group button{padding:7px 6px;font-size:13px}
 }
 @media(max-width:1000px){
  #chassisLab .ch-scene small{display:none}.ch-content{gap:16px}.ch-right{padding-left:16px}
  .ch-foot{gap:10px}.ch-foot kbd{display:none}
+}
+@media(min-width:851px) and (max-width:920px){
+ #chassisLab .ch-group button{font-size:12px;padding-inline:4px}
 }
 @media(max-width:850px){
  #chassisLab{padding:14px}.ch-content{display:block}

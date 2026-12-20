@@ -4,6 +4,7 @@ import {advanceVehicle,resetDynamics,chassisSpec,applyChassis} from './drive_dyn
 import {createStreetSight} from './drive_sight.js';
 import {createObserver} from './drive_prediction.js';
 import {createPassing} from './drive_passing.js';
+import {selectWeather,weatherProfile} from './drive_weather.js';
 const mix=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*t*(10-15*t+6*t*t);
 const MAX=.62;
@@ -233,6 +234,10 @@ export class RoadTrip{
   this.setup='road';this.terrain='normal';resetDynamics(this.car);
   const start=departure(net,expedition);
   if(start)Object.assign(this.car,start);
+  if(expedition==='squall'){
+   resetDynamics(this.car);
+   selectWeather(this,'squall');
+  }
   this.navigate(start?expeditions[expedition].goal:goal);
  }
  log(label,contact,rear){
@@ -285,6 +290,8 @@ export class RoadTrip{
   const shiftNow=route.changes.find(q=>q.end>s&&q.s<=s+1);
   this.laneMove=shiftNow?shiftNow.to>shiftNow.from?'right':'left':null;
   const regional=nav.point.roadS!=null;
+  const limit=this.limit=nav.point.limit||net.limit(t.a,t.b);
+  profile=weatherProfile(this,dt,profile,limit);
   this.turning=active||regional&&Math.abs(nav.point.curve)>.005;
   this.crossTrack=nav.error;
   // Perception may be occluded. Keep the physical scene intact for contacts.
@@ -315,7 +322,6 @@ export class RoadTrip{
   if(shiftNow&&!this.handled.has(shiftNow)){
    this.shifts++;this.handled.add(shiftNow);this.log(shiftNow.kind||'导航变道');
   }
-  const limit=this.limit=nav.point.limit||net.limit(t.a,t.b);
   this.passing.update(this,dt,near,profile);
   if(this.passing.indicator)this.laneMove=this.passing.indicator<0?'left':'right';
   let action='人工驾驶',cmd=null,steer=input.steer||0,rapidBrake=false;
@@ -338,7 +344,8 @@ export class RoadTrip{
    let target=limit*profile.cruise;
    action=active?t.action==='right'?'右转':'左转':shiftNow?shiftNow.kind||'导航变道':this.passing.label||'巡航';
    const {approach,glide}=this.passing;
-   const power=approach?Math.min(5,2*profile.accel):profile.accel;
+   const power=approach&&!this.conditions?Math.min(5,2*profile.accel):profile.accel;
+   if(this.conditions&&action==='巡航')action=this.conditions.reason+(target<v-.35?' · 降速':' · 巡航');
    let bound=power,emergency=false,urgentStop=false;
    const slow=(speed,why)=>{
     if(speed<target){target=Math.max(0,speed);action=why}
@@ -497,7 +504,8 @@ export class RoadTrip{
   this.action=action;
   const old={x:c.x,z:c.z};
   const lastHeight=c.y||0,priorGas=c.throttle??0;
-  advanceVehicle(c,dt,steer,input.gas||0,input.brake||0,cmd,this.wet,this.setup,this.terrain,net.express,
+  const gripMode=this.conditions?.film?this.conditions:this.wet;
+  advanceVehicle(c,dt,steer,input.gas||0,input.brake||0,cmd,gripMode,this.setup,this.terrain,net.express,
    zone?.lift||this.passing.glide?.lift,rapidBrake);
   // Summarise actual pedal output independently of planner intentions. A
   // driver already coasting on entry has no measured lift-off transition.

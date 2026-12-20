@@ -52,7 +52,7 @@ function calculate(rows,unsafe){
 export const roads={city:'湾岸市区',mountain:'松岚山道',highway:'环湾高速'};
 export const roadKey=(road,wet)=>road+(wet?'.wet':'.dry');
 export const scopes=Object.keys(roads).flatMap(k=>[roadKey(k,false),roadKey(k,true)]);
-export const allowedTag=t=>scopes.includes(t)||['link','trial','legacy'].includes(t);
+export const allowedTag=t=>scopes.includes(t)||['link','trial','legacy','adverse'].includes(t);
 
 // The same trip can visit all three regions in either direction. Keep
 // ramps and the coastal connector out of both adjacent training sets.
@@ -78,7 +78,7 @@ export function readTags(rows,meta){
 }
 export function splitRows(rows,tags){
  const groups=Object.fromEntries(scopes.map(id=>[id,{all:[],usable:[],collision:0,speeding:0}]));
- const skipped={trial:0,legacy:0,link:0};
+ const skipped={trial:0,legacy:0,link:0,adverse:0};
  // Mask in time order before splitting. A collision just beyond a road
  // boundary must also exclude the approach on the preceding segment.
  const unsafe=collisionWindow(rows,tags);

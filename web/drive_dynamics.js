@@ -322,6 +322,10 @@ export function airDensity({tempC:t,kpa,rh}){
 // Equivalent axle braking only, not a tyre data sheet or ABS valve model.
 // Shape the upper half of the pedal and integrate pressure at tyre rate.
 const stopSpec=Object.freeze({dryLong:1.31155,request:15,rise:120,release:105});
+// Effective MC6 longitudinal budgets fitted in the same solver as the
+// bench. Lateral grip is an independent assumption. Boolean wet retains
+// the original 0.62 low-grip trials, including all older replay fixtures.
+const filmLong={30:.972075,35:.932174};
 function rolling(){return chassisSpec.id==='2025'?roadSpec.rollingMps2:.19}
 function aero(v,c){return (chassisSpec.id==='2025'?(c.dragFactor??dragPerV2)/m:.00049)*v*v}
 function roadLoad(v,c){return rolling()+aero(v,c)}
@@ -337,7 +341,7 @@ export function deckProfile(road,s){
  }
  return 0;
 }
-function plane(c,dt,command,normal,gravity,grip,config,kind,startDistance,driveLimit,road,retardN,manualForce){
+function plane(c,dt,command,normal,gravity,grip,config,kind,startDistance,driveLimit,road,retardN,manualForce,wetLong){
  const u=c.v,vy=c.sideSpeed,r=c.yawRate,speed=abs(u);
  // Allow a sliding car to rotate through broadside without deleting its
  // lateral momentum when speed along the body happens to approach zero.
@@ -362,9 +366,9 @@ function plane(c,dt,command,normal,gravity,grip,config,kind,startDistance,driveL
  const reqLateral=u*u*curve*normal;
  // Only straight-line manual runs constrain the launch estimate. Fade
  // it out with lateral demand, preserving the pre-existing corner model.
- const hard=manualForce!=null&&grip>.9?(drive?
+ const hard=manualForce!=null&&grip===.96?(drive?
   ramp((c.throttle-.5)*2)*(1-ramp(abs(reqLateral)/3)):ramp((-request/m-5.5)/4)):0;
- const stretch=mix(1,stopSpec.dryLong/grip,hard);
+ const stretch=wetLong&&!drive?wetLong/grip:mix(1,stopSpec.dryLong/grip,hard);
  let longitudinal=0,lateral=0,moment=0,returning=0,usage=0;
  const dir=c.dir??1;
  const base=c.roadS==null?c.bodyDistance:c.roadS+dir*(c.bodyDistance-startDistance);
@@ -461,7 +465,9 @@ export function advanceVehicle(c,dt,steer,gas,brake,autoCmd,wet=false,setup='roa
  if(!c.wheelLoad)resetDynamics(c);
  const config=Object.hasOwn(setups,setup)?setups[setup]:setups.road;
  const v=c.v,normal=1/hypot(1,c.grade||0),gravity=g*(c.grade||0)*normal;
- const manual=autoCmd==null,grip=wet?.62:.96;
+ const film=chassisSpec.id==='2025'&&wet?.film;
+ const wetLong=film===30||film===35?filmLong[film]:0;
+ const manual=autoCmd==null,grip=wetLong?.80:wet?.62:.96;
  // Leave some room for driver error while retaining keyboard controllability.
  const maxSteer=manual&&c.directSteer?maxWheel:min(maxWheel,atan(wb*(wet?7.35:10.9)/(v*v+.1)));
  const target=clip(steer*maxWheel,-maxSteer,maxSteer);
@@ -512,7 +518,7 @@ export function advanceVehicle(c,dt,steer,gas,brake,autoCmd,wet=false,setup='roa
  for(let j=0;j<steps;j++){
   c.steer+=clip(target-c.steer,-h*1.65,h*1.65);
   const force=manualForce!=null&&release?m*(demand((j+.5)*h)+gravity+resistance):manualForce;
-  plane(c,h,desired,normal,gravity,grip,config,terrain,startDistance,driveLimit,road,retardN,force);
+  plane(c,h,desired,normal,gravity,grip,config,terrain,startDistance,driveLimit,road,retardN,force,wetLong);
  }
  if(dct){
   const wheel=wheelRpm(c.v);
@@ -535,17 +541,19 @@ function testCar(kmh,setup){
  if(chassisSpec.id!=='2025'||!Object.hasOwn(setups,setup))throw new RangeError('2025 03 and a suspension setup required');
  return resetDynamics({v:kmh/3.6,x:0,y:0,z:0,yaw:0,steer:0,accel:0,gear:1,grade:0});
 }
-export function runBrake100({wet=false,pedal=1,setup='road'}={}){
+export function runBrake100({wet=false,film=0,pedal=1,setup='road'}={}){
  if(![1,.5].includes(pedal))throw new RangeError('Select a full or half pedal test');
+ if(![0,30,35].includes(film)||film&&!wet)throw new RangeError('Select a wet MC6 assumption');
+ const surface=film?{film}:wet;
  const hz=60,duration=7,speed=brakeReference.kmh,c=testCar(speed,setup),frames=[];
  let stop=null,stopTime=null;
  for(let n=0;n<=duration*hz;n++){
-  if(n)advanceVehicle(c,1/hz,0,0,pedal,null,wet,setup,'flat');
+  if(n)advanceVehicle(c,1/hz,0,0,pedal,null,surface,setup,'flat');
   if(c.v===0&&stop==null){stop=c.bodyDistance;stopTime=n/hz}
   frames.push(studioFrame(c,n/hz));
  }
  if(stop==null)throw new Error('Brake test exceeded replay duration');
- return {hz,speed,wet,pedal,setup,frames,stop,stopTime,duration};
+ return {hz,speed,wet,film,pedal,setup,frames,stop,stopTime,duration};
 }
 
 // Full throttle before crossing 60. Interpolate each threshold on the same

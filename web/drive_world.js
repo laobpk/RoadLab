@@ -10,9 +10,20 @@ const ramps={
  night: [0x172b48,0x86b2ff,0x465577,.73,0x7ab6ff,.32,1],
  rain:  [0xafbfd0,0xc9ddef,0xa2b0c1,1.62,0xd9e7fc,.54,.54]
 };
+// Rainfall, cloud cover and the wet surface need not change together.
+// These are display values, independent of the driving model.
+const showers={
+ damp:    {cloud:.34,gloss:.72,pools:0,  fog:.0038,drops:0,   light:1.85,sun:1.24,haze:0xc3d9ea},
+ rain:    {cloud:1,  gloss:1,  pools:0,  fog:.0065,drops:520, light:1.62,sun:.54, haze:0xafbfd0},
+ storm:   {cloud:1,  gloss:1,  pools:.4, fog:.0092,drops:1240,light:1.38,sun:.37, haze:0x99aebf},
+ water:   {cloud:1,  gloss:1,  pools:1,  fog:.0125,drops:1850,light:1.20,sun:.26, haze:0x849aaf},
+ wetnight:{cloud:1,  gloss:1,  pools:0,  fog:.0056,drops:520, light:.73, sun:.32, haze:0x172b48}
+};
+const blendFields=['cloud','gloss','pools','fog','drops','light','sun'];
 const skyFragment=`
 varying vec3 dir;
-uniform float sunset,night,rain,time;
+uniform float sunset,night,rain,time,pools;
+uniform vec3 lowCloud;
 float hash(vec2 v){vec3 p=fract(v.xyx*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float noise(vec2 p){vec2 f=fract(p);f=f*f*(3.-2.*f);vec2 i=floor(p);
 return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);}
@@ -32,9 +43,35 @@ void main(){
  col=mix(col,mix(vec3(.71,.7,.73),mix(vec3(1.),vec3(1.,.82,.66),sunset),smoothstep(.53,.75,n))*(1.-night*.83)*(1.-rain*.31),cloud*.84);
  col+=vec3(1.,.64,.26)*(.72*exp(-l*5.)+.8*exp(-l*19.))*(1.-rain)*(1.-night);
  col+=vec3(1.,.96,.78)*(1.-smoothstep(.026,.028,l))*(1.-rain);
- col+=night*smoothstep(.9978,.9998,hash(floor(d.xy*780.)))*smoothstep(.03,.39,h);
+ col+=night*(1.-rain)*smoothstep(.9978,.9998,hash(floor(d.xy*780.)))*smoothstep(.03,.39,h);
+ col*=1.-pools*mix(.24,.47,h);
+ col=mix(col,lowCloud,rain*(1.-smoothstep(.04,.36,h)));
  gl_FragColor=vec4(col,1.);
 }`;
+
+// Road-space depressions keep their shape as the camera moves. Only the
+// ripple highlight is animated. Lane paint is applied above the reflection.
+const wetSurface=`
+ uniform float pools,roadTime;
+ vec3 wetSurface(vec3 asphalt,vec2 roadUV,float track,float distanceM){
+  if(pools==0.||distanceM>84.)return asphalt;
+  float x=roadUV.x,y=roadUV.y;
+  float shape=sin(x*2.1+y*.32+sin(y*.6))*.31+cos(y*.69-x*.8)*.26+
+    sin(y*.38+x*.52)*.26+sin(x*5.1-y*1.67)*.1+track*.18+
+    .06*sin(x*11.+y*4.+sin(x*10.-y*7.))+.033*cos(35.*x+9.*y);
+  float fill=smoothstep(.59-.49*pools,.72-.49*pools,shape);
+  float ripple=0.;
+  if(distanceM<16.){
+   vec2 cell=roadUV*2.65;
+   float id=fract(sin(dot(floor(cell),vec2(13.412,31.8)))*7634.);
+   float age=fract(roadTime*2.+id);
+   float radius=length(fract(cell)-.5+vec2(id-.5,fract(id*13.)-.5)*.33);
+   float ring=(radius-.33*age)*22.;
+   ripple=ring*exp(-ring*ring)*(1.-age)*(1.-smoothstep(6.,16.,distanceM));
+  }
+  vec3 sky=vec3(.26,.34,.41)*(.51+.49*smoothstep(1.,20.,distanceM)+.42*ripple);
+  return mix(asphalt,sky,fill*pools*.74*(1.-smoothstep(50.,84.,distanceM)));
+ }`;
 
 export function makeWorld(scene,net){
  let seed=273942;
@@ -45,7 +82,8 @@ export function makeWorld(scene,net){
  const hemi=new T.HemisphereLight(),sun=new T.DirectionalLight();
  sun.position.set(65,94,-48);scene.add(hemi,sun);
  const fog=new T.FogExp2(0xffd7af,.00335);scene.fog=fog;
- const uniforms={sunset:{value:1},night:{value:0},rain:{value:0},time:{value:0}};
+ const uniforms={sunset:{value:1},night:{value:0},rain:{value:0},time:{value:0},gloss:{value:0},pools:{value:0},
+  lowCloud:{value:new T.Color()}};
  const sky=new T.Mesh(new T.SphereGeometry(1,36,22),new T.ShaderMaterial({
   uniforms,side:T.BackSide,depthWrite:false,depthTest:false,
   vertexShader:'varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -101,13 +139,14 @@ export function makeWorld(scene,net){
  // Shade tyre paths, warm pools under each streetlamp and the headlight footprint.
  // All patterns are attached to the actual road mesh so turning the camera cannot slide them.
  const litRoad=(s,asphalt)=>{
-  Object.assign(s.uniforms,{beam,night:uniforms.night,rain:uniforms.rain,sunsetLight:uniforms.sunset});
+  Object.assign(s.uniforms,{beam,night:uniforms.night,rain:uniforms.gloss,sunsetLight:uniforms.sunset,
+   pools:uniforms.pools,roadTime:uniforms.time});
   s.vertexShader='varying vec2 worldRoad; varying vec3 localRoad;\n'+s.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
    worldRoad=(instanceMatrix*vec4(position,1.)).xz;
    float roadLength=length(instanceMatrix[2].xyz);
    localRoad=vec3(position.x*length(instanceMatrix[0].xyz),position.z*roadLength,roadLength);
    ${asphalt?'vMapUv=worldRoad*.09;':''}`);
-  s.fragmentShader='uniform vec4 beam; uniform float night,rain,sunsetLight; varying vec2 worldRoad; varying vec3 localRoad;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+  s.fragmentShader=(asphalt?wetSurface:'')+'\nuniform vec4 beam; uniform float night,rain,sunsetLight; varying vec2 worldRoad; varying vec3 localRoad;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
    vec2 q=worldRoad-beam.xy;
    float f=dot(q,beam.zw),lat=dot(q,vec2(-beam.w,beam.z));
    float lamps=smoothstep(1.4,4.,f)*(1.-smoothstep(13.,34.,f))*(1.-smoothstep(1.1,3.2,abs(lat)/(1.+.095*max(f,0.))));
@@ -127,8 +166,9 @@ export function makeWorld(scene,net){
      float spec=pow(max(0.,1.-abs(abs(d)-6.37+.07*sin(longitudinal*20.))*.83),3.);
      outgoingLight+=rain*spec*vec3(.33,.31,.25)*(.65+.24*sin(longitudinal*41.))*smoothstep(7.,34.,length(q));
     }
-    float fresnel=smoothstep(6.,54.,length(q));
-    outgoingLight+=rain*vec3(.14,.18,.23)*fresnel*(1.-.26*grooves);
+    float fresnel=smoothstep(1.,16.,length(q));
+    outgoingLight+=rain*vec3(.14,.18,.23)*fresnel*(.6+.38*grooves);
+    outgoingLight=wetSurface(outgoingLight,localRoad.xy,grooves,length(q));
     outgoingLight+=lamps*light*vec3(.155,.169,.181);
    `:`
     outgoingLight+=diffuseColor.rgb*(lamps*light*1.15+.12*night);
@@ -408,7 +448,7 @@ export function makeWorld(scene,net){
    box(0xcaddf0,x,h*.5,z,19,h,19,0,facades);box(0x686774,x,h+.6,z,18,1.3,18);
   }
  }
- const highlands=buildHighlands({group,net,cube,spire,foliage,plain,emissive,halo,rect,asphalt,uniforms,beam,canvas});
+ const highlands=buildHighlands({group,net,cube,spire,foliage,plain,emissive,halo,rect,asphalt,uniforms,beam,canvas,wetSurface});
  const batches=[];
  for(const {g,m,a} of chunks.values()){
   const set=new T.InstancedMesh(g,m,a.length);
@@ -420,35 +460,104 @@ export function makeWorld(scene,net){
   set.computeBoundingSphere();group.add(set);batches.push(set);
  }
  chunks.clear();
- let weather='';
- const streaks=new Float32Array(520*6),rainGeo=new T.BufferGeometry();
+ // One static buffer for all intensities. Drops wrap in world space so the
+ // front camera and the chase view see the same rain at a given instant.
+ const drops=Math.max(...Object.values(showers).map(show=>show.drops));
+ const streaks=new Float32Array(drops*6),tips=new Float32Array(drops*4);
+ for(let i=0;i<drops;i++){
+  const x=rand()*40,y=rand()*18,z=rand()*40,speed=rand();
+  streaks.set([x,y,z,x,y,z],i*6);tips.set([0,speed,1,speed],i*4);
+ }
+ const rainGeo=new T.BufferGeometry(),motion=new T.Vector3(),door=new T.Vector3();
  rainGeo.setAttribute('position',new T.BufferAttribute(streaks,3));
- const rain=new T.LineSegments(rainGeo,new T.LineBasicMaterial({transparent:true,opacity:.37,color:0xcbe1f3}));
+ rainGeo.setAttribute('uv',new T.BufferAttribute(tips,2));
+ const rain=new T.LineSegments(rainGeo,new T.ShaderMaterial({
+  transparent:true,depthWrite:false,
+  uniforms:{time:uniforms.time,pools:uniforms.pools,motion:{value:motion},door:{value:door}},
+  vertexShader:`
+   uniform float time,pools;
+   uniform vec3 motion,door;
+   varying float fade;
+   void main(){
+    // A fixed velocity keeps the cloud continuous when its density changes.
+    vec3 wind=vec3(2.35,-10.-uv.y*5.,.85);
+    vec3 extent=vec3(40.,18.,40.);
+    vec3 p=mod(position+wind*time-cameraPosition,extent)-extent*.5;
+    float r=length(p);
+    fade=smoothstep(1.6,4.,r)*(1.-smoothstep(15.,20.,r))*(.31+.21*uv.y)*(.48+.52*uv.x);
+    p+=(wind-motion)*(.032+.008*pools)*uv.x;
+    fade*=smoothstep(0.,1.,dot(vec3(p.xz,1.),door));
+    gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*p,1.);
+   }`,
+  fragmentShader:`varying float fade;
+   void main(){gl_FragColor=vec4(.79,.89,.96,fade);}`
+ }));
  rain.frustumCulled=false;scene.add(rain);
- function setMood(name){
-  const wet=name==='rain'||name==='wetnight';
-  weather=name==='wetnight'?'night':ramps[name]?name:'sunset';
-  const [f,a,b,i,c,j]=ramps[weather];fog.color.setHex(f);fog.density=weather==='rain'?.0065:weather==='night'?.0045:.0031;
-  hemi.color.setHex(a);hemi.groundColor.setHex(b);hemi.intensity=i;sun.color.setHex(c);sun.intensity=j;
+ const doors=(net.express?.portals||[]).flatMap(pair=>pair.map((s,i)=>{
+  const p=net.express.at(s),dir=i?1:-1;
+  return {x:p.x,z:p.z,nx:dir*sin(p.yaw),nz:-dir*cos(p.yaw)};
+ }));
+ let shower,baseFog,mood,transition;
+ function applyMood(name,settings){
+  shower=settings;
+  const weather=name==='wetnight'?'night':shower?'rain':ramps[name]?name:'sunset';
+  const [f,a,b,i,c,j]=ramps[weather];
+  baseFog=shower?.fog??(weather==='night'?.0045:.0031);
+  fog.color.setHex(shower?.haze??f);fog.density=baseFog;
+  uniforms.lowCloud.value.copy(fog.color).convertLinearToSRGB();
+  hemi.color.setHex(a);hemi.groundColor.setHex(b);hemi.intensity=shower?.light??i;sun.color.setHex(c);sun.intensity=shower?.sun??j;
   const base={night:0x0d142d,rain:0x8496ac,day:0x6c91a9,sunset:0x927d8d}[weather];
   hills.forEach((m,i)=>m.color.setHex(base).lerp(fog.color,(weather==='rain'?.68:0)+i*(weather==='rain'?.12:.24)));
-  for(const key of ['sunset','night','rain'])uniforms[key].value=Number(key===weather);
-  rain.visible=wet;uniforms.rain.value=Number(wet);shadow.opacity=weather==='night'?.3:.69;
-  halo.opacity=weather==='night'?.91:weather==='rain'?.44:weather==='sunset'?.21:0;
+  for(const key of ['sunset','night'])uniforms[key].value=Number(key===weather);
+  uniforms.rain.value=shower?.cloud??0;
+  uniforms.gloss.value=shower?.gloss??0;
+  uniforms.pools.value=shower?.pools??0;
+  rain.visible=!!shower?.drops;rainGeo.setDrawRange(0,(shower?.drops??0)*2);
+  shadow.opacity=weather==='night'?.3:.69;
+  halo.opacity=weather==='night'?.91:shower ? .44*shower.cloud : weather==='sunset'?.21:0;
   halo.visible=halo.opacity>0;
   facades.emissive.setHex(weather==='night'?0x112133:0x000000);
  }
+ function setMood(name,blend=false){
+  const next=showers[name];
+  // Only the travelling daytime squall requests a crossfade. Preview
+  // cameras, manual selections and trip resets always paint immediately.
+  if(blend&&shower&&next&&mood!=='wetnight'&&name!=='wetnight'){
+   if(mood===name)return;
+   transition={from:mood,start:uniforms.time.value,amount:0,source:shower,target:next,current:{},
+    haze:fog.color.clone(),endHaze:new T.Color(next.haze),color:new T.Color()};
+  }else{
+   transition=null;
+   applyMood(name,next);
+  }
+  mood=name;
+ }
  setMood('sunset');
  function update(dt,time,ego,camera){
+  // Use the simulation clock. A sensor pass and a display pass at the
+  // same instant must not advance the blend twice, even in fast-forward.
+  if(transition){
+   const t=transition,u=(time-t.start)/1.5;
+   if(u<0||u>=1){
+    applyMood(mood,t.target);transition=null;
+   }else{
+    t.amount=u*u*(3-2*u);
+    for(const key of blendFields)t.current[key]=t.source[key]+(t.target[key]-t.source[key])*t.amount;
+    t.current.drops=Math.round(t.current.drops);
+    t.current.haze=t.color.lerpColors(t.haze,t.endHaze,t.amount).getHex();
+    applyMood(mood,t.current);
+   }
+  }
   uniforms.time.value=time;
   beam.value.set(ego.x,ego.z,Math.sin(ego.yaw),-Math.cos(ego.yaw));
   const p=camera.position;sky.position.copy(p);sky.scale.setScalar(camera.far*.86);
   if(highlands){
    const covered=highlands.update(p);
-   rain.visible=uniforms.rain.value>0&&!covered;
+   rain.visible=!!shower?.drops&&!covered;
    mountains.position.set(p.x,p.y*.70-4,p.z);
    const open=clamp((-p.z-525)/310,0,1);
-   fog.density=(weather==='rain'?.0065:weather==='night'?.0045:.0031)*(1-open*.55);
+   const thinning=shower ? .55-.31*Math.min(1,shower.drops/showers.rain.drops)-.24*shower.pools : .55;
+   fog.density=baseFog*(1-open*thinning);
   }
   for(const m of batches){
    const s=m.boundingSphere;
@@ -460,13 +569,18 @@ export function makeWorld(scene,net){
    for(let i=0;i<3;i++)signal.lights[i].material.color.setHex((state?2:0)===i?(state?0x28ff98:0xff2710):0x0b1b23);
   }
   if(rain.visible){
-   rain.position.copy(p);
-   for(let i=0;i<520;i++){
-    const x=i*3.743%44-22,z=i*5.813%44-22,y=(i*4.536+time*16)%23;
-    streaks.set([x,17-y,z,x+.12,16.39-y,z+.04],i*6);
+   motion.set(sin(ego.yaw),ego.grade||0,-cos(ego.yaw)).multiplyScalar(ego.v||0);
+   // Clip the portion of the rain volume behind the approaching portal,
+   // even before the camera itself reaches the covered section.
+   door.set(0,0,1);
+   for(const {x,z,nx,nz} of doors){
+    const dx=p.x-x,dz=p.z-z;
+    if(dx*dx+dz*dz<32*32){
+     door.set(nx,nz,dx*nx+dz*nz);break;
+    }
    }
-   rainGeo.attributes.position.needsUpdate=true;
   }
+  return transition;
  }
  return {update,setMood};
 }

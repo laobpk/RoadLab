@@ -19,7 +19,7 @@ const markup=`
    <p data-ml-why></p>
    <div class="ml-tuning">
     <label>初始净距 <input type="range" min="24" max="74" value="44" step="1"><output>44 m</output></label>
-    <div class="ml-group"><button data-wet="0">干地</button><button data-wet="1">雨天</button></div>
+    <div class="ml-group"><button data-wet="0">干地</button><button data-wet="1" title="固定低附着压力测试">雨天低附着</button></div>
    </div>
   </div>
  </div>

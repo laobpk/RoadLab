@@ -9,7 +9,7 @@
 <canvas id="drive" aria-label="湾岸自由驾驶模拟场景"></canvas>
 <header>
 <a class="brand" href="/" title="返回 RoadLab"><svg width="32" height="30" viewBox="0 0 34 31"><path fill="currentColor" d="M1 29 12 2h5l-6 27zm32 0L22 2h-3l5 27zM17 7h1v7h-2zm-1 12h3v10h-4z"/></svg>RoadLab</a>
-<strong class="district">山海环线</strong><small>1.17</small>
+<strong class="district">山海环线</strong><small>1.18</small>
 <button id="trips">选路线</button>
 <button id="garage">03 车库</button>
 <button id="mergeBtn" title="并线预判实验 (N)">并线预判</button>
@@ -17,7 +17,7 @@
 <span class="spacer"></span>
 <button id="chassis">底盘实验室</button><button id="shadow">影子对照</button>
 <button id="wheel">方向盘</button><button id="style">驾驶风格</button><button id="vision">AI 前视</button>
-<select id="sky" aria-label="天气"><option value="sunset">落日</option><option value="day">晴天</option><option value="night">夜间</option><option value="rain">雨天</option><option value="wetnight">雨夜</option></select>
+<select id="sky" aria-label="天气"><option value="sunset">落日</option><option value="day">晴天</option><option value="night">夜间</option><option value="damp">雨后湿路</option><option value="rain">持续降雨</option><option value="storm">大雨</option><option value="water">强雨积水</option><option value="wetnight">雨夜</option></select>
 <button id="settings" aria-label="驾驶设置">设置</button><button id="pause" title="暂停 / 继续 (P)">Ⅱ 暂停</button>
 </header>
 <section id="turn" class="glass">
@@ -31,6 +31,11 @@
 <div id="message" role="status" hidden></div>
 <div id="mergeReady" class="glass" hidden><span id="readySpeed">准备接车　120 km/h</span> <b>3</b><small>回正方向盘，松开踏板</small></div>
 <div id="topRight"><div id="mode" class="glass"><b id="light"></b><span id="driver">智驾中</span><span id="decision"></span></div>
+<section id="rainHud" class="glass" hidden aria-label="湿路智驾策略">
+ <div class="row"><span id="rainName"></span><span id="rainNext"></span></div>
+ <div id="rainStrip" aria-hidden="true"><i></i></div>
+ <div class="row"><span id="rainPace"></span><span id="rainGap"></span></div>
+</section>
 <div class="glass" id="mergeHint" hidden></div>
 <div class="glass" id="controlHint" hidden></div>
 <div class="glass" id="temperHud" hidden></div>
@@ -73,7 +78,7 @@
 <dialog id="journeys" class="panel">
 <div class="row"><div><small>ROADLAB　/　山海环线</small><h2>选一段路，直接出发</h2></div><div class="row"><button id="audition">山海声场 <kbd>B</kbd></button><button id="backTrip">返回驾驶</button></div></div>
 <div id="routes"></div>
-<div id="streetRoutes"><button id="splitTrip">绿带分流 <small>盲区与停车余量</small></button><button id="sightTrip">星港斑马线 <small>市区视野预判</small></button><button id="turnTrip">白帆湾左转 <small>滨海连接线</small></button></div>
+<div id="streetRoutes"><button id="squallTrip">高速阵雨 <small>提前降速</small></button><button id="splitTrip">绿带分流 <small>盲区与停车余量</small></button><button id="sightTrip">星港斑马线 <small>市区视野预判</small></button><button id="turnTrip">白帆湾左转 <small>滨海连接线</small></button></div>
 <div id="specialRoutes"><button id="blindTrip" title="盲区横穿">鬼探头 <kbd>X</kbd></button><button id="mergeTrip">并线预判 <kbd>N</kbd></button><button id="passTrip">自主超车 <kbd>O</kbd></button><button id="proveTrip">极限试车场 <kbd>L</kbd></button></div>
 <div class="row startOpts"><div><p>选路线会重置当前行程，保留驾驶风格。沿途可按 M 改目的地。</p></div>
 <label><input id="solo" type="checkbox">人工起步</label></div>

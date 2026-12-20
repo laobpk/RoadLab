@@ -1,9 +1,11 @@
 // Directions are relative to travel, while roadS always grows from North Hill to White Sail.
 import {clamp,wrap} from './drive_net.js';
+import {rainStart} from './drive_weather.js';
 
 export const expeditions={
  mountain:{title:'松岚山道',start:60,goal:31,dir:1,detail:'连续回头弯 · 登顶云顶垭口'},
  highway:{title:'S7 环湾高速',start:'entry',goal:34,dir:1,detail:'匝道汇入 · 途经望海大桥'},
+ squall:{title:'高速阵雨',start:'rain',goal:34,dir:1,detail:'雨后湿路 · 大雨 · 积水 · 雨势减弱'},
  loop:{title:'山海全程',start:60,goal:5,dir:1,detail:'山路上行 · 高速回城'},
  bridge:{title:'望海大桥',start:'bridge',goal:34,dir:1,detail:'跨海大桥 · 驶出高速'},
  reverse:{title:'反向穿越',start:'end',goal:0,dir:-1,detail:'沿海出发 · 盘山下行'},
@@ -16,6 +18,10 @@ export function departure(net,key){
  if(key==='sight')return net.on(13,14,30,1.8);
  if(key==='turn')return net.on(4,5,net.length(4,5)-55,1.8);
  if(!mode?.dir)return null;
+ if(key==='squall'){
+  const roadS=road.entry+rainStart,roadR=6.1,{x,y,z,yaw,grade}=road.at(roadS,roadR);
+  return {x,y,z,yaw,grade,roadS,roadR,dir:1,v:120/3.6};
+ }
  const s=mode.start==='entry'?road.entry-380:mode.start==='end'?road.length-60:
   mode.start==='bridge'?road.bridge-690:mode.start;
  const dir=mode.dir,r=offset(road,s,dir,lanePlan(road,dir))*dir,p=road.at(s,r);

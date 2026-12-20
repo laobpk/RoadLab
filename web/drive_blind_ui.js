@@ -46,7 +46,7 @@ const markup=`
    <select data-bz-speed aria-label="初速"><option value="40">40 km/h</option><option value="50" selected>50 km/h</option><option value="60">60 km/h</option></select>
    <select data-bz-delay aria-label="横穿时机"><option value="-0.55">早 0.55 秒</option><option value="0" selected>标准时机</option><option value="0.55">晚 0.55 秒</option><option value="4">先等再走</option></select>
    <select data-bz-sight aria-label="入口视野"><option value="van">货车遮挡</option><option value="open">视野开阔</option></select>
-   <label><input type="checkbox" data-bz-wet> 雨天</label>
+   <label title="固定低附着压力测试"><input type="checkbox" data-bz-wet> 雨天低附着</label>
   </div>
   <div class="bz-row bz-actions"><button data-bz-auto>智驾实跑</button><button data-bz-human>我来开</button><button class="primary" data-bz-quiz>随机盲测　→</button></div>
  </div>

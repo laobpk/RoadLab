@@ -14,6 +14,7 @@ export function journeyPicker(net,start,openLab,openGarage,openWheel,openCoast,o
   history.replaceState(null,'','#'+key);
  };
  $('sightTrip').onclick=()=>select('sight');
+ $('squallTrip').onclick=()=>select('squall');
  $('turnTrip').onclick=()=>select('turn');
  for(const key of ['loop','mountain','highway','bridge','reverse','city']){
   const item=expeditions[key],button=document.createElement('button');

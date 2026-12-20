@@ -389,7 +389,7 @@ export function createShadow(net,start){
   }
   a.brake=ctrl.brake??0;
   if(a.record)return;
-  const env=JSON.stringify([trip.weather,trip.setup,trip.terrain,profile,!!ctrl.camera,!!ctrl.lanes]);
+  const env=JSON.stringify([trip.weather,trip.conditions?.film,trip.setup,trip.terrain,profile,!!ctrl.camera,!!ctrl.lanes]);
   if(a.env==null)a.env=env;
   if(a.env!==env)a.changed=true;
   a.cap=a.learned?a.fit.teacher(c.roadS,c.v):null;

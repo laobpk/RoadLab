@@ -175,7 +175,7 @@ export function createOvertake({start,leave,grip}){
    <option value="far">远处突然加速</option>
    <option value="steady">远处保持匀速</option>
   </select></label>
-  <label><input data-ot-wet type="checkbox"> 雨天</label>
+  <label title="固定低附着压力测试，独立于行车天气策略"><input data-ot-wet type="checkbox"> 雨天低附着</label>
  </div>
  <div data-ot-follow hidden>
   <label>前方慢车距离<input data-ot-front type="range" min="44" max="140" step="1"><output data-ot-range></output></label>
@@ -335,7 +335,7 @@ export function createOvertake({start,leave,grip}){
   const response=[...reaction.options].find(o=>o.value===config.reaction).text;
   const detail=distant(config.reaction)?'　·　'+config.space+' m　·　'+config.accel.toFixed(1)+' m/s²':
    config.fast&&config.reaction==='classic'||config.reaction==='follow'?'　·　前车 '+config.front+' m　·　'+(config.pair?'双快车':'单快车'):'';
-  get('config').textContent=config.model+' 款 03　·　'+(config.wet?'雨天':'干地')+'　·　'+response+detail;
+  get('config').textContent=config.model+' 款 03　·　'+(config.wet?'雨天低附着':'干地')+'　·　'+response+detail;
   get('history').open=!result.comparison;
   const list=get('steps');list.replaceChildren();
   for(const [i,e] of result.events.entries()){

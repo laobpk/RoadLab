@@ -22,6 +22,7 @@ import {createProving} from './drive_proving.js';
 import {createBlindTrial} from './drive_blind.js';
 import {createBlindUI} from './drive_blind_ui.js';
 import {createOvertake,createPassTrial} from './drive_overtake.js';
+import {selectWeather,isWetWeather,rainZones,rainDistance} from './drive_weather.js';
 
 const $=id=>document.getElementById(id),DT=1/60;
 const put=(id,text)=>{if($(id).textContent!==text)$(id).textContent=text};
@@ -43,7 +44,7 @@ const benchRoute=()=>({'#liftoff':'lift','#stop100':'stop100','#pull':'pull','#d
 const benchStart=benchRoute();
 const labStart=location.hash==='#chassis'||!!benchStart;
 // A link to a DCT experiment selects its test car for this tab only.
-if(benchStart)selectChassis('2025');
+if(benchStart||location.hash==='#squall')selectChassis('2025');
 const coastStart=location.hash==='#coast';
 const mergeStart=location.hash==='#merge',blindStart=location.hash==='#blind';
 const styleStart=location.hash==='#style';
@@ -72,7 +73,19 @@ const garage=createGarage(()=>trip,toast,changed=>{
  if(changed)shadow.reset();
  prev=0;
 },inStudio=>inStudio?input.openT300():openT300(),bench);
-let measurements=[],densityBeforeShadow=null;
+let measurements=[],densityBeforeShadow=null,densityBeforeRain=null;
+function setSky(name,blend=false){
+ $('sky').value=name;view.weather(name,blend);
+}
+function initWeather(){
+ if(trip.rainCourse){
+  if(densityBeforeRain==null){
+   densityBeforeRain=$('density').value;
+   $('density').value='0';
+  }
+ }else selectWeather(trip,$('sky').value);
+ setSky(trip.weather);
+}
 function startShadow({solo,startS,speed}){
  densityBeforeShadow??=$('density').value;
  $('density').value='0';
@@ -174,6 +187,12 @@ function reset(tour=false,key=null,solo=false,shadowRun=false){
  tourIndex=tour?0:-1;
  const previous=trip;
  trip=new RoadTrip(net,tour?net.places[0].node:23,tour?'city':key??previous.expedition);
+ if(!trip.rainCourse&&densityBeforeRain!==null){
+  if(shadowRun)densityBeforeShadow=densityBeforeRain;
+  else $('density').value=densityBeforeRain;
+  densityBeforeRain=null;
+ }
+ initWeather();
  trip.setup=previous.setup;trip.terrain=previous.terrain;
  if(!tour&&key===null&&trip.goal!==previous.goal)trip.navigate(previous.goal);
  if(solo)trip.toggle(false);
@@ -205,14 +224,36 @@ function rejoin(){
  shadow.reset();
  trip.recover();keys.clear();toast('已复位到附近车道');
 }
-const roadNow=()=>trial||shadow.active(trip)?'trial':roadContext(net.express,trip.car.roadS);
-const wetNow=()=>['rain','wetnight'].includes($('sky').value);
+const roadNow=()=>trial||trip.rainCourse||shadow.active(trip)?'trial':roadContext(net.express,trip.car.roadS);
+const wetNow=()=>isWetWeather($('sky').value);
+const rainStrip=$('rainStrip');
+for(let i=0;i<rainZones.length;i++){
+ const bar=document.createElement('span');
+ bar.className=rainZones[i].name;
+ bar.style.flexGrow=String((rainZones[i+1]?.at??rainDistance)-rainZones[i].at);
+ rainStrip.append(bar);
+}
+function weatherHud(){
+ const w=trip.conditions;
+ $('rainHud').hidden=!w||!!trial||!!trip.sight?.show;
+ if($('rainHud').hidden)return;
+ const r=w.route;
+ rainStrip.hidden=!r;
+ if(r)rainStrip.firstElementChild.style.left=clamp(r.x/rainDistance*100,0,100)+'%';
+ put('rainName',w.label);
+ const next=w.upcoming?Math.ceil(r.distance)+' m 后 · '+w.upcoming:
+  w.hold?'暂缓超车':trip.time<w.holdUntil?'观察路况':w.film?'MC6 假设 +'+w.film+'%':'低附着';
+ put('rainNext',next);
+ put('rainPace',trip.auto?'智驾目标 '+Math.round(trip.target*3.6)+' km/h':'人工驾驶');
+ put('rainGap','目标时距 '+w.headway.toFixed(1)+' s');
+}
 function openStyle(){
  if(location.hash==='#style')history.replaceState(null,'','#'+trip.expedition);
  input.openStyle(roadNow(),wetNow());
 }
 function hud(){
  const c=trip.car,t=trip.next;
+ weatherHud();
  mergeUI.update(trip,trial?.pass||trial?.blind?null:trial);
  blindUI.update(trip,trial);
  $('sightChoices').hidden=!!trial||trip.expedition!=='sight';
@@ -279,12 +320,13 @@ function step(dt,pad){
  view.traffic.update(dt,trip.time,trip.car);
  if(!trial&&sensor&&$('assist').checked)ctrl.camera=observation;
  if(!trial&&sensor&&$('optical').checked)ctrl.lanes=lanes;
- trip.weather=$('sky').value;trip.wet=wetNow();
- const road=roadNow(),context=Object.hasOwn(roads,road)?roadKey(road,trip.wet):road;
+ const road=roadNow(),context=Object.hasOwn(roads,road)?
+  (['water','storm'].includes(trip.weather)?'adverse':roadKey(road,trip.wet)):road;
  const profile=trial?.config.profile||input.profile(road,trip.wet);
  if(!trial)trip.car.escEnabled=$('escEnabled').checked;
  if(!trial)shadow.before(trip,ctrl,profile);
  trip.tick(dt,view.traffic.actors,ctrl,profile);
+ if(trip.rainCourse&&trip.weather!==$('sky').value)setSky(trip.weather,true);
  if(!trial)shadow.after(trip);
  feedback.update(trip,dt,true);
  const c=trip.car;
@@ -316,9 +358,13 @@ function step(dt,pad){
   else toast('已抵达 '+place+' · 按 M 选择下一站');
  }
  if(tick++%12===0){
+  const w=trip.conditions;
   log.push([trip.time,c.x,c.z,c.yaw,c.v,c.accel,c.steer,trip.auto,trip.action,trip.gap,trip.goal,c.y,c.grade,c.lateral,c.roadS,c.roadR,trip.limit,trip.optical,context,
     trip.sight?.show?{room:trip.sight.room,occluded:trip.sight.blind,cover:trip.sight.cover,lift:trip.sight.lift,
-     state:trip.sight.label,subject:trip.sight.subject?.type??null,wet:trip.sight.wet,night:trip.sight.night}:null]);
+     state:trip.sight.label,subject:trip.sight.subject?.type??null,wet:trip.sight.wet,night:trip.sight.night}:null,
+    {name:trip.weather,film:w?.film||0,grip:c.friction,headway:w?.headway??profile.headway,
+     ceiling:w?.ceiling??trip.limit,cruise:w?.cruise??trip.limit*profile.cruise,target:trip.auto?trip.target:null,
+     preview:w?.preview??false,ahead:w?.upcoming?w.route.distance:null,hold:w?.hold??false}]);
   measurements.push([trip.time,trip.setup,trip.terrain,trip.wet,c.pitch,c.roll,c.heave,c.vertical,c.alignTorque,
    c.wheelLoad.slice(),c.wheelTravel.slice(),c.wheelSlip.slice(),c.wheelRoad.slice(),c.modelId,c.driveGear,c.rpm,c.totalRatio,c.transferRatio,c.wheelTorque,c.shiftPhase,
    c.throttle,c.braking,c.aeroN,c.rollingN,c.gradeN,c.overrunN]);
@@ -420,6 +466,7 @@ async function startCoast(route){
  $('coast').close();input.unarm();sound.checked=true;
  reset(false,route.journey);
  cueDrive(trip,route);
+ selectWeather(trip,route.weather);
  $('rate').value='1';$('sky').value=route.weather;view.weather(route.weather);
  pane.value='0';pane.oninput();camera(route.view);
  history.replaceState(null,'','#'+route.journey);
@@ -465,7 +512,7 @@ function loop(now){
  acoustics=audio?.update(trip.car,!stopped&&!modal()&&sound.checked,trip.wet,undefined,
   {exterior:idx===0||idx===3,terrain:trip.terrain,traffic:trial?.blind?[]:view.traffic.actors,
    wheelbase:chassisSpec.wheelbase,engine:engine.value,window:+pane.value/100,
-   view:views[idx],rate:+$('rate').value});
+   view:views[idx],rainIntensity:trip.conditions?.levelRain,rate:+$('rate').value});
  const capture=!trial&&sensor&&!stopped&&(now>=due&&!processing||$('optical').checked&&trip.time>=opticalDue);
  if(!blindUI.modal()&&(!stopped||!prev)){
   const img=view.draw(trip,dt,capture,!trial?.blind&&$('line').checked&&!document.body.classList.contains('clean'));
@@ -475,6 +522,8 @@ function loop(now){
  requestAnimationFrame(loop);
 }
 function events(){
+ const header=document.querySelector('header');
+ new ResizeObserver(()=>document.body.style.setProperty('--header-height',header.offsetHeight+'px')).observe(header);
  if(offline){
   $('assist').disabled=true;
   $('assist').parentElement.title='目标识别需要从 RoadLab.cmd 启动';
@@ -490,7 +539,7 @@ function events(){
   if(garage.modal())garage.close();
   if(chassis.modal())chassis.close();
   reset(false,key,solo);
-  toast(solo?'人工驾驶 · F 开启智驾':'智驾已开启 · F 人工接管');
+  toast(solo?'人工驾驶 · F 开启智驾':key==='squall'?'沿途雨势自动变化 · F 人工接管':'智驾已开启 · F 人工接管');
  },()=>{
   const bench=benchRoute();
   if(bench&&chassisSpec.id!=='2025')return toast('请在 03 车库选择 2025 冠军版，再打开底盘实验室');
@@ -520,7 +569,12 @@ function events(){
  $('chassis').onclick=chassis.open;$('shadow').onclick=()=>shadow.open();
  $('feedback').onclick=()=>{$('options').close();feedback.open()};
  $('pause').onclick=()=>pause(!paused);$('resume').onclick=()=>pause(false);
- $('sky').onchange=()=>{trip.weather=$('sky').value;view.weather(trip.weather);prev=0};
+ $('sky').onchange=()=>{
+  if(trial)return setSky(trip.weather);
+  if(trip.rainCourse)toast('已切换为固定天气 · 重新选择高速阵雨可恢复沿途变化');
+  selectWeather(trip,$('sky').value);
+  setSky(trip.weather);prev=0;
+ };
  $('lens').onchange=()=>{rev++;lanes=null;observation=null;opticalDue=due=0};
  $('t300').onclick=()=>{$('options').close();openT300()};
  const balance=$('soundBalance');
@@ -569,7 +623,7 @@ function events(){
  $('recover').onclick=()=>{rejoin();$('options').close()};
  $('new').onclick=()=>{reset();$('options').close()};
  $('save').onclick=()=>{
-  const snapshot={schema:'roadlab.bay.2',expedition:trip.expedition,hz:5,columns:['t','x','z','yaw','speed','accel','steer','auto','action','gap','goal','y','grade','lateral','roadS','roadR','limit','optical','styleContext','crosswalk'],sightKind:trip.sightKind??null,approach:trip.approach,
+  const snapshot={schema:'roadlab.bay.2',expedition:trip.expedition,hz:5,columns:['t','x','z','yaw','speed','accel','steer','auto','action','gap','goal','y','grade','lateral','roadS','roadR','limit','optical','styleContext','crosswalk','conditions'],sightKind:trip.sightKind??null,approach:trip.approach,
    vehicle:{...chassisSpec,...(chassisSpec.id==='2025'?{dctRatios,finalDrives,ratioOrder:['R',1,2,3,4,5,6,7]}:{})},
    trafficResponses:view.traffic.temperStats(),ticks:log,vision:frames,events:trip.events,meters:trip.meters,turns:trip.turns,changes:trip.shifts,redCrossings:trip.reds,contacts:trip.contacts,
    weather:$('sky').value,profile:trial?.config.profile||input.profile(roadNow(),wetNow()),styles:input.currentStyles(),density:+$('density').value,route:trip.route.ids,
@@ -624,7 +678,8 @@ function events(){
 }
 put('boot','正在初始化 WebGL 2 和三维场景…');
 view=createView($('drive'),net);
-if(['turn','sight'].includes(trip.expedition))syncStreet();
+initWeather();
+if(['turn','sight','squall'].includes(trip.expedition))syncStreet();
 put('boot','正在绘制第一帧…');
 nav=navigation(net,()=>trip,view.traffic.actors,navigate);
 events();view.draw(trip,0);hud();

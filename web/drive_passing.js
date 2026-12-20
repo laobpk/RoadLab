@@ -241,7 +241,7 @@ function yieldPlan(lead,c,wet,profile,cruise,wait,progress,opening){
 
 export function createPassing({rearPrediction=true,proactive=true,yieldFollow=proactive}={}){
  const rear=createRearObserver();
- let passer=null;
+ let passer=null,fallBack=false;
  let elapsed=0,openTime=0,start=0,span=0,deadline=0,cleared=false,stillAhead=false,missing=0;
  const state={proactive,yieldFollow,approach:null,glide:null,phase:'idle',label:'',reason:'',indicator:0,targetId:null,frontGap:null,
   rearGap:null,trend:null,reserve:null,warning:'',progress:0,completed:0,cap:Infinity,to:null,unwind:0,update,reset};
@@ -253,6 +253,7 @@ export function createPassing({rearPrediction=true,proactive=true,yieldFollow=pr
   state.to=name==='left'?left:name==='right'?right:null;
   if(name!=='waiting'&&name!=='signalLeft'){state.reserve=null;state.warning=''}
   if(['idle','cancel','done'].includes(name)||name==='passing'&&state.trend?.lane==='left'){
+   if(name!=='passing')fallBack=false;
    rear.reset();
    // Keep the observation on the exact abort tick for the event log.
    if(name!=='cancel')state.trend=null;
@@ -283,6 +284,15 @@ export function createPassing({rearPrediction=true,proactive=true,yieldFollow=pr
   // Reserve pavement for reverting to the route before an exit or stop.
   const room=min(remaining-315,trip.remaining-185);
   const cruise=trip.limit*min(1,profile.cruise);
+  const weather=trip.conditions;
+  // Do not erase a path that has already crossed the lane line. Only
+  // cancel before steering. Committed changes keep both gap checks.
+  if(weather?.hold){
+   if(state.phase==='idle')return;
+   if(state.phase==='waiting'||state.phase==='signalLeft'){
+    phase('cancel',weather.reason+' · 暂缓超车');return;
+   }
+  }
   const traffic=near.filter(n=>n.o.express&&n.o.type==='car'&&n.o.dir===dir);
   let lead=traffic.find(n=>n.o.id===state.targetId);
   if(state.phase==='idle'){
@@ -297,6 +307,17 @@ export function createPassing({rearPrediction=true,proactive=true,yieldFollow=pr
   }
   const outward=['waiting','signalLeft','left'].includes(state.phase);
   if(lead)stillAhead=lead.s<-(c.length+lead.o.length)*.5;
+  // A second car moving back to the outside lane can close our return
+  // slot near an exit. If that slot is growing, follow its front edge
+  // instead of sprinting past another car and then braking at the taper.
+  if(weather&&!outward&&lead&&deadline-trip.s<30*cruise&&lead.s<20){
+   const front=traffic.filter(n=>n.s>max(12,lead.s+12)&&occupies(n.o,dir,right))
+    .sort((a,b)=>a.s-b.s)[0];
+   if(front&&front.o.v>lead.o.v+1&&front.clear<cruise*3.5){
+    const desired=2.6+profile.headway*front.o.v;
+    state.cap=min(state.cap,max(c.v-.8,front.o.v+.25*(front.clear-desired)));
+   }
+  }
   const observe=rearPrediction&&rear.begin(dt,c,outward?'left':'right',trip.wet);
   const wait=state.phase==='waiting'?max(0,observeTime-openTime)+signalTime:
    state.phase==='signalLeft'?max(0,signalTime-elapsed):0;
@@ -328,7 +349,23 @@ export function createPassing({rearPrediction=true,proactive=true,yieldFollow=pr
    if(!conflict)gaps.reason='后车加速 · 空隙将收窄';
   }
   Object.assign(state,gaps);
-  const ready=!gaps.reason;
+  // When reduced visibility removes the speed advantage, leave the
+  // overtaken car ahead and find a return gap behind it. A following car
+  // in our lane vetoes optional slowing. Never waive right-lane checks.
+  if(state.phase==='passing'&&lead&&weather&&abs(lead.o.roadR*dir-right)<1.6){
+   // Let an existing speed difference finish opening a gap. Only fall
+   // back after that advantage has faded and a return ahead is blocked.
+   const abreast=c.v<=lead.o.v+.3&&(!cleared||!!gaps.reason);
+   if(weather.ceiling<=lead.o.v+1.25&&abreast)fallBack=true;
+   if(cleared&&stillAhead&&!gaps.reason&&lead.o.v<=weather.ceiling)fallBack=false;
+  }
+  if(fallBack&&lead){
+   const rearClose=traffic.some(n=>n.s<0&&occupies(n.o,dir,left)&&-n.s<rearNeed(c.v,n.o.v,trip.wet));
+   if(!rearClose&&lead.s<c.v*profile.headway+8)
+    state.cap=max(c.v-.55,lead.o.v-4,0);
+   if(lead.s>0&&lead.clear<c.v*profile.headway)state.reason||='等待右道跟车距离';
+  }
+  const ready=!state.reason;
   if(ready&&state.reserve?.comparison?.keepPlan)state.reason='后车逼近 · 保留左移';
   openTime=ready?openTime+dt:0;
   function startMove(to){
@@ -407,10 +444,10 @@ export function createPassing({rearPrediction=true,proactive=true,yieldFollow=pr
   // for a fresh gap. A disappearing target never counts as an overtake.
   missing=lead?0:missing+dt;
   if(lead&&lead.s<-(c.length+lead.o.length)*.5-25)cleared=true;
-  if(state.phase==='passing')state.label=lead&&lead.s>0&&abs(lead.o.roadR*dir-left)<1.65?
+  if(state.phase==='passing')state.label=fallBack?'降速寻找回归空隙':lead&&lead.s>0&&abs(lead.o.roadR*dir-left)<1.65?
    '内道跟车':cleared?'寻找回归空隙':labels.passing;
   const leftSpace=deadline-trip.s;
-  const returnNow=cleared||missing>1||leftSpace<400;
+  const returnNow=(fallBack?lead?.s>0:cleared)||missing>1||leftSpace<400;
   if(leftSpace<300&&!ready)state.cap=Math.sqrt(4*max(0,leftSpace-176));
   if(state.phase==='signalRight'){
    if(!ready){

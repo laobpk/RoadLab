@@ -14,10 +14,11 @@ def check(browser, offline):
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.add_init_script("""Object.defineProperty(navigator,'getGamepads',{value:()=>[]});
          localStorage.setItem('roadlab.03.model','2027')""")
-    url = (OUTPUT.as_uri() if offline else URL + '/drive.html') + '?v=114#'
+    url = (OUTPUT.as_uri() if offline else URL + '/drive.html') + '?v=118#'
     lab = page.locator('#chassisLab')
     read = lambda key: lab.locator('[data-' + key + ']').inner_text()
     click = lambda key: lab.locator('[data-' + key + ']').click()
+    active = lambda key: lab.locator('[data-' + key + ']').get_attribute('aria-pressed') == 'true'
 
     def capture(key):
         if not offline:
@@ -26,11 +27,31 @@ def check(browser, offline):
 
     def layouts(name):
         capture(name)
-        for w, h in [(1100, 720), (820, 730), (390, 844), (320, 700), (1440, 900)]:
+        for w, h in [(1100, 720), (860, 720), (820, 730), (390, 844), (320, 700), (1440, 900)]:
             page.set_viewport_size(dict(width=w, height=h))
             assert lab.evaluate('e=>e.scrollWidth<=e.clientWidth+1'), w
+            if name == 'brake' and w >= 860:
+                assert lab.evaluate('e=>e.scrollHeight<=e.clientHeight+1'), w
             if w in (1100, 390):
                 capture(name + str(w))
+
+    def film(percent):
+        assert active(f'film="{percent}"')
+        distance = float(lab.locator('[data-stop="wet"] span:last-child').inner_text().split()[0])
+        target = 31.57 * (1 + percent / 100) if percent else 61.97
+        assert abs(distance - target) < .03, (distance, target)
+        return distance
+
+    def tyre(name, distance, stop):
+        assert active('stop="wet"') and active(f'tyre="{name}"')
+        assert lab.locator('[data-tyre][aria-pressed="true"]').count() == 1
+        position = float(read('roll').split()[1])
+        speed = float(read('speed').split()[0])
+        if stop <= distance:
+            assert speed == 0 and position == stop and '提前' in read('tyre-info')
+        else:
+            assert abs(position - distance) < .16 and speed > 0
+            assert read('speed') in read('tyre-info')
 
     try:
         page.goto(url + 'pull')
@@ -64,27 +85,42 @@ def check(browser, offline):
         assert lab.locator('[data-kw="engineKw"]').is_visible()
         click('test="stop100"')
         assert '31.57 m' in read('stop="dry"')
-        assert '61.97 m' in read('stop="wet"')
+        stop = film(35)
         assert '82.25 m' in read('stop="half"')
         assert 'MC6' in read('note')
         layouts('brake')
-        for tyre, distance in [('MC7', 43.95), ('SC7', 41.25)]:
-            key = f'tyre="{tyre}"'
+        for name, distance in [('MC7', 43.95), ('SC7', 41.25)]:
+            key = f'tyre="{name}"'
             assert f'{distance:.2f} m' in read(key)
             click(key)
-            assert lab.locator('[data-stop="wet"]').get_attribute('aria-pressed') == 'true'
-            assert 45 < float(read('speed').split()[0]) < 65
-            assert abs(float(read('roll').split()[1]) - distance) < .16
+            tyre(name, distance, stop)
         capture('tyres')
+        # Changing the film keeps the same reference. Both marks now land
+        # at the stopped frame, but only the chosen one may be highlighted.
+        click('film="30"')
+        stop = film(30)
+        tyre('SC7', 41.25, stop)
+        click('tyre="MC7"')
+        tyre('MC7', 43.95, stop)
+        click('film="0"')
+        tyre('MC7', 43.95, film(0))
+        assert '30%' in read('note') and 45 < float(read('speed').split()[0]) < 65
         click('stop="dry"')
+        assert not active('tyre="MC7"')
         click('atmark')
         assert read('speed') == '0.0 km/h' and '31.57 m' in read('roll')
         click('stop="wet"')
         assert float(read('speed').split()[0]) > 60
+        click('film="35"')
+        assert active('atmark') and abs(float(read('roll').split()[1]) - 31.57) < .16
+        assert 40 < float(read('speed').split()[0]) < 55
         capture('wet')
         click('stop="half"')
         assert float(read('speed').split()[0]) > 70
+        click('film="30"')
+        click('film="0"')
         click('test="lift"')
+        assert lab.locator('[data-film="30"]').is_hidden()
         assert lab.locator('[data-tyre="MC7"]').is_hidden()
         assert lab.locator('[data-atmark]').is_hidden()
         assert lab.locator('[data-kw="engineKw"]').is_hidden()
@@ -93,7 +129,9 @@ def check(browser, offline):
         click('back')
         page.wait_for_url('**#loop')
         page.goto(url + 'stop100')
+        page.reload()
         lab.locator('[data-test="stop100"][aria-pressed="true"]').wait_for()
+        film(30)
         assert page.evaluate("localStorage.getItem('roadlab.03.model')") == '2027'
         page.goto(url + 'dyno')
         lab.locator('[data-test="pull"][aria-pressed="true"]').wait_for()

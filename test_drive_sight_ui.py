@@ -46,7 +46,13 @@ def run(browser, offline):
     data = json.loads(dl.value.path().read_bytes())
     assert data['sightKind'] == 'ped' and data['expedition'] == 'sight'
     assert data['contacts'] == 0 and data['approach']['mode'] == 'auto'
-    assert data['approach']['lift'] > data['approach']['brake'] > data['approach']['detected'] > 0
+    # The walker starts at the same simulation time. With the new
+    # lower rain-night approach speed the pedestrian becomes visible much
+    # farther from the stripe, sometimes before service braking is needed.
+    a = data['approach']
+    assert a['lift'] > 60 and 20 < a['detected'] < a['lift']
+    assert 10 < a['brake'] < a['lift'] and 0 < a['through'] < 10
+    assert data['redCrossings'] == 0
     i = data['columns'].index('crosswalk')
     frames = [row[i] for row in data['ticks'] if row[i]]
     assert any(f['lift'] and f['occluded'] and f['subject'] is None for f in frames)

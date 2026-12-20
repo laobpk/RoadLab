@@ -1,5 +1,6 @@
 import * as T from './three.js';
 import {createVehicle} from './drive_vehicle.js';
+import {filmPercent,isWetWeather,setFilmPercent} from './drive_weather.js';
 import {maneuvers,runBench,runLiftOff,runBrake100,brakeReference,runPowerPull,pullRecords,dynoReference,dynoHp,setups,roadProfile,chassisSpec,vehicleSpecs} from './drive_dynamics.js';
 
 const wheels=['左前','右前','左后','右后'];
@@ -208,7 +209,7 @@ function powerPlot(canvas,axis,seconds,run){
 const options=Object.entries(maneuvers).map(([key,e])=>'<button data-test="'+key+'">'+e.name+'</button>').join('');
 const tiles=wheels.map(label=>'<div><span>'+label+'</span><strong></strong><div class="ch-rail"><i></i></div><output></output></div>').join('');
 const markup=`
- <div class="row ch-head"><div><small>ROADLAB　/　DYNAMICS　　1.17</small><h2>底盘实验室</h2></div>
+ <div class="row ch-head"><div><small>ROADLAB　/　DYNAMICS　　1.18</small><h2>底盘实验室</h2></div>
  <div class="ch-group">${options}<button data-test="pull">加速功率</button><button data-test="stop100">百公里制动</button><button data-test="lift">收油滑行</button><button data-test="recent" title="回看刚才的驾驶，快捷键 V">驾驶回看</button></div>
  <button data-back>返回驾驶</button></div>
  <div class="ch-content"><div>
@@ -249,13 +250,19 @@ const markup=`
   <small data-detail>下排显示悬架行程（正为压缩）和抓地利用率</small>
   <div class="ch-summary"><b>悬架对照</b><small>点选一行切换</small></div>
   <div class="ch-table"></div>
+  <div class="ch-film" role="group" aria-label="MC6 湿地制动距离假设" hidden>
+   <b>MC6 湿地假设</b>
+   <button data-film="30" title="薄水膜下全刹距离比干地增加 30%，同步到驾驶">+30%</button>
+   <button data-film="35" title="薄水膜下全刹距离比干地增加 35%，同步到驾驶">+35%</button>
+   <button data-film="0" title="对照积水工况下的低附着假设，保留行车时的薄水膜设置">低附着</button>
+  </div>
   <p data-note></p>
   <section class="ch-tyres" hidden>
    <b>马牌轮胎实测</b><small>ABV 车比得 · 水膜 0.7 mm</small>
    <div><span>轮胎</span><span>干地</span><span>湿地</span><span>增幅</span></div>
-   ${wetReferences.map(r=>`<button data-tyre="${r.name}" title="${r.year} · ${r.size} · 查看模拟车驶过湿地参考距离时的速度">
+   ${wetReferences.map(r=>`<button data-tyre="${r.name}" title="${r.year} · ${r.size} · 对照模拟车的湿地制动">
     <strong>${r.name}</strong><span>${r.dry.toFixed(2)} m</span><span>${r.wet.toFixed(2)} m</span><span>+${((r.wet/r.dry-1)*100).toFixed(1)}%</span></button>`).join('')}
-   <small>点击一行，查看模拟车在该湿地距离的余速。两组规格均与本车不同，仅作参考。</small>
+   <small aria-live="polite"><span data-tyre-info></span> 轮胎规格不同，仅作参考。</small>
   </section>
  </div></div>
  <div class="ch-foot"><label>行车路面 <select data-terrain><option value="flat">平整</option><option value="normal">日常</option><option value="broken">破损</option></select></label>
@@ -326,8 +333,7 @@ export function createChassis(getTrip,toast,getHistory){
    return;
   }
   if(part==='stop100'){
-   for(const button of tyreButtons)button.setAttribute('aria-pressed',String(
-    trial===wetRun&&+time.value===+button.dataset.frame));
+   if(tyreFocus&&(trial!==wetRun||+time.value!==+tyreFocus.dataset.frame))highlightTyre(null);
    get('pitch').textContent=(c.pitch<=0?'点头 ':'抬头 ')+deg(Math.abs(c.pitch));
    get('roll').textContent='已驶 '+c.bodyDistance.toFixed(2)+' m';
    get('accel').textContent='纵向 '+(c.accel/9.81).toFixed(2)+' g';
@@ -431,7 +437,7 @@ export function createChassis(getTrip,toast,getHistory){
   for(const b of dialog.querySelectorAll('[data-test]'))b.setAttribute('aria-pressed',String(b.dataset.test===part));
   const recent=part==='recent',lift=part==='lift',braking=part==='stop100',pull=part==='pull';
   wet.hidden=q('.ch-foot').hidden=recent||dctTests.includes(part);
-  distance.hidden=get('pedal').hidden=q('.ch-tyres').hidden=!braking;
+  distance.hidden=get('pedal').hidden=q('.ch-tyres').hidden=q('.ch-film').hidden=!braking;
   get('axis').hidden=!dctTests.includes(part);
   get('initial').hidden=get('forces').hidden=!lift;q('.ch-right .ch-tiles').hidden=lift||pull;
   marks.hidden=seconds.hidden=get('power').hidden=get('source').hidden=!pull;
@@ -439,6 +445,7 @@ export function createChassis(getTrip,toast,getHistory){
   q('.ch-dyno').hidden=true;
   dialog.classList.remove('ch-reference');
   dialog.classList.toggle('ch-pull',pull);
+  dialog.classList.toggle('ch-stop',braking);
   get('units').textContent=lift?'纵向阻力　N':'四轮垂向载荷　kN';
   get('detail').textContent='下排显示悬架行程（正为压缩）和抓地利用率';
   q('.ch-summary b').textContent=recent?'本段峰值':'悬架对照';
@@ -483,23 +490,49 @@ export function createChassis(getTrip,toast,getHistory){
   paint();
  }
  for(const b of jumps)b.onclick=()=>{time.value=b.dataset.frame;time.oninput()};
+ const filmButtons=Array.from(dialog.querySelectorAll('[data-film]'));
  const tyreButtons=Array.from(dialog.querySelectorAll('[data-tyre]'));
- let wetRun;
- function brakeTest(){
+ let wetRun,tyreFocus;
+ function highlightTyre(button){
+  // Both marks can fall beyond the stopping point. Only highlight the
+  // selected reference even though the two buttons seek to the same frame.
+  tyreFocus=button;
+  for(const b of tyreButtons)b.setAttribute('aria-pressed',String(b===button));
+  const info=get('tyre-info');
+  if(!button){info.textContent='点选一行，查看 MC6 模拟车在该湿地距离的余速。';return}
+  const c=wetRun.frames[+button.dataset.frame];
+  const margin=wetReferences[tyreButtons.indexOf(button)].wet-wetRun.stop;
+  info.textContent=margin>=0?'MC6 模拟车提前 '+margin.toFixed(2)+' m 刹停。':
+   'MC6 模拟车在 '+c.bodyDistance.toFixed(2)+' m 处余速 '+(c.v*3.6).toFixed(1)+' km/h。';
+ }
+ for(const b of filmButtons)b.onclick=()=>{
+  const film=+b.dataset.film;
+  if(film)setFilmPercent(film);
+  stop();
+  brakeTest(film,true);
+ };
+ function brakeTest(film=filmPercent(),change=false){
   const {distance:mark,kmh}=brakeReference;
-  results=stops.map(({wet,pedal})=>runBrake100({wet,pedal,setup:key}));
+  const focus=change&&tyreFocus;
+  for(const b of filmButtons)b.setAttribute('aria-pressed',String(+b.dataset.film===film));
+  results=stops.map(({wet,pedal})=>runBrake100({wet,pedal,setup:key,film:wet?film:0}));
   wetRun=results[stops.findIndex(s=>s.id==='wet')];
+  highlightTyre(null);
   tyreButtons.forEach((button,i)=>{
-   button.dataset.frame=nearestFrame(wetRun,wetReferences[i].wet);
+   const target=wetReferences[i].wet;
+   button.dataset.frame=wetRun.stop<=target?wetRun.frames.findIndex(c=>!c.v):nearestFrame(wetRun,target);
    button.onclick=()=>{
     table.querySelector('[data-stop="wet"]').click();
     time.value=button.dataset.frame;time.oninput();
+    highlightTyre(button);
    };
   });
   const {frames}=results[0];
-  engine.focus('brake');time.max=frames.length-1;
-  // Open on the first dive, with the same camera and suspension pose as on the road.
-  time.value=frames.reduce((peak,c,i)=>c.v>0&&c.pitch<frames[peak].pitch?i:peak,0);
+  if(!change){
+   engine.focus('brake');time.max=frames.length-1;
+   // Open on the first dive. Changing the assumption keeps the time or distance bookmark.
+   time.value=frames.reduce((peak,c,i)=>c.v>0&&c.pitch<frames[peak].pitch?i:peak,0);
+  }
   distanceScale=Math.ceil(Math.max(mark,...results.map(r=>r.stop))/10)*10;
   strip.style.setProperty('--reference',100*mark/distanceScale+'%');
   get('scale').textContent=distanceScale+' m';
@@ -526,8 +559,10 @@ export function createChassis(getTrip,toast,getHistory){
    };
    table.append(row);
   });
-  get('note').textContent='2025 款 03 · MC6　按车主转述的 '+mark+' m 标定干地全刹。湿地与半刹为仿真推算，不含反应距离。';
-  table.querySelector('[data-stop="dry"]').click();
+  get('note').textContent=film?'MC6 薄水膜制动距离增幅同步至驾驶。湿地和半刹为推算，均不含反应距离。':
+   '低附着用于模拟积水。行车保留 MC6 薄水膜 +'+filmPercent()+'% 假设。制动距离不含反应距离。';
+  if(focus)focus.click();
+  else table.querySelector(change?'[data-stop="wet"]':'[data-stop="dry"]').click();
  }
  bookmark.onclick=()=>{
   stop();
@@ -590,7 +625,7 @@ export function createChassis(getTrip,toast,getHistory){
   recentButton.title=recentFrames.length?'回看刚才的驾驶，快捷键 V':'先驾驶一段再回看';
   if(instant===true&&!recentFrames.length)return toast('请先驾驶一段，再按 V 回看');
   key=getTrip().setup;
-  wet.value=['rain','wetnight'].includes(document.getElementById('sky').value)?'1':'0';
+  wet.value=getTrip().rainCourse||isWetWeather(document.getElementById('sky').value)?'1':'0';
   get('terrain').value=getTrip().terrain;get('display').checked=!controls.hidden;
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;

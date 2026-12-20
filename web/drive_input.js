@@ -421,7 +421,7 @@ const styleUI=`
  <div class="ri-group ri-total"><b data-usage></b><label><input type="checkbox" data-record> 记录手动驾驶</label></div>
  <details class="ri-detail"><summary>记录来源与筛选规则</summary>
  <p data-origin></p>
- <label>回看范围　<select data-history-scope><option value="group">本组样本</option><option value="all">全部记录</option><option value="legacy">缺少路况</option><option value="trial">专项试验</option><option value="link">连接路段</option></select></label>
+ <label>回看范围　<select data-history-scope><option value="group">本组样本</option><option value="all">全部记录</option><option value="adverse">大雨与积水</option><option value="legacy">缺少路况</option><option value="trial">专项试验</option><option value="link">连接路段</option></select></label>
  <div class="ri-trace"><canvas data-history width="1220" height="130" aria-label="近期手动驾驶曲线"></canvas><div><b data-history-count></b>　<span>车速</span>　<em>方向</em>　<i>刹车</i></div></div>
  <p>手动驾驶按 5 Hz 采样，接触时补记，所有路况合计保留最近 9,000 个。排除超限速、接触及其前后各 10 个采样点。只用本组数据，巡航、跟车、转弯取中位数，加速、制动取第 75 百分位。达到所需数量后，以有效数 ÷（有效数 ＋ 所需数）为权重，从默认值向测量值调整。样本不足的指标保留本组当前值。</p>
  <div data-rules></div>
@@ -894,7 +894,7 @@ export function createInput(){
   const source=installed(here,hereWet)?'个人风格':here==='trial'?'专项参数':'默认风格';
   s('[data-current]').textContent='当前路段　'+locationName(here,hereWet)+'　/　'+source;
   s('[data-usage]').textContent='本机共 '+rows.length.toLocaleString('en-US')+' 个样本';
-  s('[data-origin]').textContent='六组行程 '+Object.values(groups).reduce((n,g)=>n+g.all.length,0)+' 个。其余记录仅供导出和回看，其中专项试验 '+skipped.trial+' 个，连接路段 '+skipped.link+' 个，缺少路况 '+skipped.legacy+' 个。';
+  s('[data-origin]').textContent='六组行程 '+Object.values(groups).reduce((n,g)=>n+g.all.length,0)+' 个。其余记录仅供导出和回看，其中大雨与积水 '+skipped.adverse+' 个，专项试验 '+skipped.trial+' 个，连接路段 '+skipped.link+' 个，缺少路况 '+skipped.legacy+' 个。';
   s('[data-legacy]').hidden=!okProfile(legacy);
   for(const b of style.querySelectorAll('[data-road]')){
    const key=b.dataset.road;

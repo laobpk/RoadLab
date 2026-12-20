@@ -167,9 +167,12 @@ function buildBody(car){
  for(const {upright,x,z} of car.wheels){
   upright.userData.contact=attach(root,new T.PlaneGeometry(.62,.96).rotateX(-PI/2),shade,x,.031,z);
  }
- return function updateLights(c,indicator,weather,paint){
+ const tints={sunset:0xf2c79e,night:0x40517c,wetnight:0x3e5671,damp:0xb8d4eb,rain:0x9fb3cc,
+  storm:0x8ca2b8,water:0x748da4,studio:0xf3faff},priorTint=new T.Color();
+ return function updateLights(c,indicator,weather,paint,transition){
   mats.Glacier.color.setHex(paints[paint??paintIndex(id)][1]);
-  skyTint.value.setHex(({sunset:0xf2c79e,night:0x40517c,wetnight:0x3e5671,rain:0x9fb3cc,studio:0xf3faff})[weather]||0xbfdafa);
+  skyTint.value.setHex(tints[weather]||0xbfdafa);
+  if(transition)skyTint.value.lerp(priorTint.setHex(tints[transition.from]),1-transition.amount);
   const braking=Number.isFinite(c.braking)?c.braking>.01:(c.accel||0)*(c.gear||1)<-.5;
   mats.Tail.color.setHex(braking?0xff4438:0xde1124);
   lamps.Stop.visible=braking;lamps.Reverse.visible=c.gear<0;
@@ -218,11 +221,11 @@ function pair(scene,spec){
  function hide(){
   car.root.visible=false;ghost.root.visible=false;
  }
- function draw(trip,dt,camera,firstPerson){
+ function draw(trip,dt,camera,firstPerson,transition){
   const c=trip.car,g=trip.ghost;
   const signal=trip.laneMove||(trip.next&&trip.next.s-trip.s<43&&trip.next.action);
   car.update(c,dt);car.root.visible=!firstPerson;
-  lights(c,trip.time%1<.5?signal:null,trip.weather,trip.paint);
+  lights(c,trip.time%1<.5?signal:null,trip.weather,trip.paint,transition);
   ghost.root.visible=false;
   if(!g||!Number.isFinite(g.x)||!Number.isFinite(g.yaw)||!Number.isFinite(g.z))return;
   ghost.update(g,dt);
@@ -249,9 +252,9 @@ export function createVehicle(scene,initial=chassisSpec.id){
  }
  select(initial);
  return {hide:()=>current.hide(),get base(){return current.base},
-  draw(trip,dt,camera,firstPerson){
+  draw(trip,dt,camera,firstPerson,transition){
    select(trip.modelId??trip.car.modelId??chassisSpec.id);
-   current.draw(trip,dt,camera,firstPerson);
+   current.draw(trip,dt,camera,firstPerson,transition);
   }};
 }
 

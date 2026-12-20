@@ -15,10 +15,11 @@ function geometry(xyz,triangles,colors){
 function border(indices,count){
  const p=count-2;indices.push(p-2,p-1,p,p,p-1,p+1);
 }
-function roadLook(asphalt,uniforms,beam,{portals,deck,joints}){
+function roadLook(asphalt,uniforms,beam,{portals,deck,joints},wetSurface){
  const material=new T.MeshLambertMaterial({map:asphalt,side:T.DoubleSide});
  material.onBeforeCompile=s=>{
-  Object.assign(s.uniforms,{beam,wet:uniforms.rain,dark:uniforms.night,evening:uniforms.sunset,
+  Object.assign(s.uniforms,{beam,wet:uniforms.gloss,dark:uniforms.night,evening:uniforms.sunset,
+   pools:uniforms.pools,roadTime:uniforms.time,
    galleries:{value:new T.Vector4(...portals[0],...portals[1])},
    crossing:{value:new T.Vector3(deck[0],deck[1],joints[1]-joints[0])}});
   s.vertexShader=`
@@ -29,7 +30,7 @@ function roadLook(asphalt,uniforms,beam,{portals,deck,joints}){
    `+s.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
     road=uv;site=position.xz;design=lanes;
     vMapUv=road*vec2(.108,.116);`);
-  s.fragmentShader=`
+  s.fragmentShader=wetSurface+`
    varying vec3 design;
    varying vec2 road;
    varying vec2 site;
@@ -76,9 +77,11 @@ function roadLook(asphalt,uniforms,beam,{portals,deck,joints}){
     outgoingLight*=mix(vec3(1.),vec3(1.79,1.56,1.33)*(.97+.028*tine-.05*streak),deck);
     float n=abs(mod(t+21.,42.)-21.);
     float lamp=exp(-.024*n*n-.032*pow(abs(a-5.9),2.))*u;
-    float wetShine=wet*(.58+.42*streak)*smoothstep(4.,56.,length(eye));
-    outgoingLight+=headlight*vec3(.14,.155,.166)+lamp*vec3(.19,.126,.055)*(dark+wet*.5+evening*.2)*(1.-inside);
+    float wetShine=wet*(.43+.31*streak+.48*tyre)*smoothstep(1.,16.,length(eye));
+    outgoingLight*=1.-wet*.24*(1.-inside);
+    outgoingLight+=headlight*vec3(.14,.155,.166)+lamp*vec3(.19,.126,.055)*(dark+wet*.2+evening*.2)*(1.-inside);
     outgoingLight+=wetShine*vec3(.16,.19,.22)*(1.-dark*.64)*(1.-inside);
+    outgoingLight=mix(outgoingLight,wetSurface(outgoingLight,road,tyre,length(eye)),1.-inside);
     float local=t-(t<galleries.z-2.?galleries.x:galleries.z);
     float pool=.55-.45*cos(local*1.570796);
     float lateralLamp=exp(-.22*pow(abs(abs(a-6.1)-3.68),2.));
@@ -108,7 +111,7 @@ export function buildHighlands(ctx){
  let seed=20261217;
  const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  const pick=list=>list[floor(rnd()*list.length)];
- const asphaltMat=roadLook(asphalt,uniforms,beam,road);
+ const asphaltMat=roadLook(asphalt,uniforms,beam,road,ctx.wetSurface);
  const groundMat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
  const deckMat=new T.MeshLambertMaterial({color:0x687882,side:T.DoubleSide});
  const chunked=[];

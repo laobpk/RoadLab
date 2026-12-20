@@ -218,12 +218,23 @@ function expressTraffic(road,temper){
   if(gap>0&&gap<170&&cos(ego.yaw-a.yaw)>.2){
    const offset=dir*(player.r-a.roadR);
    const fromEntry=dir>0?player.s-entry:exit-player.s;
-   const merging=d.lane>4&&fromEntry>=-145&&fromEntry<=175&&offset>1.35&&offset<5.4;
+   // The auxiliary lane also feeds back into the outer lane *after*
+   // the exit. The two main lanes then narrow into a single connector.
+   // Treat the vehicle ahead in that funnel as a leader before the
+   // road physically squeezes the bodies together, in either direction.
+   const fromExit=dir>0?player.s-exit:entry-player.s;
+   const ramp=d.lane>4&&offset>1.35&&offset<5.4;
+   const merging=ramp&&fromEntry>=-145&&fromEntry<=175||
+    a.zone==='highway'&&fromExit>=0&&fromExit<240&&(ramp||fromExit>=90);
    const dyaw=angle(player.yaw+(dir<0?PI:0),ego.yaw);
-   const across=sin(dyaw)*ego.v;
-   const entering=abs(offset)<4.1&&abs(offset+across*1.2)<2.05;
+   const across=sin(dyaw)*ego.v,along=max(0,ego.v*cos(dyaw));
+   // An abrupt close from behind needs room to match speed before
+   // the observed drift reaches our lane. Do not infer drift from the
+   // road bend or extend the horizon when travelling side by side.
+   const horizon=1.2+clamp((v-along-4)/2.5,0,3.2);
+   const entering=abs(offset)<4.1&&offset*across<0&&abs(offset)-abs(across)*horizon<2.05;
    if(merging||entering||abs(offset)<2.1||d.change&&abs(player.r*dir-d.change.to)<2.1)
-    follow(gap,max(0,ego.v*cos(dyaw)),merging||abs(offset)>1.3);
+    follow(gap,along,merging||abs(offset)>1.3);
   }
   if(response)acceleration=temper.apply(response,acceleration);
   d.next=max(0,v+dt*clamp(acceleration,-7.5,2.3));

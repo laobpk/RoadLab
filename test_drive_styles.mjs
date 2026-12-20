@@ -76,7 +76,7 @@ test('13-column records survive round trips and unmatched context metadata fails
 test('trial, connector and legacy data remain in the archive without completing a daily fit',()=>{
  const tags=['legacy','trial','link','city.dry'].flatMap(k=>Array(k==='city.dry'?14:20).fill(k));
  const {groups,skipped}=splitRows(repeat(tags.length),tags);
- assert.deepEqual(skipped,{trial:20,link:20,legacy:20});
+ assert.deepEqual(skipped,{trial:20,link:20,legacy:20,adverse:0});
  assert.equal(groups['city.dry'].all.length,14);
  for(const group of Object.values(groups))assert.equal(fitGroup(group,standard).ready,false);
 });

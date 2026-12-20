@@ -160,7 +160,7 @@ export function createAcousticField(world,{ctx,noise,gain,filter,target,road,mot
   target(flow.frequency,380+360*drive+win*1360,t,.16);
   wind((.033+.176*exposure)*drive**1.65*rate*(.52+.48*open),t,.13);
   flutter(.23*exposure*drive**1.33*rate*(.68+.32*open),t,.12);
-  rain(wet?(.273+.136*drive+.073*win)*open:0,t,.042);
+  rain(wet?(.273+.136*drive+.073*win)*open*(o.rainIntensity??1):0,t,.042);
   hiss((wet?.156*(.31+.69*open):.026)*speed**1.5*(.54+.79*win),t);
   target(treadTone.frequency,133+216*drive+46*a.texture,t,.15);
   tread(speed*(.29+.2*a.texture+.14*win)*(1-.37*a.deck),t);
