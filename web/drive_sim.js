@@ -235,9 +235,10 @@ export class RoadTrip{
   if(start)Object.assign(this.car,start);
   this.navigate(start?expeditions[expedition].goal:goal);
  }
- log(label,contact){
+ log(label,contact,rear){
   const event={time:+this.time.toFixed(2),label,x:+this.car.x.toFixed(1),z:+this.car.z.toFixed(1)};
   if(contact)event.contact=contact;
+  if(rear)event.rear={...rear};
   this.events.push(event);
   if(this.events.length>500)this.events.shift();
  }

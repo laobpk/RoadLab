@@ -1,0 +1,21 @@
+#passLab [data-ot-compare]{padding:10px 12px 8px;border:1px solid #adcee32e;border-radius:12px;background:#142635;margin-bottom:9px;font-size:13px}
+#passLab [data-ot-history]{margin:10px 0;font-size:12px;color:var(--muted)}
+#passLab [data-ot-history] summary{cursor:pointer;padding:3px 0}
+#passLab [data-ot-history] summary:hover{color:var(--mint)}
+.ot-replay-title,.ot-replay-controls{display:flex;align-items:center;gap:10px}
+.ot-replay-title span{font-size:12px;color:var(--mint)}
+.ot-replay-title output{margin-left:auto;font-size:14px;font-weight:700}
+.ot-pair{display:grid;grid-template-columns:78px 1fr;grid-template-rows:1fr 1fr;align-items:center;gap:6px;margin:9px 0 5px}
+.ot-pair small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+.ot-pair svg{display:block;width:100%;grid-area:1 / 2 / 3 / 3}
+.ot-pair div:nth-child(2) b{color:var(--mint)}
+#passLab .ot-contact{color:#ff957d}
+#passLab .ot-replay-controls button{font-size:11px;padding:3px 7px;flex-shrink:0}
+.ot-replay-controls input{flex:1;min-width:0;cursor:ew-resize}
+@media(max-width:500px){
+ #passLab [data-ot-compare]{font-size:12px;padding:8px}
+ .ot-replay-title{gap:6px;flex-wrap:wrap}
+ .ot-replay-title output{font-size:12px}
+ .ot-pair{grid-template-columns:70px 1fr}
+ .ot-pair small{font-size:10px}
+}

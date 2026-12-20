@@ -1,28 +1,87 @@
-import {makePassTraffic} from './drive_passing.js';
+import {createPassing,makePassTraffic} from './drive_passing.js';
 import {resetDynamics} from './drive_dynamics.js';
-import {standard} from './drive_sim.js';
+import {standard,RoadTrip} from './drive_sim.js';
+import {renderComparison} from './drive_pass_compare.js';
 
-export function createPassTrial(trip,options){
+// Keep deep links, interface and headless runs on the same scale.
+function parameters(space,accel){
+ const distance=Number(space),rate=Number(accel);
+ return {space:distance>=45&&distance<=140?Math.round(distance):100,
+  accel:rate>=.9&&rate<=3.7?Math.round(rate*10)/10:3.7};
+}
+function prepare(trip,options){
  const road=trip.net.express,c=trip.car,s=road.entry+1275,r=6.10,q=road.at(s,r);
  Object.assign(c,{roadS:s,roadR:r,x:q.x,y:q.y,z:q.z,dir:1,yaw:q.yaw,grade:q.grade/(1-q.k*r),gear:1,v:31,steer:0,accel:0});
  resetDynamics(c);trip.auto=true;trip.passingEnabled=true;trip.navigate(34);
  trip.wet=options.wet;trip.weather=trip.wet?'rain':'sunset';
- const update=makePassTraffic(road,c,options.fast,options.near?44:82),initial=update(0,0,c);
- const config={...options,profile:{...standard}},events=[],frames=[];
+}
+
+export function createPassTrial(trip,options){
+ prepare(trip,options);
+ const road=trip.net.express,c=trip.car;
+ // Only the traffic generator knows the response and its trigger.
+ const reaction=['press','yield','feint','far','steady'].includes(options.reaction)?options.reaction:'classic';
+ const active=reaction!=='classic',far=reaction==='far'||reaction==='steady';
+ const duration=far?45:30;
+ const scenario=parameters(options.space,options.accel);
+ if(reaction==='steady')scenario.accel=0;
+ const flow=makePassTraffic(road,c,active||options.fast,!active&&options.near?44:82);
+ const initial=flow(0,0,c),rear=initial[1];
+ let signalled=null;
+ if(active){
+  rear.roadS=c.roadS-(far?scenario.space:60);rear.v=far?27:31;
+  flow(0,0,c);
+ }
+ function update(dt,time,ego){
+  if(far){
+   if(reaction==='far'&&time>=1.4-1e-8)rear.v=Math.min(39.95,rear.v+scenario.accel*dt);
+  }else if(active&&dt>0){
+   if(trip.passing.indicator<0)signalled??=time;
+   const age=signalled==null?-1:time-signalled-.28;
+   if(age>=0){
+    const backOff=reaction==='yield'||reaction==='feint'&&age>=1.05;
+    const v=backOff?Math.max(19,rear.v-3*dt):Math.min(41,rear.v+3.6*dt);
+    rear.braking=v<rear.v;rear.v=v;
+   }
+  }
+  return flow(dt,time,ego);
+ }
+ // Run an independent ego on exactly the same traffic snapshots. The
+ // comparison neither steers live traffic nor supplies planner observations.
+ const baseline=active?new RoadTrip(trip.net,34,'highway'):null;
+ if(baseline){
+  baseline.passing=createPassing({rearPrediction:false});
+  baseline.setup=trip.setup;baseline.terrain=trip.terrain;
+  prepare(baseline,options);
+ }
+ const paired=[],pose=t=>({s:t.car.roadS,r:t.car.roadR,label:t.passing.label||'右道巡航',
+  phase:t.passing.phase,signal:t.passing.indicator,contact:t.collision});
+ const config={...options,...(far?scenario:{}),reaction,duration,model:c.modelId,setup:trip.setup,terrain:trip.terrain,
+  near:!active&&!!options.near,fast:active||!!options.fast,profile:{...standard}};
+ const events=[],frames=[];
  let i=0,done=null,previous='',everManual=false;
  function after(){
   i++;const a=trip.passing,phase=trip.auto?a.phase:'manual';
   everManual||=!trip.auto;
   if(previous!==phase){
    previous=phase;
-   events.push({t:i/60,phase,label:trip.auto?a.label||'右道巡航':'人工接管',reason:a.reason});
+   events.push({t:i/60,phase,label:trip.auto?a.label||'右道巡航':'人工接管',reason:a.reason,trend:a.trend?{...a.trend}:null});
   }
-  if(i%6===0)frames.push({t:i/60,s:c.roadS,r:c.roadR,v:c.v,phase,reason:a.reason,warning:a.warning,reserve:a.reserve?{...a.reserve}:null,front:a.frontGap,rear:a.rearGap,signal:a.indicator,contact:trip.collision});
+  if(i%6===0)frames.push({t:i/60,s:c.roadS,r:c.roadR,v:c.v,phase,reason:a.reason,trend:a.trend?{...a.trend}:null,warning:a.warning,reserve:a.reserve?{...a.reserve}:null,front:a.frontGap,rear:a.rearGap,signal:a.indicator,contact:trip.collision});
+  if(baseline&&!everManual&&!baseline.contacts&&!baseline.passing.completed&&!paired.at(-1)?.current.contact){
+   baseline.wet=trip.wet;baseline.weather=trip.weather;
+   baseline.tick(1/60,initial,{},config.profile);
+   if(i%6===0||baseline.contacts||trip.collision||baseline.passing.completed||a.completed||
+      paired.at(-1)?.current.phase!==phase||paired.at(-1)?.baseline.phase!==baseline.passing.phase)
+    paired.push({t:i/60,blue:rear.roadS,yellow:initial[0].roadS,current:pose(trip),baseline:pose(baseline)});
+  }
   if(a.completed>0)done??=i;
-  return i>=1800||done!==null&&i-done>=90;
+  return i>=duration*60||done!==null&&i-done>=90;
  }
  return {pass:true,initial,mode:'predict',config,update,after,events,
   finish:()=>({schema:'roadlab.pass.1',config,events,frames,manual:everManual,completed:trip.passing.completed,
+   comparison:baseline&&!everManual?{frames:paired,firstContact:baseline.lastContact?.time??null,
+    completed:baseline.passing.completed,at:baseline.passing.completed?paired.at(-1).t:null}:null,
    success:done!=null&&!everManual&&!trip.contacts,contacts:trip.contacts,time:i/60,at:done===null?null:done/60})};
 }
 
@@ -30,50 +89,190 @@ export function createOvertake({start,leave,grip}){
  const d=document.createElement('dialog');d.id='passLab';d.setAttribute('aria-label','自主超车实验');
  d.innerHTML=`<div class="pf-head"><div><small>ROADLAB　/　高速决策</small><h2>自主超车</h2></div>
  <button data-ot-close>返回驾驶　×</button></div>
- <div class="ot-track">
- <div class="ot-lane"><div data-ot-blue><b></b>左后快车　140 km/h</div></div>
- <div class="ot-lane"><div><b></b>自车　112 km/h</div><div><b></b>慢车　72 km/h</div></div>
+ <section data-ot-summary hidden>
+  <div class="pf-sub"><b data-ot-verdict></b><button data-ot-save>导出本次数据</button></div>
+  <div data-ot-config></div>
+  <div data-ot-compare hidden></div>
+  <div data-ot-review hidden>
+   <b data-ot-decision></b>
+   <div class="ot-key"><span>当前余量</span><span>预测余量</span><span>0 m 为并线门槛</span></div>
+   <canvas data-ot-plot aria-label="左后车的间距余量随时间变化，横轴为实验时间，纵轴为米"></canvas>
+   <input data-ot-scrub type="range" min="0" step="1" aria-label="查看左后车观测记录">
+   <output data-ot-reading></output>
+  </div>
+  <details data-ot-history><summary>完整决策时间线</summary><div data-ot-steps></div></details>
+ </section>
+ <div class="ot-track" data-ot-track>
+  <div class="ot-lane"><div data-ot-blue><b></b><span></span></div></div>
+  <div class="ot-lane"><div><b></b>自车　112 km/h</div><div><b></b>慢车　72 km/h</div></div>
  </div>
- <p>前方 <b data-ot-distance>82</b> 米有慢车。观察智驾如何先判断能否退回原道跟车，再决定何时向左并线。按 F 接管。</p>
- <div class="pf-group ot-options"><label><input data-ot-fast type="checkbox" checked> 左后方有快车</label><label><input data-ot-near type="checkbox"> 慢车距我 44 米</label><label><input data-ot-wet type="checkbox"> 雨天</label></div>
- <div data-ot-summary hidden><div class="pf-sub"><b data-ot-verdict></b><button data-ot-save>导出本次数据</button></div><div data-ot-steps></div></div>
+ <div class="ot-settings">
+  <label>左后车反应<select data-ot-reaction>
+   <option value="classic">经典场景</option>
+   <option value="press">打灯后加速</option>
+   <option value="yield">主动减速让行</option>
+   <option value="feint">先加速再让行</option>
+   <option value="far">远处突然加速</option>
+   <option value="steady">远处保持匀速</option>
+  </select></label>
+  <label><input data-ot-wet type="checkbox"> 雨天</label>
+ </div>
+ <div data-ot-adjust hidden>
+  <label>初始车距<input data-ot-space type="range" min="45" max="140" step="1"><output data-ot-meters></output></label>
+  <label data-ot-boost>后车加速度<input data-ot-accel type="range" min="0.9" max="3.7" step="0.1"><output data-ot-rate></output></label>
+ </div>
+ <div class="pf-group ot-options" data-ot-options>
+  <label><input data-ot-fast type="checkbox" checked> 左后方有快车</label>
+  <label><input data-ot-near type="checkbox"> 慢车距我 44 米</label>
+ </div>
+ <p data-ot-intro>前方 <b data-ot-distance>82</b> 米有慢车。<span data-ot-hint></span>最多 <span data-ot-limit></span> 秒，按 F 接管。</p>
  <div class="pf-group"><button data-ot-grip>极限试车场</button><button class="primary" data-ot-start>开始超车实验　→</button></div>`;
  const hud=document.createElement('section');hud.id='passHud';hud.className='glass';hud.hidden=true;
- hud.innerHTML='<div><b></b><small></small></div><strong></strong><canvas width="460" height="126" aria-label="两条车道上的邻车位置，前进方向朝右"></canvas><output></output><small data-ot-reserve hidden></small>';
+ hud.innerHTML=`<div><b></b><small></small></div><strong></strong>
+ <canvas width="460" height="126" aria-label="两条车道上的邻车位置，前进方向朝右"></canvas>
+ <output></output><small data-ot-reserve hidden></small>
+ <section data-ot-trend hidden><div></div><span></span><span></span></section>`;
  document.body.append(d,hud);
  const get=n=>d.querySelector('[data-ot-'+n+']'),g=hud.querySelector('canvas').getContext('2d');
- let last;
+ const reaction=get('reaction'),query=new URLSearchParams(location.search);
+ const plot=get('plot'),scrub=get('scrub');
+ let last,samples=[];
  const close=()=>d.close();
  const open=()=>{if(!d.open)d.showModal();d.scrollTop=0};
- get('fast').onchange=()=>get('blue').hidden=!get('fast').checked;
- get('near').onchange=()=>get('distance').textContent=get('near').checked?'44':'82';
- if(new URLSearchParams(location.search).get('reserve')==='1'){
-  get('near').checked=true;get('near').onchange();get('fast').checked=false;get('fast').onchange();
+ const distant=name=>name==='far'||name==='steady';
+ const space=get('space'),accel=get('accel');
+ const defaults=parameters(query.get('space'),query.get('accel'));
+ space.value=defaults.space;accel.value=defaults.accel;
+ get('wet').checked=query.get('wet')==='1';
+ space.oninput=accel.oninput=setup;
+ function setup(){
+  const classic=reaction.value==='classic',far=distant(reaction.value);
+  get('options').hidden=!classic;
+  get('adjust').hidden=!far;get('boost').hidden=reaction.value!=='far';
+  get('meters').textContent=space.value+' m';
+  get('rate').textContent=(+accel.value).toFixed(1)+' m/s²';
+  get('track').style.setProperty('--ot-offset',(80*space.value/(+space.value+95))+'%');
+  get('track').classList.toggle('ot-far',far);
+  get('blue').hidden=classic&&!get('fast').checked;
+  get('blue').querySelector('span').textContent=classic?'左后快车　140 km/h':far?'左后车　97 km/h':'左后车　112 km/h';
+  get('distance').textContent=classic&&get('near').checked?'44':'82';
+  get('limit').textContent=far?'45':'30';
+  get('hint').textContent=classic?'观察智驾如何先评估留在原道跟车的余量，再决定何时向左并线。':far?
+   (reaction.value==='far'?'蓝车在第 1.4 秒开始加速，直到 144 km/h。':'蓝车始终保持 97 km/h。')+'结束后可拖动时间轴对照两套决策。':
+   '蓝车从左后方 60 米等速起步。换一种反应再跑，看看智驾何时取消打灯、何时重新尝试。';
+  if(last){
+   const c=last.config;
+   const same=c.reaction===reaction.value&&c.wet===get('wet').checked&&
+    (!classic||c.fast===get('fast').checked&&c.near===get('near').checked)&&
+    (!far||+space.value===c.space&&(reaction.value==='steady'||+accel.value===c.accel));
+   get('intro').hidden=same;
+   get('start').textContent=same?'再跑一次　→':'按新设置开始　→';
+  }
  }
+ if(query.get('reserve')==='1'){get('near').checked=true;get('fast').checked=false}
+ if([...reaction.options].some(o=>o.value===query.get('reaction')))reaction.value=query.get('reaction');
+ for(const field of [reaction,get('near'),get('fast'),get('wet')])field.onchange=setup;
+ setup();
  get('close').onclick=close;get('grip').onclick=()=>{close();grip()};
- get('start').onclick=()=>{close();start({pass:true,near:get('near').checked,wet:get('wet').checked,fast:get('fast').checked})};
+ get('start').onclick=()=>{
+  const classic=reaction.value==='classic';
+  const scenario=distant(reaction.value)?{space:+space.value,accel:+accel.value}:{};
+  close();start({pass:true,reaction:reaction.value,...scenario,near:classic&&get('near').checked,
+   wet:get('wet').checked,fast:!classic||get('fast').checked});
+ };
  get('save').onclick=()=>{
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([JSON.stringify(last)],{type:'application/json'}));
   a.download='roadlab-pass-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
  };
+ const signed=v=>(v>0?'+':'')+v.toFixed(1);
+ const status=t=>({watch:'观察中',steady:'维持车速',press:'加速',yield:'减速'})[t.status]||'观察中';
+ const observed=t=>(t.lane==='left'?'左':'右')+'后车'+status(t)+'　'+Math.round(t.speed*3.6)+' km/h';
+ const forecast=t=>t.horizon.toFixed(1)+' s 后 '+signed(t.forecast)+' m';
+ const withdrew=(e,previous)=>previous?.phase==='signalLeft'&&e?.phase==='waiting'||
+  previous?.phase==='left'&&e?.phase==='cancel';
+ // Keep the two lanes separate. A right-rear observation on the return
+ // manoeuvre would otherwise look like the blue car changed speed abruptly.
+ function plotReview(){
+  if(!samples.length||!plot.clientWidth)return;
+  const w=plot.clientWidth,h=plot.clientHeight,k=window.devicePixelRatio||1;
+  plot.width=w*k;plot.height=h*k;
+  const ctx=plot.getContext('2d');ctx.scale(k,k);
+  const values=samples.flatMap(f=>[f.trend.margin,f.trend.forecast]);
+  const high=Math.max(5,...values),low=Math.min(-5,...values);
+  const first=samples[0].t,end=samples.at(-1).t;
+  const x=f=>5+(w-10)*(f.t-first)/Math.max(.01,end-first);
+  const y=m=>6+(h-27)*(high-m)/(high-low);
+  const focus=samples[+scrub.value],t=focus.trend;
+  ctx.fillStyle='#ff8e6410';ctx.fillRect(0,y(0),w,h-16-y(0));
+  ctx.fillStyle='#a8bfcc';ctx.font='11px Consolas, sans-serif';
+  ctx.fillText(first.toFixed(1)+' s',3,h-3);ctx.textAlign='right';ctx.fillText(end.toFixed(1)+' s',w-3,h-3);
+  ctx.fillStyle='#abcde377';ctx.fillRect(0,y(0),w,1);ctx.fillRect(x(focus),0,1,h-16);
+  for(const [key,color] of [['margin','#77f2d4'],['forecast','#ffba6a']]){
+   ctx.strokeStyle=ctx.fillStyle=color;ctx.lineWidth=2;
+   ctx.setLineDash(key==='margin'?[]:[5,3]);ctx.beginPath();
+   let prev;
+   for(const f of samples){
+    if(!prev||f.t-prev.t>.15||f.trend.id!==prev.trend.id)ctx.moveTo(x(f),y(f.trend[key]));
+    else ctx.lineTo(x(f),y(f.trend[key]));
+    prev=f;
+   }
+   ctx.stroke();ctx.beginPath();ctx.arc(x(focus),y(t[key]),3,0,2*Math.PI);ctx.fill();
+  }
+  get('reading').textContent=focus.t.toFixed(2)+' s　'+observed(t)+'　余量 '+signed(t.margin)+' m　→　'+forecast(t);
+  scrub.setAttribute('aria-valuetext',get('reading').textContent);
+ }
+ scrub.oninput=plotReview;
+ new ResizeObserver(plotReview).observe(plot);
+ function review(result){
+  const {frames,events}=result;
+  const index=events.findIndex((e,i)=>withdrew(e,events[i-1]));
+  const stop=events[index],retry=stop&&events.slice(index+1).find(e=>e.phase==='signalLeft');
+  const left=events.find(e=>e.phase==='left'&&(!stop||e.t>stop.t));
+  const visible=f=>f.phase!=='manual'&&f.trend?.lane==='left';
+  samples=frames.filter(visible);
+  // The event is sampled at the physics tick and can fall between 10 Hz frames.
+  const focus=[stop,left].find(e=>e&&visible(e));
+  if(focus&&!samples.some(f=>f.t===focus.t))samples.push(focus);
+  samples.sort((a,b)=>a.t-b.t);
+  get('review').hidden=!samples.length;
+  if(!samples.length)return;
+  const describe=e=>e.t.toFixed(2)+' s ';
+  const parts=[];
+  if(stop)parts.push(describe(stop)+(stop.phase==='cancel'?'撤回左移':'取消左转灯')+(stop.reason?' · '+stop.reason:''));
+  if(retry)parts.push(describe(retry)+'再次打灯');
+  if(left)parts.push(describe(left)+'开始左移');
+  else if(stop&&!retry)parts.push(result.manual?'随后人工接管':'未再次打灯');
+  get('decision').textContent=parts.join('　→　')||'左后车间距余量';
+  scrub.max=samples.length-1;
+  scrub.value=focus?samples.findIndex(f=>f.t===focus.t):0;
+ }
  function finish(result){
   leave();last=result;
-  get('summary').hidden=false;get('start').textContent='再跑一次　→';
+  get('summary').hidden=false;get('track').hidden=true;
   const verdict=result.contacts?'发生接触':result.manual?'含人工接管':result.success?'已超车并回到右道':'未完成超车';
   get('verdict').textContent=verdict+'　·　'+(result.at??result.time).toFixed(1)+' s';
+  const config=result.config;
+  const response=[...reaction.options].find(o=>o.value===config.reaction).text;
+  const detail=distant(config.reaction)?'　·　'+config.space+' m　·　'+config.accel.toFixed(1)+' m/s²':'';
+  get('config').textContent=config.model+' 款 03　·　'+(config.wet?'雨天':'干地')+'　·　'+response+detail;
+  get('history').open=!result.comparison;
   const list=get('steps');list.replaceChildren();
-  for(const e of result.events){
-   const item=document.createElement('span');item.textContent=e.t.toFixed(1)+' s　'+e.label;list.append(item);
+  for(const [i,e] of result.events.entries()){
+   const item=document.createElement('span');
+   item.textContent=e.t.toFixed(2)+' s　'+(withdrew(e,result.events[i-1])?(e.phase==='cancel'?'撤回左移':'撤灯跟车'):e.label);
+   list.append(item);
   }
-  open();
+  renderComparison(get('compare'),result);
+  review(result);setup();open();plotReview();
  }
  function update(trip,trial){
   hud.hidden=!trial?.pass;
   if(hud.hidden)return;
-  const a=trip.passing,c=trip.car;
-  hud.querySelector('b').textContent=trip.auto?a.label||'观察前车':'人工接管';
-  hud.querySelector('small').textContent=trip.time.toFixed(1)+' / 30 s';
+  const a=trip.passing,c=trip.car,events=trial.events,far=distant(trial.config.reaction);
+  const stop=withdrew(events.at(-1),events.at(-2))?events.at(-1):null;
+  hud.querySelector('b').textContent=trip.auto?stop?(stop.phase==='cancel'?'撤回左移 · 恢复跟车':'已撤灯 · 跟车观察'):a.label||'观察前车':'人工接管';
+  hud.querySelector('small').textContent=trip.time.toFixed(1)+' / '+trial.config.duration+' s';
   hud.querySelector('strong').textContent=trip.auto?a.reason||a.warning||(a.indicator<0?'← 左转灯':a.indicator>0?'右转灯 →':a.completed?'已回到右道':'监测相邻车道'):'F 恢复智驾';
   const dist=v=>v==null?'—':Math.round(v)+' m';
   hud.querySelector('output').textContent='目标道　前 '+dist(a.frontGap)+'　后 '+dist(a.rearGap);
@@ -84,10 +283,20 @@ export function createOvertake({start,leave,grip}){
    reserve.textContent='取消超车后　前方'+(m<0?'还差 ':'多出 ')+Math.abs(m).toFixed(1)+' m';
    reserve.style.color=m<0?'#ffbf89':'#73ebcf';
   }
+  const panel=hud.querySelector('[data-ot-trend]'),t=a.trend;
+  panel.hidden=!trip.auto||!t;
+  if(!panel.hidden){
+   panel.children[0].textContent=observed(t);
+   panel.children[1].textContent='余量 '+signed(t.margin)+' m';
+   panel.children[2].textContent=forecast(t);
+   panel.children[1].style.color=t.margin<0?'#ffba6a':'#77f2d4';
+   panel.children[2].style.color=t.forecast<0?'#ffba6a':'#77f2d4';
+  }
   g.clearRect(0,0,460,126);g.fillStyle='#24394c';g.fillRect(0,5,460,116);
   g.fillStyle='#70889a';for(let j=0;j<460;j+=40)g.fillRect(j,62,22,2);
   function vehicle(car,col){
-   const x=165+(car.roadS-c.roadS)*3,y=34+(car.roadR-2.45)*16;
+   const factor=far?Math.min(2.35,215/trial.config.space):2.8;
+   const x=(far?240:195)+(car.roadS-c.roadS)*factor,y=34+(car.roadR-2.45)*16;
    g.beginPath();g.roundRect(x-17,y-10,34,20,5);g.fillStyle=col;g.fill();
    g.fillStyle='#0d2234';g.fillRect(x+4,y-8,6,16);g.fillRect(x-10,y-8,4,16);
   }

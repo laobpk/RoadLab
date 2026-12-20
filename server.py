@@ -131,6 +131,7 @@ class Handler(BaseHTTPRequestHandler):
                      'drive_prediction.js','drive_merge.js','drive_merge_ui.js','drive_merge.css',
                      'drive_debrief.js','drive_debrief.css','drive_records.js','drive_passing.js',
                      'drive_proving.js','drive_proving.css','drive_facility.js','drive_overtake.js',
+                     'drive_rear.js','drive_pass_compare.js','drive_pass_compare.css',
                      'drive_blind.js','drive_blind_map.js','drive_blind_ui.js','drive_blind.css','drive_van.js',
                      'drive_pedal_trace.js','drive_styles.js','drive_style_art.js','drive_style_bench.js',
                      'drive_sight.js','drive_sight_hud.js','drive_temper.js','drive_split.js',

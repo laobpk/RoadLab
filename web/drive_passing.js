@@ -2,6 +2,7 @@
 // Positions are measured along the centreline. Lane offsets are travel-relative.
 import {clamp,heading} from './drive_net.js';
 import {annotate} from './drive_guidance.js';
+import {rearNeed,createRearObserver} from './drive_rear.js';
 
 const left=2.45,right=6.10;
 const {min,max,abs}=Math;
@@ -66,7 +67,8 @@ function occupies(o,dir,lane){
  return abs(offset)<=2.15||abs(offset)<4.35&&Math.sign(offset)===-o.indicator;
 }
 
-function laneGap(near,c,lane,wet){
+function laneGap(near,c,lane,wet,observe){
+ let trend=null;
  let frontGap=Infinity,rearGap=Infinity,reason='';
  const speed=max(0,c.v);
  for(const {o,s} of near){
@@ -80,11 +82,12 @@ function laneGap(near,c,lane,wet){
   }else{
    rearGap=min(rearGap,gap);
    const catchUp=max(0,o.v-speed);
-   if(gap<max(20,o.v*(wet?1.25:1))+catchUp*(wet?6.8:5.8))
+   if(observe)trend=observe(o.id,gap,o.v);
+   if(gap<rearNeed(speed,o.v,wet))
     reason=catchUp>2?'后方快车接近':'侧后方有车';
   }
  }
- return {frontGap:Number.isFinite(frontGap)?frontGap:null,rearGap:Number.isFinite(rearGap)?rearGap:null,reason};
+ return {frontGap:Number.isFinite(frontGap)?frontGap:null,rearGap:Number.isFinite(rearGap)?rearGap:null,reason,trend};
 }
 
 // A short original-lane rear margin is not automatically an argument
@@ -160,15 +163,21 @@ function recoveryRoom(traffic,c,wet,profile,wait,targetOpen){
  return {front:Number.isFinite(front)?front:null,rear:Number.isFinite(rear)?rear:null,horizon,reason,comparison};
 }
 
-export function createPassing(){
+export function createPassing({rearPrediction=true}={}){
+ const rear=createRearObserver();
  let elapsed=0,openTime=0,start=0,span=0,deadline=0,cleared=false,stillAhead=false,missing=0;
  const state={phase:'idle',label:'',reason:'',indicator:0,targetId:null,frontGap:null,
-  rearGap:null,reserve:null,warning:'',progress:0,completed:0,cap:Infinity,to:null,unwind:0,update,reset};
+  rearGap:null,trend:null,reserve:null,warning:'',progress:0,completed:0,cap:Infinity,to:null,unwind:0,update,reset};
  function phase(name,reason=''){
   state.phase=name;state.label=labels[name];state.reason=reason;
   state.indicator=name==='signalLeft'||name==='left'?-1:name==='signalRight'||name==='right'?1:0;
   state.to=name==='left'?left:name==='right'?right:null;
   if(name!=='waiting'&&name!=='signalLeft'){state.reserve=null;state.warning=''}
+  if(['idle','cancel','done'].includes(name)||name==='passing'&&state.trend?.lane==='left'){
+   rear.reset();
+   // Keep the observation on the exact abort tick for the event log.
+   if(name!=='cancel')state.trend=null;
+  }
   state.progress=0;elapsed=0;openTime=0;
  }
  function reset(){
@@ -186,6 +195,7 @@ export function createPassing(){
   }
   elapsed+=dt;state.unwind=max(0,state.unwind-dt);
   if(state.phase==='cancel'||state.phase==='done'){
+   state.trend=null;
    if(elapsed>=2.1)reset();
    return;
   }
@@ -208,13 +218,27 @@ export function createPassing(){
   }
   const outward=['waiting','signalLeft','left'].includes(state.phase);
   if(lead)stillAhead=lead.s<-(c.length+lead.o.length)*.5;
-  const gaps=laneGap(traffic,c,outward?left:right,trip.wet);
+  const observe=rearPrediction&&rear.begin(dt,c,outward?'left':'right',trip.wet);
+  const gaps=laneGap(traffic,c,outward?left:right,trip.wet,observe);
   if(state.phase==='waiting'||state.phase==='signalLeft'){
    const wait=state.phase==='waiting'?max(0,observeTime-openTime)+signalTime:max(0,signalTime-elapsed);
    state.reserve=recoveryRoom(traffic,c,trip.wet,profile,wait,!gaps.reason);
    const cmp=state.reserve.comparison;
    state.warning=cmp&&cmp.stayGap<0&&!cmp.keepPlan?'后车逼近 · 退路紧张':'';
    gaps.reason||=state.reserve.reason;
+  }
+  // A forecast can only veto an otherwise open gap. During lateral
+  // motion never steer back solely on a forecast into an occupied lane.
+  if(!gaps.reason&&gaps.trend?.block){
+   const moving=state.phase==='left'||state.phase==='right';
+   // When moving left, an ordinary following distance to the slow lead
+   // may be shorter than a fresh merge requires. Check the actual unwind.
+   let conflict=false;
+   if(moving&&outward){
+    const room=recoveryRoom(traffic,c,trip.wet,profile,0,false);
+    conflict=!!room.reason;
+   }else if(moving)conflict=!!laneGap(traffic,c,left,trip.wet).reason;
+   if(!conflict)gaps.reason='后车加速 · 空隙将收窄';
   }
   Object.assign(state,gaps);
   const ready=!gaps.reason;
@@ -236,7 +260,10 @@ export function createPassing(){
    }
    if(state.phase==='waiting'){
     if(ready&&openTime>observeTime)phase('signalLeft');
-   }else if(!ready)phase('waiting',gaps.reason);
+   }else if(!ready){
+    phase('waiting',gaps.reason);
+    if(gaps.trend?.block)trip.log('撤销左转灯 · '+gaps.reason,null,gaps.trend);
+   }
    else if(elapsed>=signalTime)startMove(left);
    return;
   }
@@ -247,6 +274,7 @@ export function createPassing(){
     // an abrupt reversal would itself endanger both lanes.
     shape(trip,outward?right:left,unwindSpan,deadline-trip.s,true);
     state.unwind=1;
+    if(gaps.trend?.block)trip.log('提前撤回 · '+gaps.reason,null,gaps.trend);
     phase(outward?'cancel':'passing',gaps.reason||'前车状态改变');
     return;
    }
@@ -271,7 +299,10 @@ export function createPassing(){
   const returnNow=cleared||missing>1||leftSpace<400;
   if(leftSpace<300&&!ready)state.cap=Math.sqrt(4*max(0,leftSpace-176));
   if(state.phase==='signalRight'){
-   if(!ready)phase('passing',gaps.reason);
+   if(!ready){
+    phase('passing',gaps.reason);
+    if(gaps.trend?.block)trip.log('撤销右转灯 · '+gaps.reason,null,gaps.trend);
+   }
    else if(elapsed>=signalTime)startMove(right);
   }else if(returnNow&&ready&&openTime>.45)phase('signalRight');
  }

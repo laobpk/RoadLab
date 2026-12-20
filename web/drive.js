@@ -48,6 +48,8 @@ const coastStart=location.hash==='#coast';
 const mergeStart=location.hash==='#merge',blindStart=location.hash==='#blind';
 const styleStart=location.hash==='#style';
 const proofStart=location.hash==='#grip',passingStart=location.hash==='#passing';
+// A matrix link reproduces the tested car without changing the saved garage.
+if(passingStart&&new URLSearchParams(location.search).has('space'))selectChassis('2025');
 if(coastStart||mergeStart||proofStart||passingStart||blindStart||styleStart||['#sight','#turn'].includes(location.hash)){
  try{if(!localStorage.getItem('roadlab.03.model'))selectChassis('2025')}catch{selectChassis('2025')}
 }

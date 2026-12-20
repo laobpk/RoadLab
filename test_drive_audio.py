@@ -23,7 +23,7 @@ def serve(route):
         route.fulfill(content_type='text/html',body='<title>Offline mix</title>')
     elif name in ('drive_audio.js','drive_dynamics.js','drive_soundbank.js','drive_acoustics.js',
                   'drive_net.js','drive_sim.js','drive_guidance.js','drive_express.js','drive_coast.js',
-                  'drive_prediction.js','drive_passing.js'):
+                  'drive_prediction.js','drive_passing.js','drive_rear.js'):
         route.fulfill(content_type='text/javascript',path=ROOT/'web'/name)
     else:
         route.abort()
