@@ -65,10 +65,22 @@ export function preview(trip,nav,v,profile,slow){
  for(let j=nav.index;j<end;j+=5){
   const q=route.points[j];
   if(q.roadS==null)break;
-  const curve=Math.sqrt(lateral/Math.max(.00001,Math.abs(q.curve)));
+  // A lane transfer adds brief lateral acceleration to the bend. Keep
+  // the normal limit on the bend itself, plus a separate combined limit.
+  const curvature=Math.abs(q.curve);
+  let curve=Math.sqrt(lateral/Math.max(.00001,q.passCurve??curvature));
+  if(q.passCurve!=null){
+   const combined=(trip.wet?2.7:3.2)*profile.corner**2;
+   curve=Math.min(curve,Math.sqrt(combined/Math.max(.00001,curvature)));
+  }
   const ceiling=Math.min(curve,q.limit*Math.min(1,profile.cruise));
   const d=Math.max(0,q.s-nav.s-v*.57-3);
-  const safe=Math.sqrt(ceiling**2+2*brake*d);
+  // A small speed adjustment before a real motorway bend can be made
+  // by easing the accelerator earlier. Keep the full braking envelope
+  // for larger corrections, posted limits, off-ramps and urgent traffic.
+  const ease=trip.passing?.proactive&&['passing','signalRight','right'].includes(trip.passing.phase)&&
+   curve<q.limit&&q.limit-curve<1.25&&v-curve<1.25;
+  const safe=Math.sqrt(ceiling**2+2*(ease?Math.min(brake,.36):brake)*d);
   slow(safe,curve<q.limit?(d>1?'弯前减速':'弯道控速'):'提前降速');
  }
  if(p.limit)slow(p.limit,'道路限速');

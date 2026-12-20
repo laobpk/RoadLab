@@ -1,8 +1,8 @@
-# RoadLab 1.15
+# RoadLab 1.16
 
 一个可手动接管的驾驶与辅助驾驶仿真项目。在山海环线设置导航，让模拟车辆通过市区、山路和高速，或在实验场反复测试同一组车流。重点观察智驾何时松油、何时制动，以及什么情况下应该放弃变道。
 
-[高速超车预判](Trend.md)支持同步回看两套决策。按 **O** 开始，试试左后车在打灯后突然加速、减速让行或中途改变反应。
+按 **O** 进入[主动超车实验](Trend.md)。让左后车从 100 米外加速，同步查看两套策略的油门、车速与回右道制动峰值。
 
 ![后车加速工况对照](docs/trend-grid.jpg)
 
@@ -20,7 +20,7 @@ Windows 完整版使用 Python 3.11 和 Visual Studio C++ 构建工具。双击 
 
 | 场景 | 静态预览 | 完整版 | 观察重点 |
 | --- | --- | --- | --- |
-| [后车加速](Trend.md) | [进入](http://127.0.0.1:18790/drive.html?v=115&reaction=far&space=100&accel=3.7#passing) | [进入](http://127.0.0.1:18799/drive.html?v=115&reaction=far&space=100&accel=3.7#passing) | 对照撤灯、重新打灯与接触时间 |
+| [后车加速](Trend.md) | [进入](http://127.0.0.1:18790/drive.html?v=116&reaction=far&space=100&accel=3.7#passing) | [进入](http://127.0.0.1:18799/drive.html?v=116&reaction=far&space=100&accel=3.7#passing) | 对照提速时机与回右制动 |
 | [绿带分流](Reserve.md) | [进入](http://127.0.0.1:18790/drive.html?v=114&split=reserve#split) | [进入](http://127.0.0.1:18799/drive.html?v=114&split=reserve#split) | 两侧都没有空间时，能否留出停车距离 |
 | [路口盲区](Sight.md) | [进入](http://127.0.0.1:18790/drive.html#sight) | [进入](http://127.0.0.1:18799/drive.html#sight) | 遮挡出现后、行人露头前的松油与制动 |
 | [高速超车](Reserve.md) | [进入](http://127.0.0.1:18790/drive.html?v=114&reserve=1#passing) | [进入](http://127.0.0.1:18799/drive.html?v=114&reserve=1#passing) | 取消超车后能否留在原车道跟车 |
@@ -34,7 +34,7 @@ Windows 完整版使用 Python 3.11 和 Visual Studio C++ 构建工具。双击 
 在支持 ES 模块的 Node.js 22.12 或更高版本下运行核心回归测试。浏览器界面测试另外需要 Python Playwright、本地 Chrome 或 Edge 和已启动的完整版服务。
 
 ```powershell
-node --test test_drive_trend.mjs test_drive_trend_road.mjs
+node --test test_drive_trend.mjs test_drive_trend_road.mjs test_drive_active_guard.mjs
 node --test test_drive_reserve.mjs test_drive_pass_reserve.mjs test_drive_sight.mjs
 node --test test_drive_power.mjs test_drive_brake100.mjs test_drive_dct.mjs
 ```

@@ -1,36 +1,45 @@
 // Both runs use the same road coordinates and the same blue/yellow cars.
-// Playback stops at first contact, before the collision speed clamp matters.
+// Position and pedal playback covers only the common time window. The
+// completion times and brake peaks come from each independent full run.
 export function renderComparison(box,result){
- const frames=result.comparison?.frames;
+ const old=result.comparison,frames=old?.frames;
  box.hidden=!frames?.length;box.replaceChildren();
  if(box.hidden)return;
  const last=frames.at(-1);
- const withdrawal=key=>frames.find((p,i)=>i&&(
-  p[key].phase==='waiting'&&frames[i-1][key].phase==='signalLeft'||
-  p[key].phase==='cancel'&&frames[i-1][key].phase==='left'));
- const now=withdrawal('current'),old=withdrawal('baseline');
  const hit=last.baseline.contact||last.current.contact;
- const focus=hit?last:now||frames.find(p=>p.current.phase==='left')||last;
+ const returning=frames.find(p=>p.current.phase==='right');
+ const focus=!hit&&returning||last;
  const time=t=>t.toFixed(2)+' s';
- const extra=result.success&&result.comparison.at!=null?result.at-result.comparison.at:0;
- const title=hit?(last.baseline.contact?'即时判断组发生接触':'趋势预判组发生接触'):
-  extra>.1?'两组均完成 · 预判组多用 '+time(extra):
-  now&&old&&now.t<old.t?'提前 '+time(old.t-now.t)+' 取消':
-  now&&!old?'趋势预判组先取消':frames.every(f=>f.current.phase===f.baseline.phase)?
-  '两组决策一致':'两组并线时机不同';
+ const percent=(v,digits=0)=>v==null?'—':v===0?'0%':
+  v*100<10**-digits?'<'+10**-digits+'%':(v*100).toFixed(digits)+'%';
+ const oldHit=old.firstContact!=null||last.baseline.contact;
+ const newHit=!!result.contacts||last.current.contact;
+ const delta=result.success&&old.at!=null?old.at-result.at:null;
+ const title=oldHit&&newHit?'两组均发生接触':
+  oldHit?'跟车优先组发生接触':newHit?'主动超车组发生接触':
+  delta==null?'部分实验未完成':delta===0?'两组用时相同':
+  '主动超车'+(delta>0?'快 ':'慢 ')+time(Math.abs(delta));
+ const row=(id,name,version,run,contact)=>`
+  <div data-ot-run="${id}">
+   <div class="ot-outcome"><b>${name} <small>${version}</small></b>
+    <strong data-ot-elapsed>${contact?'发生接触':run.at==null?'未完成':time(run.at)}</strong>
+    <span>回右制动峰值 <b data-ot-peak>${percent(run.returnBrake,1)}</b></span>
+   </div>
+   <svg viewBox="0 0 460 56" role="img" aria-label="${name}组相对位置，橙色自车，蓝色后车，黄色慢车，向右行驶"></svg>
+   <div class="ot-inputs"><span data-ot-phase></span><b data-ot-speed></b>
+    <span>油门 <b data-ot-throttle></b></span><span>制动 <b data-ot-brake></b></span>
+   </div>
+  </div>`;
  box.innerHTML=`<div class="ot-replay-title"><b>同场对照</b><span></span><output></output></div>
-  <div class="ot-pair">
-   <div><b>即时判断</b><small></small></div>
-   <div><b>趋势预判</b><small></small></div>
-   <svg viewBox="0 0 460 118" role="img" aria-label="两组自车相对位置，橙色自车，蓝色后车，黄色慢车，前进方向向右"></svg>
-  </div>
+  ${row('baseline','跟车优先','1.15',old,oldHit)}
+  ${row('current','主动超车','1.16',result,newHit)}
   <div class="ot-replay-controls"><button type="button">起点</button>
    <input type="range" min="0" step="1" aria-label="同步回看两套决策">
    <button type="button">关键帧</button></div>`;
  const summary=box.querySelector('span'),scrub=box.querySelector('input');
- const svg=box.querySelector('svg'),labels=box.querySelectorAll('small');
+ const rows=box.querySelectorAll('[data-ot-run]');
  summary.textContent=title;
- summary.classList.toggle('ot-contact',hit);
+ summary.classList.toggle('ot-contact',oldHit||newHit);
  scrub.max=frames.length-1;
  function draw(index){
   const f=frames[index],values=[f.blue,f.yellow,f.baseline.s,f.current.s];
@@ -43,26 +52,31 @@ export function renderComparison(box,result){
     <path d="M${-w*.3} -5v10 M${w*.22} -5v10" stroke="#061a28" stroke-width="${w*.14}"/>
     ${signal?`<circle cx="${-w*.45}" cy="${signal*5}" r="3" fill="#ffde67" stroke="#592e00"/>`:''}</g>`;
   };
-  svg.innerHTML=[f.baseline,f.current].map((ego,i)=>{
-   labels[i].textContent=ego.contact?'发生接触':ego.label;
-   labels[i].classList.toggle('ot-contact',ego.contact);
+  rows.forEach(row=>{
+   const ego=f[row.dataset.otRun];
+   const field=key=>row.querySelector('[data-ot-'+key+']');
+   field('phase').textContent=ego.contact?'发生接触':ego.label;
+   field('phase').classList.toggle('ot-contact',ego.contact);
+   field('speed').textContent=ego.v==null?'—':(ego.v*3.6).toFixed(1)+' km/h';
+   field('throttle').textContent=percent(ego.throttle);
+   field('brake').textContent=percent(ego.braking);
+   field('brake').classList.toggle('ot-contact',ego.braking>0);
    const y=16+(ego.r-2.45)*24/3.65;
-   return `<g transform="translate(0 ${62*i})">
-    <rect width="460" height="56" rx="7" fill="#24394b"/>
+   row.querySelector('svg').innerHTML=`<rect width="460" height="56" rx="7" fill="#24394b"/>
     <path d="M0 28h460" stroke="#8297a9" stroke-dasharray="12 9"/>
     <path d="M8 12l5 4-5 4m0 16 5 4-5 4" stroke="#9daebb" stroke-width="2" fill="none"/>
     ${car(f.blue,16,'#56b2ff')}${car(f.yellow,40,'#ffd568')}${car(ego.s,y,'#ff8a42',ego.signal)}
-    ${ego.contact?`<circle cx="${x(ego.s)}" cy="${y}" r="14" stroke="#ff856d" stroke-width="2" fill="#ff826424"/>`:''}</g>`;
-  }).join('');
+    ${ego.contact?`<circle cx="${x(ego.s)}" cy="${y}" r="14" stroke="#ff856d" stroke-width="2" fill="#ff826424"/>`:''}`;
+  });
   scrub.value=index;
   const stamp=time(f.t);
   box.querySelector('output').textContent=stamp;
-  scrub.setAttribute('aria-valuetext',stamp+'，即时判断'+labels[0].textContent+'，趋势预判'+labels[1].textContent);
+  scrub.setAttribute('aria-valuetext',stamp+'，跟车优先'+f.baseline.label+'，主动超车'+f.current.label);
  }
  scrub.oninput=()=>draw(+scrub.value);
  const [start,key]=box.querySelectorAll('button');
  start.onclick=()=>draw(0);
  key.onclick=()=>draw(frames.indexOf(focus));
- key.textContent=hit?'接触时刻':now?'取消时刻':'左移时刻';
+ key.textContent=hit?'接触时刻':returning?'回右时刻':'对照末帧';
  draw(frames.indexOf(focus));
 }

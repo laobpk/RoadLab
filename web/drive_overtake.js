@@ -32,57 +32,79 @@ export function createPassTrial(trip,options){
   rear.roadS=c.roadS-(far?scenario.space:60);rear.v=far?27:31;
   flow(0,0,c);
  }
- function update(dt,time,ego){
+ function update(dt,time,ego,advance=flow,blue=rear){
   if(far){
-   if(reaction==='far'&&time>=1.4-1e-8)rear.v=Math.min(39.95,rear.v+scenario.accel*dt);
+   if(reaction==='far'&&time>=1.4-1e-8)blue.v=Math.min(39.95,blue.v+scenario.accel*dt);
   }else if(active&&dt>0){
    if(trip.passing.indicator<0)signalled??=time;
    const age=signalled==null?-1:time-signalled-.28;
    if(age>=0){
     const backOff=reaction==='yield'||reaction==='feint'&&age>=1.05;
-    const v=backOff?Math.max(19,rear.v-3*dt):Math.min(41,rear.v+3.6*dt);
-    rear.braking=v<rear.v;rear.v=v;
+    const v=backOff?Math.max(19,blue.v-3*dt):Math.min(41,blue.v+3.6*dt);
+    blue.braking=v<blue.v;blue.v=v;
    }
   }
-  return flow(dt,time,ego);
+  return advance(dt,time,ego);
  }
  // Run an independent ego on exactly the same traffic snapshots. The
  // comparison neither steers live traffic nor supplies planner observations.
  const baseline=active?new RoadTrip(trip.net,34,'highway'):null;
  if(baseline){
-  baseline.passing=createPassing({rearPrediction:false});
+  baseline.passing=createPassing({proactive:false});
   baseline.setup=trip.setup;baseline.terrain=trip.terrain;
   prepare(baseline,options);
  }
- const paired=[],pose=t=>({s:t.car.roadS,r:t.car.roadR,label:t.passing.label||'右道巡航',
+ const pedals=t=>({v:t.car.v,throttle:t.car.throttle,braking:t.car.braking,gear:t.car.driveGear});
+ const paired=[],pose=t=>({s:t.car.roadS,r:t.car.roadR,...pedals(t),label:t.passing.label||'右道巡航',
   phase:t.passing.phase,signal:t.passing.indicator,contact:t.collision});
  const config={...options,...(far?scenario:{}),reaction,duration,model:c.modelId,setup:trip.setup,terrain:trip.terrain,
   near:!active&&!!options.near,fast:active||!!options.fast,profile:{...standard}};
  const events=[],frames=[];
  let i=0,done=null,previous='',everManual=false;
+ let returnBrake=null,oldBrake=null;
+ const peak=(prior,t)=>['signalRight','right','done'].includes(t.passing.phase)?
+  Math.max(prior??0,t.car.braking):prior;
+ function followBaseline(traffic){
+  baseline.wet=trip.wet;baseline.weather=trip.weather;
+  baseline.tick(1/60,traffic,{},config.profile);
+  oldBrake=peak(oldBrake,baseline);
+ }
  function after(){
   i++;const a=trip.passing,phase=trip.auto?a.phase:'manual';
   everManual||=!trip.auto;
+  returnBrake=peak(returnBrake,trip);
   if(previous!==phase){
    previous=phase;
    events.push({t:i/60,phase,label:trip.auto?a.label||'右道巡航':'人工接管',reason:a.reason,trend:a.trend?{...a.trend}:null});
   }
-  if(i%6===0)frames.push({t:i/60,s:c.roadS,r:c.roadR,v:c.v,phase,reason:a.reason,trend:a.trend?{...a.trend}:null,warning:a.warning,reserve:a.reserve?{...a.reserve}:null,front:a.frontGap,rear:a.rearGap,signal:a.indicator,contact:trip.collision});
+  if(i%6===0)frames.push({t:i/60,s:c.roadS,r:c.roadR,...pedals(trip),approach:a.approach?.speed??null,phase,reason:a.reason,trend:a.trend?{...a.trend}:null,warning:a.warning,reserve:a.reserve?{...a.reserve}:null,front:a.frontGap,rear:a.rearGap,signal:a.indicator,contact:trip.collision});
+  // Keep the reference in sync during the live post-roll. Display
+  // only the portion when neither car had finished its pass.
   if(baseline&&!everManual&&!baseline.contacts&&!baseline.passing.completed&&!paired.at(-1)?.current.contact){
-   baseline.wet=trip.wet;baseline.weather=trip.weather;
-   baseline.tick(1/60,initial,{},config.profile);
-   if(i%6===0||baseline.contacts||trip.collision||baseline.passing.completed||a.completed||
-      paired.at(-1)?.current.phase!==phase||paired.at(-1)?.baseline.phase!==baseline.passing.phase)
+   followBaseline(initial);
+   if(!done&&(i%6===0||baseline.contacts||trip.collision||baseline.passing.completed||a.completed||
+      paired.at(-1)?.current.phase!==phase||paired.at(-1)?.baseline.phase!==baseline.passing.phase))
     paired.push({t:i/60,blue:rear.roadS,yellow:initial[0].roadS,current:pose(trip),baseline:pose(baseline)});
   }
   if(a.completed>0)done??=i;
   return i>=duration*60||done!==null&&i-done>=90;
  }
- return {pass:true,initial,mode:'predict',config,update,after,events,
-  finish:()=>({schema:'roadlab.pass.1',config,events,frames,manual:everManual,completed:trip.passing.completed,
-   comparison:baseline&&!everManual?{frames:paired,firstContact:baseline.lastContact?.time??null,
-    completed:baseline.passing.completed,at:baseline.passing.completed?paired.at(-1).t:null}:null,
-   success:done!=null&&!everManual&&!trip.contacts,contacts:trip.contacts,time:i/60,at:done===null?null:done/60})};
+ function finish(){
+  // The 1.16 car can be home before the reference car even signals
+  // right. Continue just the reference on a private copy of the traffic.
+  if(baseline&&!everManual&&!trip.contacts&&!baseline.contacts&&!baseline.passing.completed){
+   const advance=makePassTraffic(road,baseline.car,true);
+   const copy=advance(0,0,baseline.car);
+   copy.forEach((car,j)=>Object.assign(car,initial[j]));
+   for(let j=i;j<duration*60&&!baseline.contacts&&!baseline.passing.completed;j++)
+    followBaseline(update(1/60,j/60,baseline.car,advance,copy[1]));
+  }
+  return {schema:'roadlab.pass.2',config,events,frames,manual:everManual,completed:trip.passing.completed,returnBrake,
+   comparison:baseline&&!everManual?{frames:paired,firstContact:baseline.lastContact?.time??null,returnBrake:oldBrake,
+    completed:baseline.passing.completed,at:baseline.passing.completed?Math.round(baseline.time*60)/60:null}:null,
+   success:done!=null&&!everManual&&!trip.contacts,contacts:trip.contacts,time:i/60,at:done===null?null:done/60};
+ }
+ return {pass:true,initial,mode:'predict',config,update,after,events,finish};
 }
 
 export function createOvertake({start,leave,grip}){
@@ -130,7 +152,7 @@ export function createOvertake({start,leave,grip}){
  const hud=document.createElement('section');hud.id='passHud';hud.className='glass';hud.hidden=true;
  hud.innerHTML=`<div><b></b><small></small></div><strong></strong>
  <canvas width="460" height="126" aria-label="两条车道上的邻车位置，前进方向朝右"></canvas>
- <output></output><small data-ot-reserve hidden></small>
+ <output></output><small data-ot-pedals></small><small data-ot-reserve hidden></small>
  <section data-ot-trend hidden><div></div><span></span><span></span></section>`;
  document.body.append(d,hud);
  const get=n=>d.querySelector('[data-ot-'+n+']'),g=hud.querySelector('canvas').getContext('2d');
@@ -276,6 +298,7 @@ export function createOvertake({start,leave,grip}){
   hud.querySelector('strong').textContent=trip.auto?a.reason||a.warning||(a.indicator<0?'← 左转灯':a.indicator>0?'右转灯 →':a.completed?'已回到右道':'监测相邻车道'):'F 恢复智驾';
   const dist=v=>v==null?'—':Math.round(v)+' m';
   hud.querySelector('output').textContent='目标道　前 '+dist(a.frontGap)+'　后 '+dist(a.rearGap);
+  hud.querySelector('[data-ot-pedals]').textContent='油门 '+Math.round(c.throttle*100)+'%　制动 '+Math.round(c.braking*100)+'%';
   const reserve=hud.querySelector('[data-ot-reserve]');
   reserve.hidden=!trip.auto||a.reserve?.front==null;
   if(!reserve.hidden){

@@ -12,7 +12,7 @@ function launch({model='2025',dir=1,wet=false,space=60,v=31,rearV=31,baseline=fa
  const s=dir>0?road.entry+1275:road.exit-1275,p=road.at(s,6.1*dir);
  Object.assign(c,{x:p.x,y:p.y,z:p.z,roadS:s,roadR:p.r,dir,yaw:p.yaw+(dir<0?Math.PI:0),
   grade:dir*p.grade,v,gear:1});
- if(baseline)trip.passing=createPassing({rearPrediction:false});
+ if(baseline)trip.passing=createPassing({proactive:false});
  resetDynamics(c);trip.wet=wet;trip.navigate(dir>0?34:32);
  const flow=makePassTraffic(road,c,true,82),[lead,rear]=flow(0,0,c),state=trip.passing;
  assert.equal((lead.roadS-s)*dir,82);
@@ -104,13 +104,16 @@ for(const kind of ['press','yield','reverse','close']){
  });
 }
 
+// Freeze the former follow-first decision as the reference. The active
+// car may now clear the gap ahead of this follower instead of waiting.
 function latePush({v=31,space,wet=false,at=1.4,during='signalLeft',accel=3.7}){
- const {c,state,rear,step}=launch({space,v,rearV:27,wet});
+ const {trip,c,state,rear,step}=launch({space,v,rearV:27,wet,baseline:true});
  const start=Math.round(at/dt);
  let cleared=false;
  for(let i=0;i<40*60&&!state.completed;i++){
   if(i===start)assert.equal(state.phase,during);
   step(i>=start?accel:0,39.95);
+  assert.equal(trip.contacts,0);
   if(rear.roadS-c.roadS>30)cleared=true;
   if(!cleared){
    const angle=c.yaw-road.at(c.roadS).yaw;
@@ -180,8 +183,14 @@ test('paired sweep of late accelerations on dry and wet pavement',async()=>{
  const cases=[];
  function simulate(space,accel,wet,baseline){
   const {trip,state,step}=launch({space,wet,rearV:27,baseline});
-  for(let i=0;i<45*60&&!state.completed&&!trip.contacts;i++)step(i>=84?accel:0,39.95);
-  return {contact:!!trip.contacts,completed:!!state.completed,time:Math.round(trip.time*60)/60};
+  let returnBrake=null,closest=Infinity;
+  for(let i=0;i<45*60&&!state.completed&&!trip.contacts;i++){
+   const {gap,distance}=step(i>=84?accel:0,39.95);
+   if(distance>0&&trip.car.roadR<4.6)closest=Math.min(closest,gap);
+   if(['signalRight','right','done'].includes(state.phase))returnBrake=Math.max(returnBrake??0,trip.car.braking);
+  }
+  return {contact:!!trip.contacts,completed:!!state.completed,time:Math.round(trip.time*60)/60,
+   returnBrake,closest:Number.isFinite(closest)?closest:null};
  }
  for(const wet of [false,true])for(const space of [45,52,60,70,80,90,94,100,108,112,120,130,140]){
   for(const accel of [.9,1.1,1.3,1.6,2,2.5,3.5]){
@@ -189,16 +198,18 @@ test('paired sweep of late accelerations on dry and wet pavement',async()=>{
    const row={space,accel,wet,old,current};
    cases.push(row);
    assert.ok(current.completed&&!current.contact,JSON.stringify(row));
+   assert.ok(current.returnBrake!==null&&current.returnBrake<.01,JSON.stringify(row));
+   if(current.closest!==null)assert.ok(current.closest>25,JSON.stringify(row));
   }
  }
  assert.equal(cases.length,182);
  for(const group of ['dry','wet','all']){
   const rows=cases.filter(c=>group==='all'||c.wet===(group==='wet'));
   const matched=rows.filter(c=>!c.old.contact&&c.old.completed);
-  const deltas=matched.map(c=>c.current.time-c.old.time);
+  const deltas=matched.map(c=>c.old.time-c.current.time);
   const mean=deltas.reduce((a,b)=>a+b,0)/deltas.length;
   console.log(group,JSON.stringify({n:rows.length,baselineContacts:rows.filter(c=>c.old.contact).length,
-   matched:deltas.length,meanDelta:mean,minDelta:Math.min(...deltas),maxDelta:Math.max(...deltas),
+   matched:deltas.length,meanSaved:mean,minDelta:Math.min(...deltas),maxDelta:Math.max(...deltas),
    maxCompletion:Math.max(...rows.map(c=>c.current.time))}));
  }
  if(process.argv.includes('--report')){

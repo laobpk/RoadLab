@@ -24,14 +24,20 @@ export function createObserver(){
    // steering through a bend nor moving our own car is a turn signal.
    if(!track||time-track.time>.18||time<=track.time||abs(position-track.position)>.9||
       abs(a.roadS-track.s)>max(2,55*(time-track.time))){
-    track={side:sign(n.r),anchor:position,lat:0,s:a.roadS,position,time,latched:false,seen:false};
+    track={side:sign(n.r),anchor:position,lat:0,speed:a.v,decel:0,s:a.roadS,position,time,latched:false,seen:false};
     tracks.set(a.id,track);
    }else{
     const dt=time-track.time;
+    // Keep longitudinal evidence even when the vehicle has never
+    // changed lanes. Discard speed steps inconsistent with this track.
+    const braking=(track.speed-a.v)/dt;
+    track.decel=abs(braking)>14?0:track.decel+(max(0,braking)-track.decel)*(1-exp(-dt/.055));
+    track.speed=a.v;
     const rate=(position-track.position)/dt;
     track.lat+=(rate-track.lat)*(1-exp(-dt/.105));
     track.position=position;track.time=time;track.s=a.roadS;
    }
+   n.decel=track.decel;
    const side=track.side,range=abs(n.r),outside=range>=2.05;
    if(outside&&!track.latched&&range>=2.8){
     if(side*n.r<0){track.side=sign(n.r);track.anchor=position;track.seen=false;continue}

@@ -73,12 +73,22 @@ for(const model of ['2025','2027'])for(const wet of [false,true]){
    assert.equal(r.config.model,model);
    const {frames,firstContact}=r.comparison;
    const cut=r.events.find(e=>e.phase==='waiting'&&e.trend?.block);
-   const initial=frames.slice(0,5);
-   for(const f of initial)assert.deepEqual(f.current,f.baseline);
-   if(['steady','yield'].includes(reaction)){
+   assert.equal(firstContact,null);
+   assert.ok(r.comparison.completed===1&&r.comparison.returnBrake>.4&&r.returnBrake===0);
+   assert.ok(frames.every(f=>Number.isFinite(f.current.throttle)&&Number.isFinite(f.baseline.braking)));
+   assert.ok(Math.abs(frames.at(-1).t-Math.min(r.at,r.comparison.at))<1e-6);
+   if(['steady','yield'].includes(reaction)||reaction==='far'&&!wet){
     assert.equal(cut,undefined);
-    assert.ok(frames.every(f=>f.current.s===f.baseline.s&&f.current.r===f.baseline.r));
-    assert.equal(r.comparison.completed,1);
+    if(reaction!=='yield'){
+     const move=r.events.find(e=>e.phase==='left');
+     assert.ok(move.t>=1.88&&move.t<1.91);
+     assert.ok(r.frames.filter(f=>f.t<=move.t).every(f=>f.braking===0));
+     if(!wet){
+      assert.ok(Math.max(...r.frames.filter(f=>f.t<move.t).map(f=>f.throttle))>(model==='2025'?.95:.85));
+      assert.ok(r.frames.find(f=>f.t>=move.t).v*3.6>119);
+      assert.ok(r.at<15);
+     }
+    }
    }else{
     assert.ok(cut&&cut.trend.forecast<0&&cut.trend.margin>0);
     const blink=r.events.filter(e=>e.phase==='signalLeft');
@@ -88,10 +98,10 @@ for(const model of ['2025','2027'])for(const wet of [false,true]){
     assert.deepEqual(r.log.find(e=>e.rear)?.rear,cut.trend);
    }
    if(reaction==='far'&&!wet){
-    assert.ok(firstContact>10&&firstContact<14);
-    assert.ok(frames.at(-1).baseline.contact&&!frames.at(-1).current.contact);
-    assert.ok(Math.abs(frames.at(-1).t-firstContact)<1e-6);
-   }else assert.equal(firstContact,null);
+    assert.ok(r.comparison.at-r.at>13);
+    assert.ok(r.frames.every(f=>f.braking===0));
+    assert.ok(frames.some(f=>f.current.phase==='right'&&f.baseline.phase!=='right'));
+   }
   }
   // The planner cannot infer the selected scenario before a car responds.
   const until=(key,t)=>reports[key].frames.filter(p=>p.t<=t);
@@ -100,12 +110,13 @@ for(const model of ['2025','2027'])for(const wet of [false,true]){
   assert.deepEqual(until('press',1.8),until('feint',1.8));
  });
 }
-test('replay a matrix point where the old strategy finishes sooner',()=>{
+test('continue the reference car after the common recording ends',()=>{
  const r=run('2025',true,'far',false,{space:112,accel:.9});
- const cancel=r.events.find(e=>e.phase==='cancel');
- assert.ok(cancel.trend.block&&cancel.trend.margin>0);
  assert.ok(r.success&&r.comparison.completed&&!r.comparison.firstContact);
- assert.ok(Math.abs(r.at-r.comparison.at-15.55)<.01);
+ assert.ok(r.comparison.frames.some(f=>f.baseline.phase==='cancel'));
+ assert.equal(r.comparison.frames.at(-1).t,r.at);
+ assert.ok(Math.abs(r.comparison.at-36.73333)<.01&&r.at<17);
+ assert.ok(r.comparison.returnBrake>.45&&r.returnBrake===0);
 });
 test('no counterfactual verdict on manual intervention or classic trials',()=>{
  const manual=run('2025',false,'far',true);

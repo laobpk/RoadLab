@@ -14,7 +14,7 @@ def run(browser, offline=False):
     page.on('console', lambda msg: errors.append(msg.text[:400]) if msg.type == 'error' else None)
     page.add_init_script("Object.defineProperty(navigator,'getGamepads',{value:()=>[]})")
     base = OUTPUT.as_uri() if offline else URL + '/drive.html'
-    page.goto(base+'?v=115&reaction=far#passing')
+    page.goto(base+'?v=116&reaction=far#passing')
     panel = page.locator('#passLab')
     panel.wait_for()
     field = page.locator('[data-ot-reaction]')
@@ -34,12 +34,13 @@ def run(browser, offline=False):
     data = json.loads(dl.value.path().read_bytes())
     assert data['success'] and not data['contacts'] and data['config']['reaction'] == 'far'
     comp = data['comparison']
-    assert comp['firstContact'] and comp['frames'][-1]['baseline']['contact']
-    assert not comp['frames'][-1]['current']['contact']
-    assert f"{comp['firstContact']:.2f} s" in page.inner_text('[data-ot-compare]')
-    assert '接触' in page.inner_text('[data-ot-compare]')
+    assert not comp['firstContact'] and comp['completed'] and data['returnBrake'] == 0
+    assert data['at'] < 15 and comp['at'] > 30 and comp['returnBrake'] > .45
+    assert page.inner_text('[data-ot-run="current"] [data-ot-peak]') == '0%'
+    assert '回右时刻' in page.inner_text('[data-ot-compare]')
+    assert max(f['throttle'] for f in data['frames'] if f['t'] < 1.8) > .9
     event = data['events'][2]
-    assert event['trend']['block'] and event['phase'] == 'waiting'
+    assert event['phase'] == 'left'
     assert f"{event['t']:.2f} s" in page.inner_text('[data-ot-reading]')
     if not offline:
         (OUT/'far.json').write_text(json.dumps(data, ensure_ascii=False), encoding='utf8')
@@ -48,7 +49,7 @@ def run(browser, offline=False):
     page.click('[data-ot-compare] button:first-child')
     assert '0.02 s' in page.inner_text('[data-ot-compare]')
     page.locator('[data-ot-compare] input').press('End')
-    assert f"{comp['firstContact']:.2f} s" in page.inner_text('[data-ot-compare]')
+    assert f"{data['at']:.2f} s" in page.inner_text('[data-ot-compare] output')
     page.locator('[data-ot-scrub]').press('Home')
     assert '0.10 s' in page.inner_text('[data-ot-reading]')
     page.locator('[data-ot-scrub]').press('End')
@@ -67,10 +68,10 @@ def run(browser, offline=False):
     page.wait_for_selector('[data-ot-trend]:visible')
     page.locator('#rate').evaluate("r=>r.value='4'")
     page.wait_for_selector('[data-ot-compare]:visible', timeout=45000)
-    assert '两组决策一致' in page.inner_text('[data-ot-compare]')
+    assert '回右制动峰值' in page.inner_text('[data-ot-compare]')
     assert '取消' not in page.inner_text('[data-ot-decision]')
-    # The slowest matched point in the sweep starts canceling after lateral motion.
-    page.goto(base+'?v=115&reaction=far&space=112&accel=0.9&wet=1#passing')
+    # The follow-first baseline backs out here after the first steering input.
+    page.goto(base+'?v=116&reaction=far&space=112&accel=0.9&wet=1#passing')
     panel.wait_for()
     assert page.input_value('[data-ot-space]') == '112'
     assert page.input_value('[data-ot-accel]') == '0.9' and page.is_checked('[data-ot-wet]')
@@ -78,8 +79,8 @@ def run(browser, offline=False):
     page.wait_for_selector('[data-ot-trend]:visible')
     page.locator('#rate').evaluate("r=>r.value='4'")
     page.wait_for_selector('[data-ot-compare]:visible', timeout=60000)
-    assert '撤回左移' in page.inner_text('[data-ot-decision]')
-    assert '15.55' in page.inner_text('[data-ot-compare]')
+    assert '开始左移' in page.inner_text('[data-ot-decision]')
+    assert '36.73 s' in page.inner_text('[data-ot-compare]')
     if not offline:
         panel.screenshot(path=OUT/'cost.jpg', quality=96)
     assert not errors, errors

@@ -337,7 +337,9 @@ export class RoadTrip{
    }
    let target=limit*profile.cruise;
    action=active?t.action==='right'?'右转':'左转':shiftNow?shiftNow.kind||'导航变道':this.passing.label||'巡航';
-   let bound=profile.accel,emergency=false;
+   const approach=this.passing.approach;
+   const power=approach?Math.min(5,2*profile.accel):profile.accel;
+   let bound=power,emergency=false,urgentStop=false;
    const slow=(speed,why)=>{
     if(speed<target){target=Math.max(0,speed);action=why}
    };
@@ -350,6 +352,7 @@ export class RoadTrip{
    const turn=t.action==='left'||t.action==='right';
    if(regional)preview(this,nav,v,profile,slow);
    slow(this.passing.cap,'等待回归');
+   if(approach)slow(approach.speed,this.passing.label);
    if(turn){
     const curve=(t.action==='right'?4.2:5.6)*profile.corner;
     slow(Math.sqrt(curve*curve+Math.max(0,t.s-s-5)*profile.brake*1.42),active?'路口转向':'弯前减速');
@@ -376,6 +379,23 @@ export class RoadTrip{
      const same=Math.abs(r)<2.05||this.passing.to!=null&&Math.abs(o.roadR*c.dir-this.passing.to)<2.05;
      const joining=merge&&Math.abs(o.roadR*c.dir-merge.to)<1.65;
      const cut=a.intrusion;
+     // A braking leader can run out of stopping distance well before
+     // the ordinary short-gap trigger. Include actuator response and
+     // only credit the distance it can cover at its observed deceleration.
+     if(this.passing.proactive&&same&&dz>0&&along<.2&&v<2&&clear<5){
+      // Hold at a stopped leader rather than pulsing the service brake
+      // as the normal follow target tries to close the last metre.
+      slow(0,'跟车停车');
+     }else if(this.passing.proactive&&same&&dz>0&&v>along&&(a.decel>2||along<.2)){
+      const braking=Math.min(this.wet?6:9,Math.max(3,(a.decel||0)*1.12));
+      const available=clear-3.5+along*along/(2*braking);
+      if(available<v*.3+v*v/(2*5.6)){
+       emergency=true;
+       // Preserve steering authority during lateral motion. For an
+       // imminent straight-line stop, request full dry braking instead.
+       urgentStop||=!this.wet&&this.passing.to==null&&available<v*.34+v*v/(2*7.6);
+      }
+     }
      if(cut&&!joining&&(!merge||cut.entered)){
       // Preserve emergency limits for a genuinely occupied corridor.
       if(cut.entered&&(clear<1.8+Math.max(0,v-along)*.52||
@@ -396,7 +416,7 @@ export class RoadTrip{
      }
      if(dz>0&&(same||joining&&merge.s-s<v*1.7)){
       const desired=along+(clear-2.6-v*profile.headway)*.48;
-      slow(Math.min(Math.max(0,desired),Math.sqrt(Math.max(0,along**2+2*profile.brake*(clear-2.6)))),
+      if(!approach||approach.id!==o.id)slow(Math.min(Math.max(0,desired),Math.sqrt(Math.max(0,along**2+2*profile.brake*(clear-2.6)))),
        same?'跟车':'合流让行');
       if(clear<1.8+Math.max(0,v-along)*.52)emergency=true;
      }
@@ -458,8 +478,9 @@ export class RoadTrip{
     this.arrived=true;
    }
    if(this.arrived){target=0;action='已到达';steer=0}
-   cmd=clamp(Math.min((target-v)*1.85,bound),-Math.max(profile.brake+1,5.2),profile.accel);
-   if(emergency||this.arrived){cmd=-8;if(!this.arrived)action='紧急制动'}
+   const gain=approach&&target>v?3:1.85;
+   cmd=clamp(Math.min((target-v)*gain,bound),-Math.max(profile.brake+1,5.2),power);
+   if(emergency||this.arrived){cmd=urgentStop?-9.5:-8;if(!this.arrived)action='紧急制动'}
    this.target=target;
   }else{
    const parked=remain<6&&Math.abs(c.v)<.5&&dist(c,route.points.at(-1))<6;

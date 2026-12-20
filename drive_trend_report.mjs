@@ -40,7 +40,8 @@ h3{font-size:14px;font-weight:500;color:var(--muted)}
 #slow:hover{text-decoration-color:currentColor}
 .bar{gap:3px;margin:10px 0 6px;height:9px;overflow:hidden;border-radius:4px}
 .bar i{height:100%}
-.sameBg{background:#65d8cb}.briefBg{background:#84b8f8}.delayBg{background:#ffb359}
+.sameBg{background:#8397a5}.briefBg{background:#84b8f8}.delayBg{background:#ffb359}
+.gainBg{background:#2faba6}.quickBg{background:#79f3d4}
 .caption{font-size:12px;color:var(--muted);flex-wrap:wrap;gap:2px 8px}
 .caption span{white-space:nowrap}
 .caption b{font-size:13px;color:white}
@@ -61,8 +62,10 @@ article,aside{padding:19px 22px}
 .cell:focus-visible{outline-color:#a2f6ff}
 .hit{background:#873d4b;color:#ffd2ce}
 .alert{background:#ff7e7e;color:#1c1025}
-.same{background:#195051;color:#80e5d3}
+.same{background:#314356;color:#d3e3f7}
 .brief{background:#235889;color:#c8e7ff}
+.gain{background:#165555;color:#80e5d3}
+.quick{background:#58cdb2;color:#063438}
 .delay{background:#ab622c;color:#fff0b9}
 .other{background:#475765;color:#ddd}
 .key{font-size:12px;gap:6px 16px;flex-wrap:wrap;color:var(--muted);margin-top:14px}
@@ -74,6 +77,7 @@ aside{background:linear-gradient(145deg,#193143,#101f2e 62%);display:flex;flex-d
 #conditions span{font-size:13px;font-weight:400;color:var(--muted)}
 .outcome{padding:12px 0;border-top:1px solid #385064}
 .outcome small{display:block;color:var(--muted);margin-top:1px;font-size:12px}
+.outcome small b{color:#eef6ff;font-weight:600}
 .outcome strong{font-size:19px;white-space:nowrap}
 #remark{color:#c2d4e0;background:#07182680;border-radius:10px;padding:10px 12px;font-size:13px;margin:6px 0 15px}
 #run{display:flex;justify-content:space-between;background:var(--mint);color:#0c292c;font-weight:700;padding:11px 16px;border-radius:10px;margin-top:auto}
@@ -106,11 +110,11 @@ footer b{color:#d5e1ec;margin-right:8px}
 </head>
 <body><main>
 <header><div class="brand"><svg width="25" height="24" viewBox="0 0 25 24" aria-hidden="true"><path fill="#79f3d4" d="M9 1h2L6 23H0zm5 0h2l9 22h-6zM12 2h1v5h-1zm0 8h1v5h-1zm0 8h1v5h-1z"/></svg>RoadLab<span>高速超车对照</span></div><div id="total"></div></header>
-<h1>后车突然加速，预判要多花多久？</h1>
+<h1>左后车加速时，主动超车能节省多少时间？</h1>
 <section class="stats" aria-label="干湿地总体结果">
- <div><h3>模拟接触　旧策略 → 新策略</h3><div class="numbers" id="contacts"></div></div>
- <div class="cost"><h3 id="pairs"></h3><div class="numbers"><b id="avg"></b><small>平均</small><button id="slow" title="查看耗时增加最多的工况"></button></div></div>
- <div class="distribution"><h3>额外用时分布</h3><div class="bar" id="bar"></div><div class="caption" id="counts"></div></div>
+ <div><h3>回右制动　跟车优先 → 主动超车</h3><div class="numbers" id="brakes"></div></div>
+ <div class="cost"><h3 id="pairs"></h3><div class="numbers"><b id="avg"></b><small>平均</small><button id="slow" title="查看节省时间最多的工况"></button></div></div>
+ <div class="distribution"><h3>主动超车用时变化</h3><div class="bar" id="bar"></div><div class="caption" id="counts"></div></div>
 </section>
 <div class="content">
  <article>
@@ -122,14 +126,15 @@ footer b{color:#d5e1ec;margin-right:8px}
  <aside aria-live="polite">
   <div class="row"><h2>同场对照</h2><span id="road"></span></div>
   <div id="conditions"></div>
-  <div class="outcome row"><div>旧策略<small>按当前间距和车速判断</small></div><strong id="old"></strong></div>
-  <div class="outcome row"><div>新策略<small>加入后车加速趋势预判</small></div><strong id="current"></strong></div>
+  <div class="outcome row"><div>跟车优先 · 1.15<small>回右制动峰值 <b id="oldPeak"></b></small></div><strong id="old"></strong></div>
+  <div class="outcome row"><div>主动超车 · 1.16<small>回右制动峰值 <b id="currentPeak"></b></small></div><strong id="current"></strong></div>
   <p id="remark"></p>
   <a id="run" target="_blank" rel="noopener noreferrer">在本机 RoadLab 重跑<span>↗</span></a>
  </aside>
 </div>
-<footer><b>仿真条件</b>左后车初速约 97 km/h，从第 1.4 秒起按所选加速度提速，最高约 144 km/h。两种策略分别运行至完成超车、发生接触或达到 45 秒。<br>
-<b>读图说明</b>每格代表一次成对仿真，接触时刻与完成用时分开记录。样本按参数组合选取，接触占比不能代表真实道路风险。重跑需本机服务在线。</footer>
+<footer><b>仿真条件</b>左后车初速约 97 km/h，从第 1.4 秒起按所选加速度提速，最高约 144 km/h。每组分别运行至完成超车、发生接触或达到 45 秒。<br>
+<b>统计口径</b>回右制动统计从打右灯到完成变道期间制动峰值超过 1% 的场次，分母为有回右记录的场次。用时仅比较双方都无接触完成的工况。<br>
+<b>模拟接触</b><span id="contacts"></span>。样本按参数组合选取，接触占比不能代表真实道路风险。重跑需本机服务在线。</footer>
 </main><script>(${viewer.toString()})(...${json})</script></body>
 </html>`;
 }
@@ -139,33 +144,40 @@ function viewer(cases,baseUrl){
  const $=id=>document.getElementById(id);
  const hit=(rows,key)=>rows.filter(c=>c[key].contact).length;
  const paired=c=>[c.old,c.current].every(p=>p.completed&&!p.contact);
- const delta=c=>c.current.time-c.old.time;
+ const delta=c=>c.old.time-c.current.time;
  const pairs=cases.filter(paired),max=pairs.reduce((m,c)=>!m||delta(c)>delta(m)?c:m,null);
  const mean=pairs.reduce((s,c)=>s+delta(c),0)/pairs.length;
  const spaces=[...new Set(cases.map(c=>c.space))].sort((a,b)=>a-b);
  const accels=[...new Set(cases.map(c=>c.accel))].sort((a,b)=>b-a);
- const signed=s=>(s>0?'+':'')+s.toFixed(2)+' s';
+ const difference=s=>s===0?'用时相同':(s>0?'节省 ':'多用 ')+Math.abs(s).toFixed(2)+' s';
+ const peak=v=>!Number.isFinite(v)?'—':v===0?'0%':v<.001?'<0.1%':(v*100).toFixed(1)+'%';
+ function braking(key,colour){
+  const runs=cases.map(c=>c[key].returnBrake).filter(Number.isFinite);
+  const count=runs.filter(b=>b>.01).length;
+  return runs.length?`<b id="${key}Brakes" class="${colour}">${count}<small> / ${runs.length}</small></b>`:'<b>—</b>';
+ }
  $('total').textContent=cases.length+' 组模拟　/　干地 + 湿地';
- $('contacts').innerHTML=`<b class="red">${hit(cases,'old')}<small> / ${cases.length}</small></b><i>→</i><b class="mint">${hit(cases,'current')}<small> / ${cases.length}</small></b>`;
- $('pairs').textContent='双方都完成的 '+pairs.length+' 组';
+ $('brakes').innerHTML=braking('old','amber')+'<i>→</i>'+braking('current','mint');
+ $('contacts').textContent=`跟车优先 ${hit(cases,'old')} 组，主动超车 ${hit(cases,'current')} 组`;
+ $('pairs').textContent='主动超车节省时间 · '+pairs.length+' 组配对';
  $('avg').textContent=max?mean.toFixed(2)+' s':'—';
- $('slow').innerHTML=max?`<b>${delta(max).toFixed(2)} s</b> <small>最大 ↗</small>`:'';
- $('slow').disabled=!max;
+ $('slow').hidden=!max||delta(max)<=0;
+ if(!$('slow').hidden)$('slow').innerHTML=`<b>${delta(max).toFixed(2)} s</b> <small>最大 ↗</small>`;
  const category=c=>c.current.contact?'alert':c.old.contact?'hit':!paired(c)?'other':
-  delta(c)===0?'same':delta(c)<=.1?'brief':'delay';
+  delta(c)<0?'delay':delta(c)===0?'same':delta(c)<.1?'brief':delta(c)<5?'gain':'quick';
  const keys={
-  hit:['×','仅旧策略接触'],alert:['!','新策略接触'],same:['=','用时相同'],
-  brief:['≈','多用 ≤ 0.1 s'],delay:['+','多用 > 0.1 s'],other:['—','未完成']
+  quick:['»','省 ≥ 5 s'],gain:['›','省 0.1 至不足 5 s'],brief:['≈','省 < 0.1 s'],
+  same:['=','用时相同'],delay:['+','耗时增加'],hit:['×','仅跟车优先接触'],
+  alert:['!','主动超车接触'],other:['—','未完成']
  };
- if(pairs.some(c=>delta(c)<0))keys.brief[1]='快于旧策略或多用 ≤ 0.1 s';
  for(const [key,[symbol,label]] of Object.entries(keys)){
   const rows=cases.filter(c=>category(c)===key),n=rows.length;
   if(!n)continue;
   $('key').insertAdjacentHTML('beforeend',`<span><b class="${key}">${symbol}</b>${label}</span>`);
-  if(!['same','brief','delay'].includes(key))continue;
+  if(!paired(rows[0]))continue;
   $('bar').insertAdjacentHTML('beforeend',`<i class="${key}Bg" style="flex:${n}"></i>`);
-  const times=rows.map(delta),lo=Math.min(...times).toFixed(2),hi=Math.max(...times).toFixed(2);
-  const text=key==='same'||Math.min(...times)<0?label:'多 '+(lo===hi?lo:lo+'–'+hi)+' s';
+  const times=rows.map(c=>Math.abs(delta(c))),lo=Math.min(...times).toFixed(2),hi=Math.max(...times).toFixed(2);
+  const text=key==='same'?label:(key==='delay'?'多 ':'省 ')+(lo===hi?lo:lo+'–'+hi)+' s';
   $('counts').insertAdjacentHTML('beforeend',`<span><i class="${key}Bg"></i>${text} <b>${n}</b></span>`);
  }
  const grid=$('grid');
@@ -197,7 +209,7 @@ function viewer(cases,baseUrl){
    missing.delete(button);
    button.className='cell '+kind;
    button.disabled=false;button.textContent=keys[kind][0];
-   button.title=r.space+' m · '+r.accel+' m/s² · '+keys[kind][1]+(paired(r)?' '+signed(delta(r)):'');
+   button.title=r.space+' m · '+r.accel+' m/s² · '+(paired(r)?difference(delta(r)):keys[kind][1]);
    button.setAttribute('aria-label',button.title);
    button.setAttribute('aria-pressed',r===c);
    button.onclick=()=>choose(r);
@@ -212,11 +224,12 @@ function viewer(cases,baseUrl){
    const p=c[v];
    $(v).className=p.contact?'red':p.completed?'mint':'amber';
    $(v).textContent=p.time.toFixed(2)+' s '+(p.contact?'接触':p.completed?'完成':'未完成');
+   $(v+'Peak').textContent=peak(p.returnBrake);
   }
-  $('remark').textContent=paired(c)?delta(c)===0?'两种策略都完成了超车，用时相同。':
-   '两种策略都完成了超车，新策略'+(delta(c)<0?'快了 ':'多用 ')+Math.abs(delta(c)).toFixed(2)+' 秒。':
-   c.old.contact&&!c.current.contact&&c.current.completed?'旧策略发生接触，新策略完成超车。这组只比较结果，不计入用时统计。':'至少一方未能无接触完成超车，这组不计入用时统计。';
-  $('run').href=baseUrl+'?v=115&reaction=far&space='+c.space+'&accel='+c.accel+'&wet='+(c.wet?1:0)+'#passing';
+  $('remark').textContent=paired(c)?delta(c)===0?'两组均完成超车，用时相同。':
+   '两组均完成超车，主动超车'+difference(delta(c))+'。':
+   '至少一组发生接触或未能完成超车，本工况不计入用时统计。';
+  $('run').href=baseUrl+'?v=116&reaction=far&space='+c.space+'&accel='+c.accel+'&wet='+(c.wet?1:0)+'#passing';
  }
  for(const wet of [false,true]){
   const button=$(wet?'wet':'dry'),rows=cases.filter(c=>c.wet===wet);
@@ -224,5 +237,5 @@ function viewer(cases,baseUrl){
   button.onclick=()=>choose(rows.find(c=>c.space===selected.space&&c.accel===selected.accel)||rows[0]);
  }
  $('slow').onclick=()=>choose(max);
- choose(cases.find(c=>c.old.contact&&!c.wet&&c.space===100&&c.accel===3.5)||cases.find(c=>c.old.contact)||cases[0]);
+ choose(cases.find(c=>!c.wet&&c.space===100&&c.accel===3.5)||cases[0]);
 }
