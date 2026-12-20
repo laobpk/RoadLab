@@ -81,8 +81,12 @@ kbd{padding:2px 5px;border:1px solid #ffffff52;background:#0e172c25;border-radiu
 .speed{text-align:center}
 #speed{font:italic 700 61px/.95 "Segoe UI",sans-serif;letter-spacing:-4px;font-variant-numeric:tabular-nums}
 .speed small{padding-left:8px}
-.meter{margin:16px 0 11px;background:#ffffff24;height:5px;border-radius:8px;overflow:hidden}
-#power{display:block;background:var(--a);height:100%}
+.meter{margin:10px 0 7px;display:flex;align-items:center;gap:7px;color:#c0d2e1;font-size:12px;line-height:15px;font-variant-numeric:tabular-nums}
+#pedals[data-mode=gas]{color:var(--a)}
+#pedals[data-mode=brake]{color:#ff9e76}
+#pedalState{width:5em;white-space:nowrap}
+.pedalTrack{flex:1;background:#ffffff24;height:5px;border-radius:8px;overflow:hidden}
+#power{display:block;background:currentColor;height:100%;width:0}
 #dash .row:last-child,.keys{font-size:12px;color:#cbd8e5}
 #commands,#message{left:50%;transform:translateX(-50%);text-align:center}
 #commands{padding:10px}
@@ -166,7 +170,10 @@ kbd{padding:2px 5px;border:1px solid #ffffff52;background:#0e172c25;border-radiu
  body:has(#sightChoices:not([hidden])) #dash{bottom:171px}
 }
 #dctInfo:not([hidden]){display:flex;justify-content:space-between;margin-top:9px;color:#a8bdcb;font:13px Consolas,monospace}
-#dctInfo:not([hidden])+.meter{margin-top:7px}
+#dctInfo:not([hidden])+.meter{margin-top:3px;margin-bottom:5px}
+@media(max-width:780px){
+ #dash .meter,#dctInfo:not([hidden])+.meter{margin:2px 0 0;gap:4px;font-size:10px;line-height:12px}
+}
 #rpm{color:#ffb371}
 #options .mixLine{gap:12px;font-size:13px;color:#d9e9f7}
 #soundVolume{flex:1;min-width:0;accent-color:#79e1c4}

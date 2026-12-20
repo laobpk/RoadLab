@@ -34,10 +34,12 @@ def run(browser, offline):
         assert d['vehicle']['id'] == '2025' and d['vehicle']['serviceDescription'] == '93Y'
         assert d['contacts'] == 0 and d['redCrossings'] == 0
         assert all(row[d['columns'].index('styleContext')] == 'trial' for row in d['ticks'])
-        return [row[d['columns'].index('conditions')] for row in d['ticks']]
+        brake = d['chassis']['columns'].index('braking')
+        return [dict(row[d['columns'].index('conditions')], brake=forces[brake])
+                for row,forces in zip(d['ticks'],d['chassis']['ticks'])]
 
     try:
-        page.goto(url+'?v=119#margin')
+        page.goto(url+'?v=120#margin')
         page.wait_for_selector('#marginLab:visible')
         capture('comparison')
         print(text('#mgResults'), flush=True)
@@ -60,12 +62,14 @@ def run(browser, offline):
             assert page.locator('#marginLab').evaluate('e=>e.scrollWidth<=e.clientWidth+1'), w
         click('#mgRunB')
         page.wait_for_selector('#marginHud:visible')
+        page.wait_for_selector('#pedals[data-mode="lift"]')
         page.locator('#rate').evaluate("e=>e.value='4'")
         page.wait_for_selector('#speed:text-is("103")')
         capture('dry')
         frames = export()
         assert frames[-1]['margin']['basis'] == 'unknown' and frames[-1]['margin']['eye'] is None
         assert frames[-1]['headway'] > 1.9
+        assert max(f['brake'] for f in frames) < 1e-6 and any(f['coastRequested'] for f in frames)
         click('#marginHud')
         click('#mgRunA')
         page.wait_for_selector('#marginBasis:text("干地参考")')
@@ -80,6 +84,8 @@ def run(browser, offline):
             capture(sky)
         frames = export()
         assert any(f['margin']['eye']['valid'] for f in frames)
+        assert max(f['brake'] for f in frames if f['name'] in ('damp','rain')) < 1e-6
+        assert .01 < max(f['brake'] for f in frames if f['name']=='storm') < .06
         assert any(f['margin']['eye']['water']>.55 and f['hold'] for f in frames if f['name']=='water')
         assert max(f['margin']['eye']['severity'] for f in frames if f['name']=='water')>.65
         assert all(f['cruise'] <= f['margin']['pace']+1e-6 for f in frames)

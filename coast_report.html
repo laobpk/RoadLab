@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RoadLab · 历史减速对照</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0a131e;color:#f1f6fa;font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1130px;margin:auto;padding:34px 32px}
+header,.row,.modes,.key,footer,.toggle{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row,footer{justify-content:space-between}
+header{color:#70efd4;font-weight:650;letter-spacing:2px}
+header span{color:#99b1c4;letter-spacing:.3px;font-weight:400}
+h1{font-size:30px;margin:6px 0 0;letter-spacing:.5px}
+h2{font-size:17px;line-height:1.3;margin:0}p{color:#aec2d1;margin:5px 0}
+button{font:inherit;cursor:pointer;background:none;border:0;color:inherit;border-radius:6px;padding:5px 11px}
+.toggle{border:1px solid #315164;border-radius:9px;background:#09141e;gap:0;padding:3px;font-size:13px;color:#adbeca}
+button[aria-pressed=true]{background:#1a4746;color:#91ffe4}
+button:focus-visible{outline:2px solid #86f2e2}
+button:hover{background:#223849}
+.modes{margin:21px 0 15px;justify-content:space-between}
+.layout{display:grid;grid-template-columns:1.95fr 1fr;gap:16px}
+article,aside{border-radius:16px;background:#101f2c;border:1px solid #263848;padding:21px;min-width:0}
+aside{background:linear-gradient(140deg,#172f39,#0f1c28);display:flex;flex-direction:column}
+.key{font-size:12px;color:#bfccdb}.key i{display:inline-block;width:9px;height:9px;background:#60efcd;border-radius:50%;margin:0 6px 0 0}
+.key span+span i{background:#ffb768;width:15px;height:3px;vertical-align:middle}
+#graph{display:block;width:100%;margin:10px 0 0}
+svg text{fill:#9db1c5;font-size:12px;font-family:inherit}
+svg .axis{stroke:#2b4050;stroke-dasharray:3 4}
+svg .hot{fill:#5fe8c412;stroke:#58efc84d}
+svg .points{fill:#67eede;fill-opacity:.5}
+svg .hit{cursor:pointer;fill:transparent}
+#total,#n,small,footer{color:#a0b8c8;font-size:12px}
+#pick{margin:13px 0 5px;color:#a8c7d6;font-size:13px}
+.value{font:700 43px/1.3 "Segoe UI",sans-serif;letter-spacing:-1px;color:#69eacf}
+#model{color:#ffbd75}
+aside small{margin-left:7px}
+#iqr,#imu{margin:0;font-size:13px}
+#compare{margin:14px 0 3px;border-top:1px solid #36515d;padding-top:11px;color:#bed4e4}
+#delta{margin:10px 0 0;color:#d8e7ef;font-size:13px}
+#bands{display:flex;gap:5px;flex-wrap:wrap}
+#bands button{border:1px solid #365061;font-size:12px;padding:4px 7px}
+section{padding:16px 2px;margin-top:8px;border-bottom:1px solid #263645}
+section b{color:#ffce91}section p{margin:3px 0;line-height:1.85}
+footer{padding:15px 0}
+@media(max-width:820px){.layout{grid-template-columns:1fr}main{padding:20px 14px}article,aside{padding:14px}h1{font-size:23px}svg text{font-size:15px}#graph{min-height:185px}}
+</style>
+<main>
+<header>ROADLAB　/　1.20<span>ADAS Recorder　·　领克 03　·　本地分析</span></header>
+<h1>松油后，车速会掉多少？</h1>
+<p>对照历史中的平稳减速片段与模拟车完全松油后的速度变化。横轴按起始车速分组。</p>
+<div class="modes">
+ <div class="row">观察窗口<div class="toggle" id="window"><button>5 秒</button><button>6 秒</button><button>7 秒</button></div></div>
+ <div class="row">模拟坡度<div class="toggle" id="grade"><button>下坡 1%</button><button>平路</button><button>上坡 1%</button></div></div>
+</div>
+<div class="layout">
+<article><div class="row"><h2 id="measure"></h2><div class="key"><span><i></i>GPS 候选片段</span><span><i></i>模拟中位数</span></div></div>
+<svg id="graph" viewBox="0 0 600 300" role="img" aria-label="各起始速度组的历史降速散点和模拟中位数"></svg>
+<div class="row"><small>起始车速 · km/h</small><span id="total"></span></div>
+<div id="bands" style="margin-top:10px" role="group" aria-label="选择起始车速组"></div>
+</article>
+<aside aria-live="polite">
+<div class="row"><h2 id="chosen"></h2><span id="n"></span></div>
+<div id="pick">历史候选 · GPS 降速中位数</div>
+<div><span class="value" id="gps"></span><small>km/h</small></div>
+<p id="iqr"></p><p id="imu"></p>
+<div id="compare"></div>
+<div><span class="value" id="model"></span><small>km/h</small></div>
+<p id="delta"></p></aside>
+</div>
+<section><b>为什么不能直接按这些点标定阻力？</b>
+<p>手机记录了速度和惯性变化，缺少油门、制动、挡位与可靠坡度。青点可能混有带油滑行和轻刹，筛选也偏向平稳片段。模拟每次使用相同起速和时长，按巡航挡位起步，油门与制动均为零。坡度切换仅影响橙线。</p>
+<p id="notes"></p></section>
+<footer><span>数据只在本机处理　·　不含坐标、视频、路线或采集时间</span><span>仅用于仿真对照</span></footer>
+</main>
+<script>
+const data=/*DATA*/null;
+const $=id=>document.getElementById(id);
+const show=(id,txt)=>$(id).textContent=txt;
+let seconds=6,grade=1,pick=3;
+const labels=['90–100','100–110','110–120','120–130','≥130'];
+const slopes=['下坡 1%','平路','上坡 1%'];
+function q(a,x=.5){
+ const b=a.slice().sort((u,v)=>u-v),i=(b.length-1)*x,l=Math.floor(i);
+ return b[l]+(b[Math.ceil(i)]-b[l])*(i-l);
+}
+function menu(id,sel,fn){
+ [...$(id).children].forEach((b,i)=>{
+  b.setAttribute('aria-pressed',String(i===sel));b.onclick=()=>{fn(i);draw()};
+ });
+}
+for(const label of labels){const b=document.createElement('button');b.textContent=label;$('bands').append(b)}
+function draw(){
+ const d=data[seconds],samples=d.samples,groups=d.bins.map(({lo},i)=>samples.filter(x=>x[0]>=lo&&(i===4||x[0]<lo+10)));
+ if(!groups[pick].length)pick=groups.findIndex(a=>a.length);
+ menu('window',seconds-5,i=>seconds=i+5);menu('grade',grade,i=>grade=i);menu('bands',pick,i=>pick=i);
+ show('measure',seconds+' 秒降速 · km/h');show('total',samples.length+' 段候选');
+ const ceil=5*Math.ceil(Math.max(...samples.flatMap(x=>[x[1],...x.slice(3)]))/5);
+ const y=v=>268-244*v/ceil;
+ let svg='';
+ for(let i=0;i<=ceil;i+=5){
+  svg+='<line class="axis" x1="36" x2="590" y1="'+y(i)+'" y2="'+y(i)+'"/><text x="26" y="'+(y(i)+4)+'" text-anchor="end">'+i+'</text>';
+ }
+ groups.forEach((group,i)=>{
+  const x=90+i*110;
+  if(i===pick)svg+='<rect class="hot" x="'+(x-51)+'" y="10" width="102" height="261" rx="9"/>';
+  for(const sample of group){
+   const px=x+76*((sample[0]-d.bins[i].lo)/(i===4?Math.max(10,group.at(-1)[0]-130):10)-.5);
+   svg+='<circle class="points" cx="'+px+'" cy="'+y(sample[1])+'" r="3.65"/>';
+  }
+  if(group.length){
+   const line=y(q(group.map(s=>s[3+grade])));
+   svg+='<path stroke="#ffbb71" stroke-linecap="round" stroke-width="3" d="M'+(x-38)+' '+line+'h76"/>';
+  }
+  svg+='<text text-anchor="middle" x="'+x+'" y="290">'+labels[i]+'</text><rect class="hit" data-i="'+i+'" x="'+(x-53)+'" y="0" width="106" height="300"/>';
+  $('bands').children[i].disabled=!group.length;
+ });
+ $('graph').innerHTML=svg;
+ const a=groups[pick],speed=a.map(x=>x[1]),gps=q(speed),m=q(a.map(x=>x[3+grade]));
+ show('chosen',labels[pick]+' km/h');show('n',a.length+' 段 · '+d.bins[pick].count+' 次行程');
+ show('gps',gps.toFixed(1));show('iqr','中间一半为 '+q(speed,.25).toFixed(1)+' 至 '+q(speed,.75).toFixed(1)+' km/h');
+ show('imu','IMU 纵向减速度中位数 '+q(a.map(x=>x[2])).toFixed(2)+' m/s²');
+ show('compare','模拟 03 · '+slopes[grade]+' · 完全松油');
+ show('model',m.toFixed(1));
+ show('delta','中位数相差 '+Math.abs(m-gps).toFixed(1)+' km/h。'+(a.length<15?'样本较少。':'')+'历史踏板状态未知。');
+ show('notes','共 '+d.sessions+' 组会话，'+d.points.toLocaleString('zh-CN')+' 条定位记录。取低速段估计手机朝向和速度时延，再用 '+d.fitCount+' 组高速数据核对。逐组 GPS 与 IMU 纵向加速度相关系数中位数为 '+d.correlation+'。');
+}
+$('graph').onclick=e=>{if(e.target.dataset.i!=null){pick=+e.target.dataset.i;draw()}};
+draw();
+</script></html>

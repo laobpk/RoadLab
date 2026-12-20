@@ -201,9 +201,9 @@ export function overrunTorqueAt(rpm){
  const k=clip(rpm,0,6600)/1000;
  return ramp((rpm-1000)/500)*(15+2.5*k+.55*k*k);
 }
-function engineRetardation(c){
- if(c.gear<0||c.v<=0||c.clutch<=0)return 0;
- const torque=overrunTorqueAt(wheelRpm(c.v)*c.transferRatio);
+function engineRetardation(c,v=c.v){
+ if(c.gear<0||v<=0||c.clutch<=0)return 0;
+ const torque=overrunTorqueAt(wheelRpm(v)*c.transferRatio);
  const connected=c.clutch*shiftDelivery(c);
  return torque*connected*c.transferRatio/(radius*efficiency);
 }
@@ -329,6 +329,13 @@ const filmLong={30:.972075,35:.932174};
 function rolling(){return chassisSpec.id==='2025'?roadSpec.rollingMps2:.19}
 function aero(v,c){return (chassisSpec.id==='2025'?(c.dragFactor??dragPerV2)/m:.00049)*v*v}
 function roadLoad(v,c){return rolling()+aero(v,c)}
+// Positive means a natural slowdown. Keep the sign on steep descents.
+// Forecast at the requested speed in the current gear; no change to the car.
+export function coastDecel(c,v=c.v){
+ const slope=c.grade||0;
+ const engine=chassisSpec.id==='2025'?engineRetardation(c,v)/m:0;
+ return roadLoad(v,c)+engine+g*slope/hypot(1,slope);
+}
 // Effective tyre contact patch over a shallow bridge expansion joint. The
 // lab's perfectly flat surface and standalone bench tests remain undisturbed.
 export function deckProfile(road,s){
@@ -351,6 +358,9 @@ function plane(c,dt,command,normal,gravity,grip,config,kind,startDistance,driveL
  // Keep pedal force constant during the four tyre substeps. Recomputing
  // it from instantaneous drag would create phantom rear brakes on lift.
  let request=manualForce??m*(command+gravity+drag);
+ // Recomputing aero drag inside a tyre substep must not create a tiny
+ // rear-axle braking force when the service brake is fully released.
+ if(manualForce==null&&c.gear>0&&u>0&&c.braking<=1e-9)request=max(-retardN,request);
  const engineN=min(retardN,max(0,-request));
  c.overrunN=0;
  const drive=request*c.gear>0&&(u*c.gear>=0||!c.braking);
@@ -507,7 +517,12 @@ export function advanceVehicle(c,dt,steer,gas,brake,autoCmd,wet=false,setup='roa
   release&&initial<0?max(min(0,initial+up*t),initial+8*t):initial+up*t);
  let desired=demand(dt);
  c.brakeAssist=release&&desired<min(0,wanted)?release:boosted;
- if(coast)desired=min(desired,-resistance-gravity);
+ if(coast){
+  desired=min(desired,-resistance-gravity);
+  // Gravity may accelerate a car on closed throttle. Starting an unloaded
+  // coast must not synthesize brake pressure just to slew-limit gravity.
+  if(c.braking<=1e-9)desired=max(desired,wanted);
+ }
  if(v===0&&desired*c.gear<=0)desired=0;
  c.actuator=desired;
  c.throttle=manual?(dct?load:gas):coast?0:clip((desired+gravity+resistance)/5.2,0,1);

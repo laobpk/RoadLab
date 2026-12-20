@@ -1,6 +1,7 @@
 // Directions are relative to travel, while roadS always grows from North Hill to White Sail.
 import {clamp,wrap} from './drive_net.js';
 import {rainStart} from './drive_weather.js';
+import {coastDecel} from './drive_dynamics.js';
 
 export const expeditions={
  mountain:{title:'松岚山道',start:60,goal:31,dir:1,detail:'连续回头弯 · 登顶云顶垭口'},
@@ -66,6 +67,13 @@ export function preview(trip,nav,v,profile,slow){
  const route=trip.route,p=nav.point;
  const lateral=2.36*profile.corner**2*(trip.wet?.73:1);
  const brake=Math.min(profile.brake*.64,trip.wet?1.65:2.55);
+ // A short stretch between a motorway curve and a lower speed sign
+ // doesn't warrant another burst of acceleration. Do not interfere with
+ // the dedicated passing planner, city turns or low-speed manoeuvres.
+ const approach=(trip.conditions||trip.evidenceMode)&&p.limit>=90/3.6&&trip.passing?.phase==='idle';
+ const coast=approach&&v>22&&!trip.laneMove;
+ const drag=coast?Math.max(.05,coastDecel(trip.car)):0;
+ let lift=false;
  // Anticipate the tightest curve and posted limit inside the braking horizon.
  const end=Math.min(route.points.length,nav.index+Math.max(120,Math.ceil(v*v/(2*brake)+65)));
  for(let j=nav.index;j<end;j+=5){
@@ -86,9 +94,18 @@ export function preview(trip,nav,v,profile,slow){
   // for larger corrections, posted limits, off-ramps and urgent traffic.
   const ease=trip.passing?.proactive&&['passing','signalRight','right'].includes(trip.passing.phase)&&
    curve<q.limit&&q.limit-curve<1.25&&v-curve<1.25;
-  const safe=Math.sqrt(ceiling**2+2*(ease?Math.min(brake,.36):brake)*d);
-  slow(safe,curve<q.limit?(d>1?'弯前减速':'弯道控速'):'提前降速');
+  const reason=curve<q.limit?(d>1?'弯前减速':'弯道控速'):'提前降速';
+  const upcoming=approach&&(q.limit<p.limit||curve<q.limit);
+  // The sampled route advances in strides. Keep a short release margin
+  // to prevent a limit just at the horizon toggling the pedal each step.
+  if(coast&&upcoming&&d<=v*(trip.roadLift?5.4:5)&&d>1&&ceiling<p.limit*profile.cruise-.1){
+   slow(Math.max(ceiling,v),reason);
+   if(v>ceiling+.15&&v*v-ceiling*ceiling>(trip.roadLift?1.5:1.8)*drag*d)lift=true;
+  }
+  const safe=Math.sqrt(ceiling**2+2*Math.min(brake,ease?.36:upcoming?1.1:brake)*d);
+  slow(safe,reason);
  }
  if(p.limit)slow(p.limit,'道路限速');
+ return lift;
 }
 

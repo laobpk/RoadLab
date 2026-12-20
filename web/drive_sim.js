@@ -327,8 +327,10 @@ export class RoadTrip{
   this.passing.update(this,dt,near,profile);
   if(this.passing.indicator)this.laneMove=this.passing.indicator<0?'left':'right';
   let action='人工驾驶',cmd=null,steer=input.steer||0,rapidBrake=false;
+  this.coastRequested=false;
   const v=Math.max(c.v,0);
   this.optical=false;
+  if(!this.auto)this.roadLift=false;
   if(this.auto){
    // When a lane change is cancelled, follow the nearer portion of the
    // recovery path to arrest drift before returning to cruising preview.
@@ -351,6 +353,11 @@ export class RoadTrip{
    if(this.margin&&target<(this.conditions?.cruise??limit)-.05&&!this.passing.label&&!active&&!shiftNow)
     action=this.margin.reason+(target<v-.35?' · 降速':' · 巡航');
    let bound=power,emergency=false,urgentStop=false;
+   if(this.conditions?.release||this.margin?.release){
+    bound=-(this.conditions?.assist||0);
+    if(!this.passing.label&&!active&&!shiftNow)
+     action=(this.conditions?.release?this.conditions.reason:this.margin.reason)+' · 降速';
+   }
    const slow=(speed,why)=>{
     if(speed<target){target=Math.max(0,speed);action=why}
    };
@@ -361,7 +368,9 @@ export class RoadTrip{
     else bound=Math.min(bound,-v*v/(2*Math.max(.2,d))+Math.max(0,(d-v*.68)*.16));
    };
    const turn=t.action==='left'||t.action==='right';
-   if(regional)preview(this,nav,v,profile,slow);
+   const roadLift=this.roadLift=regional&&preview(this,nav,v,profile,slow);
+   this.coastRequested=!!(roadLift||this.conditions?.release||this.margin?.release);
+   if(roadLift)bound=Math.min(bound,0);
    slow(this.passing.cap,'等待回归');
    if(approach)slow(approach.speed,this.passing.label);
    if(glide){
@@ -510,7 +519,7 @@ export class RoadTrip{
   const lastHeight=c.y||0,priorGas=c.throttle??0;
   const gripMode=this.conditions?.film?this.conditions:this.wet;
   advanceVehicle(c,dt,steer,input.gas||0,input.brake||0,cmd,gripMode,this.setup,this.terrain,net.express,
-   zone?.lift||this.passing.glide?.lift,rapidBrake);
+   zone?.lift||this.passing.glide?.lift||this.coastRequested,rapidBrake);
   // Summarise actual pedal output independently of planner intentions. A
   // driver already coasting on entry has no measured lift-off transition.
   if(street?.mid){

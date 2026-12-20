@@ -325,8 +325,14 @@ function hud(){
  put('decision',trip.collision?'发生接触':trip.action);
  if(sensor)put('laneState',trip.optical?'视觉参与转向':lanes?.confidence>=.64?'黄白线 '+Math.round(lanes.confidence*100)+'%':'未锁定黄白线');
  $('light').style.background=trip.collision?'#ff6749':trip.auto?'#66f1d2':'#ffc269';
- $('power').style.width=Math.round(Math.min(1,Math.abs(c.accel)/6)*100)+'%';
- $('power').style.background=c.accel<-.05?'#ff9163':'#66f1d2';
+ // Coasting and accelerating in reverse can both make c.accel negative.
+ const pedal=c.braking>1e-6?'brake':c.throttle>1e-6?'gas':Math.abs(c.v)*3.6<.5?'idle':'lift';
+ const fraction=pedal==='brake'?c.braking:pedal==='gas'?c.throttle:0;
+ const percent=Math.round(fraction*100);
+ const label=pedal==='brake'?'制动':pedal==='gas'?'油门':pedal==='idle'?'停车':'松油滑行';
+ put('pedalState',fraction?label+' '+(percent||'<1')+'%':label);
+ $('pedals').dataset.mode=pedal;
+ $('power').style.width=fraction*100+'%';
  $('auto').firstChild.nodeValue=trip.auto?'人工接管 ':'开启智驾 ';
  nav.update();
 }
@@ -385,7 +391,8 @@ function step(dt,pad){
     {name:trip.weather,film:w?.film||0,grip:c.friction,headway:trip.margin?.headway??w?.headway??profile.headway,
      ceiling:w?.ceiling??trip.limit,cruise:trip.margin?.cruise??w?.cruise??trip.limit*profile.cruise,target:trip.auto?trip.target:null,
      preview:w?.preview??false,ahead:w?.upcoming?w.route.distance:null,hold:!!(w?.hold||trip.margin?.hold),
-     margin:trip.margin??undefined}]);
+     margin:trip.margin??undefined,coastRequested:trip.coastRequested,
+     weatherDecel:w?.assist??0}]);
   measurements.push([trip.time,trip.setup,trip.terrain,trip.wet,c.pitch,c.roll,c.heave,c.vertical,c.alignTorque,
    c.wheelLoad.slice(),c.wheelTravel.slice(),c.wheelSlip.slice(),c.wheelRoad.slice(),c.modelId,c.driveGear,c.rpm,c.totalRatio,c.transferRatio,c.wheelTorque,c.shiftPhase,
    c.throttle,c.braking,c.aeroN,c.rollingN,c.gradeN,c.overrunN]);

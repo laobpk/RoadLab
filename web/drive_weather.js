@@ -1,5 +1,6 @@
 // RoadLab rain presets. Speeds are scenario parameters in km/h, not
 // measurements, legal limits, or a conversion from rain rate to grip.
+import {coastDecel} from './drive_dynamics.js';
 const filmKey='roadlab.03.mc6.film';
 let selected=35;
 try{if(globalThis.window?.localStorage?.getItem(filmKey)==='30')selected=30}catch{}
@@ -65,10 +66,28 @@ export function weatherProfile(trip,dt,base,limit){
  // Keep speed and follow-distance policies separate from the tyre model.
  // The same wet asphalt can see very different levels of visibility.
  const ceiling=limit*level.kmh/120;
- let goal=ceiling;
+ let goal=ceiling,release=false,assist=0,liftAt=null;
  if(worse){
-  const room=max(0,route.distance-v*.55-6);
-  goal=min(goal,sqrt((limit*observed.kmh/120)**2+2*1.05*room));
+  const next=limit*observed.kmh/120,room=max(0,route.distance-v*.55-6);
+  // Keep the original deadline as a hard ceiling. Start lifting earlier
+  // when drag alone can reach the next target inside the visible corridor.
+  goal=min(goal,sqrt(next**2+2*1.05*room));
+  const drag=coastDecel(trip.car,(v+next)*.5);
+  const needed=(v*v-next*next)/(2*max(8,route.distance-.35*v-5));
+  const continuing=old?.route?.index===route.index&&old.liftAt!=null;
+  if(continuing||needed>0&&needed>=.94*drag){
+   liftAt=continuing?old.liftAt:trip.time;
+   release=v>next+.035;
+   goal=min(goal,max(next,v));
+   if(v<=next+.035)goal=next;
+   // Give the drivetrain a short head start. On a short approach or a
+   // descent, supplement it by the remaining deceleration, never by a
+   // fixed brake percentage. Other controls can always demand more.
+   if(release&&needed>drag+.025){
+    const blend=min(1,max(0,(trip.time-liftAt-.35)/.65));
+    assist=max(0,drag+(needed-drag)*blend);
+   }
+  }
  }
  // Bound only the weather request. A new posted limit, turn, cut-in or
  // emergency stop is still considered immediately by the normal planner.
@@ -86,10 +105,11 @@ export function weatherProfile(trip,dt,base,limit){
  const hold=!!(level.hold||worse&&observed.hold);
  const film=trip.car.modelId==='2025'&&name!=='water'?filmPercent():0;
  const cruise=min(base.cruise,1,pace/limit);
- const preview=!!worse&&goal<ceiling;
+ const preview=!!worse&&(goal<ceiling||release);
  const reason=preview?'前方'+observed.label:pace<goal-.05?'雨势减弱':level.label;
  trip.conditions={name,label:level.label,kmh:level.kmh,levelRain:level.rain,limit,ceiling,pace,goal,
-  cruise:limit*cruise,headway,holdUntil,hold,reason,film,route,preview,upcoming:observed?.label};
+  cruise:limit*cruise,headway,holdUntil,hold,reason,film,route,preview,upcoming:observed?.label,
+  release,assist,liftAt};
  if(name!==old?.name)trip.log('路况 · '+level.label);
  return {...base,cruise,headway,accel:min(base.accel,level.accel),corner:min(base.corner,level.corner)};
 }

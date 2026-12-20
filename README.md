@@ -1,8 +1,10 @@
-# RoadLab 1.19
+# RoadLab 1.20
 
 一个可手动接管的驾驶与辅助驾驶仿真项目。在山海环线设置导航，让模拟车辆通过市区、山路和高速，或在实验场反复测试同一组车流。重点观察智驾何时松油、何时制动，以及什么情况下应该放弃变道。
 
 从「选路线」进入[驾驶余量](Evidence.md)，在同一辆车上逐步补全胎型和制动参考。拖动视距，观察何时需要改变速度。点「进入雨区」看前视画面、轮胎水雾和智驾决策。[驾驶风格](Styles.md)按车型与路况分开学习。
+
+1.20 可在速度表下方观察油门、松油滑行与实际制动。阵雨预告会按当前挡位、坡度和阻力提前收油。参阅[滑行规划与历史记录分析](CoastEvidence.md)，复测空路减速、积水前补刹和遇障制动。
 
 [高速阵雨](Rain.md)保留原有预设，方便单独观察雨势变化。底盘实验室的「百公里制动」可切换 [MC6 湿地假设](Tyres.md)。
 
@@ -46,6 +48,7 @@ node --test test_drive_trend.mjs test_drive_trend_road.mjs test_drive_active_gua
 node --test test_drive_yield.mjs test_drive_yield_guard.mjs
 node --test test_drive_weather.mjs test_drive_rain_traffic.mjs
 node --test test_drive_margin.mjs test_drive_styles.mjs test_drive_shadow.mjs
+node --test test_drive_coast_plan.mjs
 node --test test_drive_reserve.mjs test_drive_pass_reserve.mjs test_drive_sight.mjs
 node --test test_drive_power.mjs test_drive_brake100.mjs test_drive_dct.mjs
 ```
