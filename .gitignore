@@ -12,6 +12,9 @@ out/
 /private/
 /captures/
 /recordings/
+/ADAS/
+**/obd.csv
+*.zip
 .env
 .env.*
 *.jsonl

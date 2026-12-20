@@ -140,10 +140,14 @@ def scan(root, seconds=6):
 
 
 if __name__ == '__main__':
+    from recorder_paths import SESSIONS
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('root', type=Path, help='directory containing ADAS Recorder sessions')
+    cli.add_argument('root', type=Path, nargs='?', default=SESSIONS,
+                     help='directory containing ADAS Recorder sessions (defaults to ROADLAB_SESSIONS)')
     cli.add_argument('--seconds', type=int, choices=range(4,11), default=6)
     args = cli.parse_args()
+    if not args.root.is_dir():
+        cli.error('缺少采集目录，请指定 root 或检查 ROADLAB_SESSIONS')
     data = scan(args.root, args.seconds)
     print({k:v if not isinstance(v,list) else len(v) for k,v in data.items()})
     events = pd.DataFrame(data['events'])

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RoadLab · OBD 采集复核</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#09131d;color:#edf6fc;font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1150px;margin:auto;padding:32px 26px}
+.row,header,footer,.legend{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap}
+.row,header,footer{justify-content:space-between}
+header{font-weight:650;color:#64e4cb;letter-spacing:2px}
+header span{font-size:12px;letter-spacing:.4px;color:#adbecd}
+header .demo{color:#ffcd86;padding:4px 12px;background:#422f1e;border:1px solid #785736;border-radius:28px}
+h1{font-size:30px;letter-spacing:.6px;margin:9px 0 16px}
+h2{font-size:17px;margin:0}
+section{background:#101f2c;border:1px solid #293d4e;border-radius:16px;padding:18px 22px;margin-bottom:14px}
+#stats{display:grid;grid-template-columns:repeat(4,1fr);background:linear-gradient(110deg,#123038,#112536 72%)}
+#stats div{padding-left:22px;border-left:1px solid #385364}
+#stats div:first-child{border-left:0;padding-left:0}
+#stats b{display:block;font-size:26px;line-height:1.45;white-space:nowrap}
+#stats .good,.ok{color:#63e4cb}
+.warn{color:#ffbd75}
+small,p,.legend,footer{color:#a4bacb;font-size:12px}
+p{margin:9px 0 0}
+.legend span:before{content:"";display:inline-block;width:9px;height:9px;background:#364b5e;margin-right:6px;border-radius:2px}
+.legend span:first-child:before,.bar .ok{background:#59d4bb}
+.legend span:nth-child(2):before,.bar .warn{background:#efb15e}
+#bars{margin-top:14px}
+.track{display:grid;grid-template-columns:104px 1fr;align-items:center;margin-top:6px;gap:8px;font-size:13px;color:#bed4e4}
+.bar{display:flex;gap:2px}
+.bar i{background:#304253;height:15px;flex:1;border-radius:2px}
+.bar i:hover{outline:1px solid white}
+.outline{border-top:1px solid #2c4356;padding-top:9px}
+.table{overflow-x:auto;margin-top:12px}
+table{width:100%;white-space:nowrap;border-collapse:collapse;text-align:right;font-size:13px}
+th,td{padding:9px 10px;border-bottom:1px solid #24394c}
+th{font-size:12px;color:#93afc4;background:#0b1926;font-weight:500}
+th:first-child,td:first-child{text-align:left}
+td small{display:inline-block;min-width:29px;font:12px Consolas,monospace}
+tr:last-child td{border:0}
+details{margin-top:10px;font-size:12px;color:#a4bacb}summary{cursor:pointer;color:#bcd2e1}
+footer{padding:0 4px}
+@media(max-width:770px){
+ main{padding:18px 12px}section{padding:14px}h1{font-size:24px}
+ #stats{grid-template-columns:1fr 1fr;row-gap:12px}#stats div:nth-child(3){padding-left:0;border:0}
+ #stats b{font-size:21px}
+ .track{grid-template-columns:82px 1fr;font-size:11px;gap:3px}.bar{gap:1px}
+ th:first-child,td:first-child{position:sticky;left:0;background:#0e2130}
+}
+</style>
+<main>
+<header>ROADLAB　/　OBD<span id="source">ADAS Recorder　·　单次会话</span></header>
+<h1>蓝牙 OBD 采集复核</h1>
+<section id="stats">
+ <div><small>记录状态</small><b id="state"></b></div>
+ <div><small>建立连接 / 尝试次数</small><b id="links"></b></div>
+ <div><small>有效回包 / 数据请求</small><b id="responses"></b></div>
+ <div><small>完整记录时长</small><b id="duration"></b></div>
+</section>
+<section>
+ <div class="row"><h2>各通道的回包分布</h2>
+  <div class="legend"><span>有效</span><span>含失败</span><span>无回包记录</span></div></div>
+ <div id="bars"></div>
+ <p id="note"></p>
+ <p id="events" class="outline"></p>
+</section>
+<section>
+ <div class="row"><h2>信号质量</h2><small id="skipped"></small></div>
+ <div class="table"><table>
+  <thead><tr><th>PID　信号</th><th>车辆声明</th><th>成功 / 尝试</th><th>观测范围</th><th>全程 Hz</th><th>同连接 Hz</th><th>往返 p50 / p95 · ms</th><th>最长间隔 · s</th></tr></thead>
+  <tbody id="channels"></tbody>
+ </table></div>
+ <p id="failures"></p>
+ <p>节气门开度与油门踏板位置分别统计。当前未采集刹车状态，无法仅凭这些信号确认纯滑行。</p>
+ <details><summary>频率、延迟和缺项如何读取</summary>
+  <p>车辆声明取自每次连接的支持位图。不同连接返回的结果不一致时并列显示。实际可读性看成功次数，单次探测成功不代表持续采样。</p>
+  <p>全程频率按有效回包数除以会话启动到 OBD 停止的秒数，包含建连与断线。缺少任一端时间时留空。同连接频率按同一连接内相邻有效回包的间隔总数除以累计间隔秒数，重连后另起一段。</p>
+  <p>往返时间只统计有效数据请求。最长间隔按相邻有效回包计算，含跨连接空档，不含首条之前和末条之后。没有有效回包时不显示数值范围，收到的零值会保留。无请求不代表车辆不支持。</p>
+ </details>
+</section>
+<section>
+ <div class="row"><h2>时间戳覆盖</h2><small id="coverage"></small></div>
+ <p>按手机单调时钟查找有效 OBD 回包附近的传感器样本。GPS 容差为 ±600 ms，加速度计与陀螺仪为 ±50 ms。仅统计时间邻近，不插值，不代表实际测量同步。</p>
+</section>
+<footer><span>仅本地复核　·　不含坐标、视频、设备标识和绝对时间</span><span>ADAS Recorder　/　OBD CSV v1</span></footer>
+</main>
+<script>
+const review=/*SUMMARY*/null;
+const $=id=>document.getElementById(id);
+const write=(id,text)=>$(id).textContent=text;
+const fmt=(n,d=2)=>n==null?'—':n.toFixed(d).replace(/\.?0+$/,'')||'0';
+const states={data:'已收到数据',missing:'缺少记录文件',absent:'未记录 OBD',empty:'记录为空',invalid:'记录异常',no_replies:'无有效回包',no_link:'未确认连接'};
+const labels={speed:'车速',rpm:'发动机转速',throttle:'节气门',pedal_d:'踏板 D',pedal_e:'踏板 E',pedal_f:'踏板 F',pedal_relative:'相对踏板位置'};
+const statuses={connecting:'尝试连接',connected:'已连接',disconnected:'断开',timeout:'超时',permission_denied:'权限不足',bluetooth_off:'蓝牙未开启',unavailable:'设备不可用',stopped:'停止',io_error:'通信异常',unsupported:'不支持',no_data:'无数据',other:'其他'};
+const counts=obj=>Object.entries(obj).map(([event,count])=>(statuses[event]||event)+' × '+count).join('　');
+const rows=['0D','0C','49','4A','4B','5A','11'].map(pid=>[pid,review.channels[pid]])
+ .sort((a,b)=>Number(!a[1].attempts)-Number(!b[1].attempts)), failures=[];
+if(review.synthetic){write('source','合成演示　·　非实车数据');$('source').className='demo'}
+else if(review.transport)write('source','ADAS Recorder　·　'+review.transport);
+write('state',states[review.state]);
+$('state').className=review.successes?'good':'warn';
+write('links',review.connections_with_link+' / '+review.connections_attempted);
+write('responses',review.successes+' / '+rows.reduce((n,[pid,row])=>n+row.attempts,0));
+write('duration',review.duration_s==null?'—':fmt(review.duration_s)+' s');
+write('events',counts(review.link_events)||'没有连接事件。');
+write('skipped',(review.incomplete?'保存未确认，全程频率留空　':'')+(review.rejected_rows?'跳过 '+review.rejected_rows+' 行异常记录':'— 表示无可用统计'));
+if(review.incomplete)$('skipped').className='warn';
+const support={supported:'支持',unsupported:'不支持',unknown:'未知'};
+for(const [pid,r] of rows){
+ const name=labels[r.signal];
+ if(r.bins.length){
+  const track=document.createElement('div'),bar=document.createElement('div');
+  track.className='track';track.textContent=name;bar.className='bar';
+  r.bins.forEach(([ok,bad],i)=>{
+   const cell=document.createElement('i'),step=review.plot_span_s/r.bins.length;
+   cell.className=bad?'warn':ok?'ok':'';
+   cell.title=fmt(i*step)+'–'+fmt((i+1)*step)+' s　有效 '+ok+'　失败 '+bad;
+   bar.append(cell);
+  });
+  track.append(bar);$('bars').append(track);
+ }
+ const line=$('channels').insertRow(),code=document.createElement('small');
+ code.textContent=pid;line.insertCell().append(code,name);
+ line.insertCell().textContent=r.advertised.map(s=>support[s]).join(' / ')||'未确认';
+ const n=line.insertCell();
+ n.textContent=r.attempts?r.successes+' / '+r.attempts:'无请求';
+ n.className=!r.attempts?'':r.successes===r.attempts?'ok':'warn';
+ const range=r.maximum===r.minimum?fmt(r.minimum):fmt(r.minimum)+' – '+fmt(r.maximum);
+ line.insertCell().textContent=r.successes?range+' '+r.unit:'—';
+ line.insertCell().textContent=fmt(r.full_hz,3);
+ line.insertCell().textContent=fmt(r.interval_hz,3);
+ line.insertCell().textContent=r.successes?fmt(r.p50_rtt_ms)+' / '+fmt(r.p95_rtt_ms):'—';
+ line.insertCell().textContent=fmt(r.max_gap_s,3);
+ if(r.attempts>r.successes)failures.push(name+'　'+counts(r.failures));
+}
+write('note',$('bars').children.length?(review.duration_s==null?'首条请求至最后响应':'会话开始至 OBD 停止')+'，每格约 '+fmt(review.plot_span_s/56)+' 秒。':'没有可展示的信号请求。');
+write('failures',failures.join('　·　'));
+const names={gps:'GPS',accel:'加速度计',gyro:'陀螺仪'};
+write('coverage',Object.entries(review.nearby).map(([k,r])=>names[k]+' '+(r?.fraction==null?'—':fmt(r.fraction*100,1)+'%')).join('　'));
+</script></html>

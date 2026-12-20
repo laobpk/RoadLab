@@ -38,7 +38,7 @@
 
 ## 开发复跑
 
-当前电脑已具备 MSVC、Python 3.11、NumPy、OpenCV、ONNX Runtime、Playwright 和 Edge。模型与分析源码从相邻 New project 2/adas-recorder/tools/replay 只读加载。视频合成另需 FFmpeg、Pillow 与微软雅黑。停止使用 DLL 的服务后再重新编译。
+当前电脑已具备 MSVC、Python 3.11、NumPy、OpenCV、ONNX Runtime、Playwright 和 Edge。模型与分析源码从[本机 replay 目录](RecorderPaths.md)加载。视频合成另需 FFmpeg、Pillow 与微软雅黑。停止使用 DLL 的服务后再重新编译。
 
 ```powershell
 .\build.cmd

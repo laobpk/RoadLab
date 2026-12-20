@@ -4,13 +4,13 @@ from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 from engine import ROOT, REPORTS, PROFILES, simulate, report, FIELDS
+from recorder_paths import SCENE_DIR, CLIPS
 from vision_jobs import jobs, runs, resource, surround_jobs, fault_jobs
 from drive_package import current_package
 import re
 
 WEB=ROOT/'web'
-PC=REPORTS/'20261213_scene'
-CLIPS=['works','morning','night']
+PC=REPORTS/SCENE_DIR
 PORT=18801 if '--dynamics' in sys.argv else 18800 if '--alpine' in sys.argv else 18799 if '--drive' in sys.argv else 18798 if '--city' in sys.argv else 18797 if '--alternate' in sys.argv else 18796
 URL=f'http://127.0.0.1:{PORT}'
 @lru_cache(maxsize=1)

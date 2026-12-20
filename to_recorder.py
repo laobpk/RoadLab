@@ -1,7 +1,8 @@
 """Project a RoadLab experiment into the ADAS Recorder scene-v1 log subset."""
 import argparse, json, math, sys, tempfile
 from pathlib import Path
-from engine import ROOT, REPORTS, FIELDS, prepare, simulate
+from engine import ROOT, FIELDS, prepare, simulate
+from recorder_paths import REPLAY
 
 def project(f):
     # Flat road, straight parallel markings. Camera at the front centre.
@@ -65,7 +66,7 @@ def main():
     log=output/'perception.jsonl'
     log.write_text(''.join(json.dumps(r)+'\n' for r in rows),encoding='utf8')
     print(log)
-    lib=REPORTS.parent/'tools/replay'
+    lib=REPLAY
     if not (lib/'export_scene.py').exists(): return
     sys.path.insert(0,str(lib))
     import export_scene

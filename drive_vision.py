@@ -6,11 +6,10 @@ from hashlib import sha256
 import importlib.util
 from io import BytesIO
 import json
-from pathlib import Path
 from threading import Lock
 from time import perf_counter
+from recorder_paths import REPLAY
 
-REPLAY = Path(__file__).resolve().parents[2] / 'New project 2/adas-recorder/tools/replay'
 MODEL = 'YOLOX · COCO'
 THRESHOLD = .25
 LOCK = Lock()
@@ -69,7 +68,7 @@ def _load():
             grids.append(np.stack((xx, yy, np.full_like(xx, stride)), -1).reshape(-1, 3))
         return ort_session, np.vstack(grids).astype(np.float32), decoder
     except FileNotFoundError as exc:
-        raise ValueError('缺少 ADAS Recorder 的本地 YOLOX 模型、清单或解码脚本') from exc
+        raise ValueError('缺少本地 YOLOX 模型、清单或解码脚本，请检查 ROADLAB_REPLAY') from exc
     except ValueError:
         raise
     except Exception as exc:

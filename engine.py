@@ -2,9 +2,9 @@
 import ctypes as C
 import json, math, statistics, time
 from pathlib import Path
+from recorder_paths import REPORTS, profiles
 
 ROOT = Path(__file__).resolve().parent
-REPORTS = ROOT.parents[1]/'New project 2/adas-recorder/reports'
 DLL = C.CDLL(str(ROOT/'build/world.dll'))
 run = DLL.simulate
 D = C.c_double
@@ -16,8 +16,7 @@ run_camera = DLL.simulateCamera
 run_camera.argtypes = run.argtypes + [CAMERA]
 run_camera.restype = C.c_int
 FIELDS = 'x s v yaw curvature accel tx ts tv tyaw age observedX observedGap source contact edge nearest ttc desiredCurvatureInvM desiredAccelMps2'.split()
-PROFILES = {'flip':REPORTS/'20261104_fast_validation/optimized-one-second/perception.jsonl',
-            'fast':REPORTS/'20261104_fast_validation/optimized-half-second/perception.jsonl'}
+PROFILES = profiles(REPORTS)
 
 def phone(path):
     rows = [json.loads(line) for line in path.read_text(encoding='utf8').splitlines() if line.strip()]
@@ -35,6 +34,8 @@ def prepare(cfg):
     speed = num(cfg.get('speed',17),10,22)
     profile = cfg.get('profile','ideal')
     if profile in PROFILES:
+        if not PROFILES[profile].is_file():
+            raise ValueError('缺少历史采样报告，请检查 ROADLAB_REPORTS')
         schedule = phone(PROFILES[profile])
     elif profile=='custom':
         schedule=cfg['times']

@@ -2,10 +2,10 @@
 import base64, hashlib, json, math, statistics, sys, time
 from contextlib import contextmanager
 from pathlib import Path
-from engine import ROOT, REPORTS, CAMERA, FIELDS, simulate, prepare, report, num
+from engine import ROOT, CAMERA, FIELDS, simulate, prepare, report, num
+from recorder_paths import REPLAY
 
 STORE = ROOT/'build/vision'
-REPLAY = REPORTS.parent/'tools/replay'
 BASE = 60_000_000_000
 
 @contextmanager
@@ -48,7 +48,7 @@ class Perception:
     def __init__(self):
         import numpy as np, cv2
         if not (REPLAY/'models/yolop-640.onnx').is_file():
-            raise FileNotFoundError('找不到 ADAS Recorder 的 yolop-640.onnx')
+            raise FileNotFoundError('找不到 yolop-640.onnx，请检查 ROADLAB_REPLAY')
         if str(REPLAY) not in sys.path: sys.path.insert(0,str(REPLAY))
         from experiment_yolop_objects import Detector,decode
         from perception import letterbox,lane_polygons
