@@ -15,6 +15,8 @@ struct Probe {
 struct Features {
     bool constant = false;
     bool dynamic = false;
+    bool duration = false;
+    bool steering = false;
     unsigned axes = 0;
 };
 BOOL CALLBACK effect(const DIEFFECTINFOW* info, void* context) {
@@ -22,11 +24,16 @@ BOOL CALLBACK effect(const DIEFFECTINFOW* info, void* context) {
         auto& f = *static_cast<Features*>(context);
         f.constant = true;
         f.dynamic = (info->dwDynamicParams & DIEP_TYPESPECIFICPARAMS) != 0;
+        f.duration = (info->dwStaticParams & DIEP_DURATION) != 0;
     }
     return DIENUM_CONTINUE;
 }
 BOOL CALLBACK axis(const DIDEVICEOBJECTINSTANCEW* object, void* context) {
-    if (object->dwType & DIDFT_FFACTUATOR) ++static_cast<Features*>(context)->axes;
+    if (object->dwType & DIDFT_FFACTUATOR) {
+        auto& f = *static_cast<Features*>(context);
+        ++f.axes;
+        if (IsEqualGUID(object->guidType, GUID_XAxis)) f.steering = true;
+    }
     return DIENUM_CONTINUE;
 }
 BOOL CALLBACK controller(const DIDEVICEINSTANCEW* info, void* context) {
@@ -44,6 +51,11 @@ BOOL CALLBACK controller(const DIDEVICEINSTANCEW* info, void* context) {
     const HRESULT general = device->GetCapabilities(&caps);
     const HRESULT axes = device->EnumObjects(axis, &features, DIDFT_AXIS);
     const HRESULT effects = device->EnumEffects(effect, &features, DIEFT_CONSTANTFORCE);
+    DIPROPDWORD identity{};
+    identity.diph = {sizeof(identity), sizeof(DIPROPHEADER), 0, DIPH_DEVICE};
+    const bool t300 = info->guidProduct.Data1 == MAKELONG(0x044f, 0xb66e) &&
+        SUCCEEDED(device->GetProperty(DIPROP_VIDPID, &identity.diph)) &&
+        identity.dwData == MAKELONG(0x044f, 0xb66e);
     device->Release();
     if (FAILED(general) || FAILED(axes) || FAILED(effects)) {
         ++probe.failures;
@@ -51,7 +63,8 @@ BOOL CALLBACK controller(const DIDEVICEINSTANCEW* info, void* context) {
     }
     std::wcout << info->tszProductName << L" force_feedback=" << !!(caps.dwFlags & DIDC_FORCEFEEDBACK)
                << L" actuator_axes=" << features.axes << L" constant_force=" << features.constant
-               << L" dynamic_parameters=" << features.dynamic << L'\n';
+               << L" dynamic_parameters=" << features.dynamic << L" duration=" << features.duration
+               << L" steering_x=" << features.steering << L" t300_b66e=" << t300 << L'\n';
     return DIENUM_CONTINUE;
 }
 }

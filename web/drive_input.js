@@ -253,6 +253,15 @@ function recordStep(wiz,values){
 // Only the local HID reader supplies this axis contract. A browser, WinMM
 // or a device name alone never implies a pedal order.
 const t300Hid=p=>p?.id==='Thrustmaster T300RS · HID X Y Rz Slider'&&p.axes.length===4;
+// Positive wheel input must correspond to positive physical X travel. The
+// Windows reader emits this HID contract only for VID 044f / PID b66e.
+function t300Steering(cfg,pads){
+ if(cfg.mode!=='t300')return false;
+ const wheels=pads.filter(slot=>t300Hid(slot.p));
+ const {src,lo,mid,hi}=cfg.steer;
+ return wheels.length===1&&wheels[0].p.axisNames?.[0]==='X'&&
+  src===sourceOf(wheels[0],'a',0)&&lo<mid&&mid<hi&&Math.abs(mid)<=.05;
+}
 const T_STEPS=['中位','向左','向右','油门','制动','复核'];
 const T_TITLE=['回正方向盘，松开所有踏板','向左转到底，保持片刻','向右转到底，保持片刻',
  '单独踩满油门，保持片刻','单独踩满制动，保持片刻','试转方向盘，分别轻踩两个踏板'];
@@ -456,11 +465,12 @@ export function createInput(){
  if(source==='windows'&&(!bound(windowsCfg)||location.protocol==='file:'))source='off';
  let active,armed=false,connected=false,mode=null,draft,signature,devices,frame,wizard=null,t300=null;
  const pressed=new Set();
- const unarm=()=>{armed=connected=false;pressed.clear()};
+ let steeringHid=false;
+ const unarm=()=>{armed=connected=steeringHid=false;pressed.clear()};
  let usingWindows=false,trial=false,focused=document.hasFocus(),shown=true;
  const foreground=()=>shown&&focused&&document.visibilityState==='visible';
  const wheelState=()=>({source,mode:source==='off'?null:mode,enabled:source!=='off'&&!!mode,
-  connected,armed,waitingNeutral:connected&&!armed});
+  connected,armed,waitingNeutral:connected&&!armed,t300Steering:armed&&steeringHid});
  const statusLine=w('[data-win-status]');
  const native=windowsInput(message=>{if(statusLine.textContent!==message)statusLine.textContent=message},
   unarm,pads=>wheel.open||bound(active)&&!check(active,raw(pads)),foreground);
@@ -483,6 +493,7 @@ export function createInput(){
   const values=raw(pads);
   if(check(cfg,values)){unarm();return out}
   connected=out.connected=true;mode=cfg.mode;
+  steeringHid=source==='windows'&&cfg===active&&t300Steering(cfg,pads);
   const r=calibrated(cfg,values);
   for(const [event,src] of Object.entries(cfg.actions)){
    if(!src||!Object.hasOwn(ACTIONS,event))continue;
