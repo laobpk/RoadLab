@@ -1,4 +1,10 @@
-# RoadLab 1.20
+# RoadLab Racing · 北环单圈挑战
+
+双击 [RoadLab-Racing.cmd](RoadLab-Racing.cmd) 开始驾驶。赛车独立入口使用本机 18808 端口，支持键盘与 T300 RS GT。首次使用力反馈请先读[输出与停止保护](feedback/FFB.md)。
+
+[赛车玩法、运行与测试](Racing.md) · [赛道数据来源与精度](RaceTrack.md) · [共享力反馈接口](feedback/FFB.md)
+
+## RoadLab 1.20
 
 [手机采集与 OBD 复核](RecorderBridge.md) · [本机路径配置](RecorderPaths.md)　双击 `RoadLab-OBD.cmd` 选择 ADAS Recorder 导出的 ZIP。采集、数据和仿真分开管理。
 

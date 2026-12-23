@@ -1,0 +1,162 @@
+#analysis {
+ --ra-num: Bahnschrift, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+ --ra-line: #34383e;
+ --ra-label: #a8b0bb;
+ --ra-cyan: #50d6da;
+ overflow: auto;
+ background: #101318;
+ color: #fafafa;
+ font: 14px/1.4 "Microsoft YaHei UI", system-ui, sans-serif;
+ font-variant-numeric: tabular-nums;
+}
+#analysis * { box-sizing: border-box }
+#analysis :is(h1, p) { margin: 0 }
+#analysis :is(button, select) {
+ color: #eef1f4;
+ background: transparent;
+ padding: 0 16px;
+ border: 1px solid var(--ra-line);
+ border-radius: 5px;
+ height: 38px;
+ cursor: pointer;
+ font: inherit;
+ font-size: 13px;
+}
+#analysis button:disabled { cursor: default; opacity: .43 }
+#analysis :is(button:enabled,select):hover { background-color: #343a43 }
+#analysis :is(button, select, a):focus-visible { outline: 2px solid var(--ra-cyan); outline-offset: 2px }
+#analysis .ra-wrap { width: min(94%, 1520px); margin: auto; padding: clamp(18px, 3vh, 48px) 0 22px }
+#analysis .ra-top, #analysis .ra-summary, #analysis .ra-tools, #analysis .ra-loc {
+ display: flex;
+ align-items: center;
+ gap: 16px;
+}
+#analysis .ra-top { margin-bottom: clamp(16px, 2.5vh, 36px) }
+#analysis h1 { font-size: clamp(22px, 2.1vw, 32px); margin-right: auto; font-weight: 700 }
+#analysis .ra-tabs { display: flex; padding: 3px; border-radius: 6px; background: #20252c }
+#analysis .ra-tabs button { border: none; height: 32px; border-radius: 4px; color: #c3cad3 }
+#analysis .ra-tabs [aria-pressed="true"] { background: #fafafa; color: #16191f; font-weight: bold }
+#analysis .ra-tabs [aria-pressed="true"]:hover { background: #fafafa }
+#analysis .ra-export { display: flex; gap: 8px; align-items: center }
+#analysis .ra-main {
+ display: grid;
+ grid-template-columns: minmax(0, 2.2fr) minmax(308px, 1fr);
+ gap: clamp(12px, 1.5vw, 24px);
+ min-height: clamp(454px, calc(100dvh - 268px), 740px);
+}
+#analysis .ra-panel {
+ display: flex;
+ flex-direction: column;
+ border-radius: 10px;
+ border: 1px solid var(--ra-line);
+ background: #1b1f25;
+ padding: clamp(16px, 1.8vw, 30px);
+ overflow: hidden;
+}
+#analysis .ra-plots { --gutter: clamp(84px, 8vw, 128px) }
+#analysis .ra-summary { min-height: 32px; gap: 12px; margin-bottom: 22px }
+#analysis .ra-summary strong { font: 600 clamp(21px, 1.9vw, 32px)/1 var(--ra-num) }
+#analysis .ra-summary span { font-size: 13px; color: #cbd0d6 }
+#analysis .ra-summary em { color: var(--ra-cyan); margin-left: auto; font: 13px var(--ra-num) }
+#analysis .ra-profile .ra-summary em { color: #fafafa; font-size: 17px }
+#analysis .ra-summary em::before { content: ""; display: inline-block; width: 22px; margin: 0 8px 4px 0; border-top: 1.5px dashed }
+#analysis .ra-profile .ra-summary em::before { display: none }
+#analysis .ra-channels { display: grid; gap: 12px; grid-auto-rows: 1fr; flex: 1; position: relative }
+#analysis .ra-profile .ra-channels { grid-template-rows: 1.5fr 1fr; row-gap: 18px }
+#analysis .ra-channel { display: grid; grid-template-columns: var(--gutter) 1fr; min-height: 66px }
+#analysis .ra-read { align-self: center; line-height: 1.1 }
+#analysis .ra-read span { display: block; color: #ccd0d7; font-size: 13px; margin-bottom: 6px }
+#analysis .ra-read b { font: 600 clamp(19px, 1.7vw, 30px)/1 var(--ra-num); color: var(--line) }
+#analysis .ra-read small { font: 12px var(--ra-num); margin-left: 4px; color: var(--ra-label) }
+#analysis .ra-read em { font: 13px/1.1 var(--ra-num); display: block; color: var(--ra-cyan); margin-top: 3px }
+#analysis .ra-chart { position: relative; border: 1px solid #383e46; background: #161a20 }
+#analysis .ra-chart svg { position: absolute; width: 100%; height: 100%; inset: 0 }
+#analysis .ra-chart path { vector-effect: non-scaling-stroke }
+#analysis .ra-cross { position: absolute; left: var(--cursor); height: 100%; border-left: 1px solid #fffd }
+#analysis .ra-cross i {
+ position: absolute;
+ transform: translate(-55%, -50%);
+ width: 10px;
+ height: 10px;
+ border: 2px solid white;
+ border-radius: 100%;
+ background: var(--line);
+}
+#analysis .ra-range {
+ position: absolute;
+ left: var(--gutter);
+ right: 0;
+ top: 0;
+ margin: 0;
+ width: calc(100% - var(--gutter));
+ height: 100%;
+ opacity: 0;
+ cursor: crosshair;
+ touch-action: pan-y;
+}
+#analysis .ra-channels:has(.ra-range:focus-visible) .ra-chart { outline: 1px solid var(--ra-cyan) }
+#analysis .ra-axis {
+ margin: 8px 0 0 var(--gutter);
+ display: flex;
+ justify-content: space-between;
+ font: 12px var(--ra-num);
+ color: var(--ra-label);
+ position: relative;
+}
+#analysis .ra-axis span:nth-child(2) { position: absolute; left: 25%; transform: translateX(-50%) }
+#analysis .ra-axis span:nth-child(3) { position: absolute; left: 50%; transform: translateX(-50%) }
+#analysis .ra-axis span:nth-child(4) { position: absolute; left: 75%; transform: translateX(-50%) }
+#analysis .ra-tools { margin-top: 15px; border-top: 1px solid var(--ra-line); padding-top: 15px; font: 14px var(--ra-num) }
+#analysis .ra-position { font-size: 18px }
+#analysis .ra-time { color: #c9d0db }
+#analysis .ra-tools .ra-zoom { margin-left: auto; height: 33px; padding: 0 10px; font-size: 12px }
+#analysis .ra-loc { justify-content: space-between; color: var(--ra-label); font-size: 13px }
+#analysis .ra-sector { color: #fafafa; font: 600 16px var(--ra-num) }
+#analysis .ra-select { margin-top: 8px; background: #1b1f25; font: 600 18px var(--ra-num); padding: 0 7px }
+#analysis .ra-select option { font-size: 14px }
+#analysis .ra-map {
+ width: 100%;
+ height: 0;
+ flex: 1;
+ min-height: 180px;
+ margin: 12px auto;
+ cursor: crosshair;
+ background-image: radial-gradient(#ffffff16 .8px, transparent 1px);
+ background-size: 12px 12px;
+}
+#analysis .ra-table > div { border-top: 1px solid var(--ra-line); display: flex; align-items: center; min-height: clamp(34px, 4.5vh, 50px) }
+#analysis .ra-table > div > * { flex: 1; text-align: right; font: 15px var(--ra-num) }
+#analysis .ra-table > div > span { color: var(--ra-label); font: 13px "Microsoft YaHei UI", sans-serif }
+#analysis .ra-table > div > :first-child { flex: .8; text-align: left }
+#analysis .ra-note { margin: 16px 0 8px; font-size: 13px; color: #c1c8d0 }
+#analysis .ra-credit { color: #9199a4; font: 12px/1.5 var(--ra-num) }
+#analysis .ra-credit a { color: inherit; text-decoration: none }
+#analysis .ra-credit a:hover { text-decoration: underline }
+@media(max-width: 1140px){
+ #analysis .ra-tools { flex-wrap: wrap; gap: 8px 14px }
+ #analysis .ra-position { font-size: 16px }
+ #analysis .ra-summary { flex-wrap: wrap; gap: 6px 10px }
+ #analysis .ra-time { font-size: 13px }
+}
+@media(max-width: 890px){
+ #analysis .ra-main { grid-template-columns: 1fr; min-height: auto }
+ #analysis .ra-plots { min-height: 430px }
+ #analysis .ra-map { min-height: 230px }
+ #analysis .ra-top { flex-wrap: wrap; gap: 12px }
+ #analysis .ra-tabs button { padding: 0 12px }
+}
+@media(max-width: 660px){
+ #analysis .ra-tabs { width: 100%; order: 3 }
+ #analysis .ra-tabs button { flex: auto; padding: 0 3px; font-size: 12px }
+ #analysis .ra-profile .ra-summary span { display: none }
+ #analysis .ra-summary em, #analysis .ra-profile .ra-summary em { font-size: 12px }
+ #analysis .ra-axis span:nth-child(2), #analysis .ra-axis span:nth-child(4) { display: none }
+ #analysis .ra-panel { padding: 13px }
+ #analysis .ra-plots { --gutter: 68px }
+ #analysis .ra-read small { font-size: 10px; margin-left: 2px }
+ #analysis .ra-axis { font-size: 11px }
+ #analysis .ra-tools { gap: 8px 12px }
+ #analysis .ra-tools .ra-time { order: 4; flex-basis: 100% }
+ #analysis .ra-tools .ra-time:empty { display: none }
+ #analysis .ra-tools .ra-zoom { font-size: 11px; padding: 0 7px }
+}

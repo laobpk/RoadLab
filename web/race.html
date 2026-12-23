@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>RoadLab Racing · 纽博格林北环</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./race/style.css">
+<link rel="stylesheet" href="./race/analysis.css">
+</head>
+<body data-screen="home">
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+ <symbol id="flag" viewBox="0 0 24 24"><path d="M4 22V3m0 1c6-4 10 3 17-1v12c-6 4-11-3-17 1"/><path fill="currentColor" stroke="none" d="M4 4l4-1v4L4 8zm4 3 5 1v4l-5-1zm5-3 4 1v4l-4-1zm4 5 4-2v4l-4 2zM4 12l4-1v4l-4 1zm9 0 4 1v4l-4-1z"/></symbol>
+ <symbol id="chart" viewBox="0 0 24 24"><path d="M3 20V4M3 20h18M6 15l5-6 4 3 6-9"/></symbol>
+ <symbol id="settings" viewBox="0 0 24 24"><path d="M3 5h9m4 0h5M3 12h3m4 0h11M3 19h10m4 0h4"/><circle cx="14" cy="5" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="15" cy="19" r="2"/></symbol>
+ <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM16 9q3 3 0 6m3-9q6 6 0 12"/></symbol>
+ <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM17 10l5 5m0-5-5 5"/></symbol>
+ <symbol id="full" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
+ <symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M12 14l4-4M9 2h6M12 2v4m6 2 2-2"/></symbol>
+ <symbol id="keyboard" viewBox="0 0 24 24"><rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M6 9h.1m3.8 0h.1m4 0h.1m3.9 0h.1M6 12h.1m3.8 0h.1m4 0h.1m3.9 0h.1M8 15h8"/></symbol>
+ <symbol id="steering" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2"/><path d="M2 11q10-5 20 0m-20 1q8 0 9 10m2 0q1-10 9-10"/></symbol>
+ <symbol id="specter" viewBox="0 0 24 24"><path d="M4 21V10a8 8 0 0 1 16 0v11l-4-3-4 3-4-3zM9 10v2m6-2v2"/></symbol>
+ <symbol id="next" viewBox="0 0 24 24"><path stroke-width="3" d="m5 5 6 7-6 7m8-14 6 7-6 7"/></symbol>
+ <symbol id="camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></symbol>
+</svg>
+<canvas id="race-canvas" aria-label="领克 03 · 北环赛道"></canvas>
+<header id="head">
+ <button class="brand" data-go="home" aria-label="RoadLab Racing 首页">
+  <svg viewBox="0 0 51 32" fill="currentColor"><path d="M12 1h29c8 0 10 5 7 12-2 5-6 7-12 7l7 11H30L19 14h14c3 0 4-1 5-3 0-1-1-2-3-2H9zM8 12h10l-8 19H0z"/></svg>
+  <span>ROADLAB <i>RACING</i></span>
+ </button>
+ <nav>
+  <button data-go="home"><svg><use href="#flag"/></svg>单圈挑战</button>
+  <button data-go="analysis"><svg><use href="#chart"/></svg>遥测分析</button>
+  <button data-go="setup"><svg><use href="#settings"/></svg>驾驶设置</button>
+ </nav>
+ <div class="tools">
+  <button id="input" title="配置键盘和 T300 RS GT"><svg><use href="#keyboard"/></svg><span>键盘</span></button>
+  <button id="sound" aria-label="切换声音" title="切换声音"><svg><use href="#speaker"/></svg></button>
+  <button id="fullscreen" aria-label="切换全屏" title="切换全屏"><svg><use href="#full"/></svg></button>
+ </div>
+</header>
+<main id="home">
+ <div class="grid-info">
+  <div class="event"><span></span> TIME ATTACK <b></b> 计时赛</div>
+  <h1>HOT<i>LAP</i></h1>
+  <h2><span class="germany"></span>纽博格林北环</h2>
+  <p class="place">NÜRBURGRING <b>·</b> NORDSCHLEIFE</p>
+  <div class="route">
+   <svg id="outline" viewBox="0 0 220 144" aria-label="北环全程地图"></svg>
+   <dl><div><dt>赛道全长</dt><dd>20.832 <small>km</small></dd></div>
+    <div><dt>海拔落差</dt><dd>293 <small>m</small></dd></div>
+    <div><dt>计时分段</dt><dd>3 <small>段</small></dd></div></dl>
+  </div>
+  <div class="go-row"><button class="primary" id="start" disabled><span id="start-label">开始挑战</span><svg><use href="#next"/></svg></button>
+   <button class="ghost" id="ghost" aria-pressed="true" title="有效完赛后，幽灵车会按个人最佳圈回放"><svg><use href="#specter"/></svg>幽灵车<span class="toggle"></span></button>
+  </div>
+ </div>
+ <div id="garage">
+  <div class="model"><small>LYNK &amp; CO<span> / </span>2025</small><strong>领克 03 <span>冠军版</span></strong></div>
+  <div class="specs"><div>动力系统<b>2.0TD · 7DCT</b></div><div>最大功率<b>187 kW</b></div><div>峰值扭矩<b>350 N·m</b></div></div>
+  <div class="colors"><small id="paint-name">冠军橙</small><div id="paints"></div></div>
+  <div class="record"><svg><use href="#timer"/></svg><div><small>个人最佳</small><strong id="best">--:--.---</strong></div></div>
+ </div>
+</main>
+<section id="analysis" hidden></section>
+<section id="setup" hidden>
+ <div class="prefs">
+  <div class="prefs-title"><div><div class="event"><span></span> DRIVER SETTINGS</div><h2>驾驶设置</h2></div><button class="plain" data-go="home">返回赛道</button></div>
+  <div class="groups">
+   <div>
+    <h3><svg><use href="#keyboard"/></svg>键盘控制</h3>
+    <div class="row">油门 / 制动<span><kbd>W</kbd> <kbd>S</kbd> 或 <kbd>↑</kbd> <kbd>↓</kbd></span></div>
+    <div class="row">左右转向<span><kbd>A</kbd> <kbd>D</kbd> 或 <kbd>←</kbd> <kbd>→</kbd></span></div>
+    <div class="row">切换视角 / 幽灵车<span><kbd>C</kbd> <kbd>G</kbd></span></div>
+    <div class="row">暂停 / 继续<span><kbd>Esc</kbd> <kbd>P</kbd></span></div>
+    <div class="row">重新发车 / 分析<span><kbd>R</kbd> <kbd>T</kbd></span></div>
+    <h3><svg><use href="#camera"/></svg>画面与声音</h3>
+    <label class="row">视角<select id="camera-mode"><option value="chase">追尾</option><option value="cockpit">驾驶舱</option><option value="hood">车头</option></select></label>
+    <label class="row">渲染精度<select id="quality"><option value="1">高清</option><option value=".75">均衡</option><option value=".55">流畅</option></select></label>
+    <label class="row">引擎与路噪<input type="range" min="0" max="100" id="volume"></label>
+    <label class="row">弯道方向与距离<input type="checkbox" id="bends" checked></label>
+   </div>
+   <div>
+    <h3><svg><use href="#steering"/></svg>T300 RS GT</h3>
+    <div class="row">当前输入<strong id="source"></strong></div>
+    <p>在 Windows 驱动中选择 1080° 和独立踏板。回正方向盘并松开踏板，再校准转向、油门与制动。</p>
+    <div class="buttons"><button class="plain" id="wheel">连接 T300</button><button class="plain" id="bind">外设标定</button></div>
+    <h3><svg><use href="#settings"/></svg>DirectInput 力反馈</h3>
+    <p id="ffb-info"></p>
+    <button class="plain" id="ffb-start" hidden>启用本次力反馈并发车</button>
+    <h3><svg><use href="#flag"/></svg>计时规则</h3>
+    <p>滚动发车，驶过 T13 计时线开始。车身中心越出路面、撞护栏或逆行会令本圈无效。继续驾驶可在下次过线重新计时。有效最佳圈保存在本机浏览器。</p>
+   </div>
+  </div>
+ </div>
+</section>
+<section id="hud" hidden>
+ <div class="timing">
+  <div class="lap"><b id="lap">LAP 01</b><span id="validity">等待过线</span></div>
+  <strong id="clock">0:00.000</strong>
+  <div class="sector"><i></i><i></i><i></i></div>
+  <div class="compare"><span id="pb">PB　--:--.---</span><b id="delta">Δ --.---</b></div>
+  <div id="split"></div>
+ </div>
+ <div class="road-info"><b id="section"></b><span id="location"></span>
+  <div id="bend" hidden><svg viewBox="0 0 24 24"><path d="M4 22V11q0-4 4-4h12M15 2l5 5-5 5"/></svg><span id="bend-name"></span></div>
+ </div>
+ <div class="hud-tools">
+  <button id="kill" hidden>F8 停止反馈</button>
+  <button class="plain" id="view" title="切换视角 C"><svg><use href="#camera"/></svg></button>
+  <button class="plain" id="pause" aria-label="暂停" title="暂停 Esc">Ⅱ</button>
+ </div>
+ <div id="lap-map"><svg viewBox="0 0 220 144" id="mini"></svg><div id="progress"></div></div>
+ <div id="dials">
+  <div class="rpm"><i></i></div>
+  <div class="speed"><b id="gear">3</b><strong id="kmh">55</strong><span>km/h</span></div>
+  <div class="pedals"><label>制动<span><i id="brake"></i></span></label><label>油门<span><i id="gas"></i></span></label></div>
+ </div>
+ <div class="touch"><button data-key="KeyA">◀</button><button data-key="KeyD">▶</button><em></em><button data-key="KeyS">制动</button><button data-key="KeyW">油门</button></div>
+ <div class="tips">WASD 驾驶　 C 视角　 R 重开　 T 遥测　 Esc 暂停</div>
+</section>
+<section id="paused" hidden>
+ <div class="pause-card"><div class="event"><span></span> SESSION PAUSED</div>
+  <h2>已暂停</h2><p id="pause-note"></p>
+  <button class="primary" id="resume">继续驾驶<svg><use href="#next"/></svg></button>
+  <button class="plain" id="restart">重新发车</button>
+  <button class="plain" data-go="analysis">遥测分析</button>
+  <button class="plain" data-go="setup">驾驶设置</button>
+  <button class="plain" id="exit">结束本次挑战</button>
+ </div>
+</section>
+<div id="notice" role="status" hidden></div>
+<div id="loading" role="status"><b>ROADLAB <i>RACING</i></b><span>正在加载北环赛道…</span></div>
+<script type="module" src="./race/boot.js"></script>
+</body></html>
