@@ -55,6 +55,15 @@ function centerline(controls){
  }
  return path;
 }
+// Uniform station spacing, with both endpoints included. Yaw is measured
+// from -Z towards +X. Closed circuits wrap their own distance before lookup.
+export function roadFrame(path,length,u,r=0){
+ const s=bound(u,0,length),scale=(path.length-1)/length;
+ const i=min(floor(s*scale),path.length-2),a=path[i],b=path[i+1],f=s*scale-i;
+ const yaw=a.yaw+wrap(b.yaw-a.yaw)*f;
+ return {s,r,x:mix(a.x,b.x,f)+r*cos(yaw),z:mix(a.z,b.z,f)+r*sin(yaw),
+  y:mix(a.y,b.y,f),yaw,grade:mix(a.grade,b.grade,f),k:mix(a.k,b.k,f)};
+}
 let cache;
 export function makeExpress(){
  if(cache)return cache;
@@ -89,15 +98,13 @@ export function makeExpress(){
   p.y=elevation(p.s);p.grade=(elevation(p.s+1)-elevation(p.s-1))*.5;
  }
  function at(u,r=0){
-  const s=bound(u,0,length),i=min(floor(s*scale),path.length-2),a=path[i],b=path[i+1],f=s*scale-i;
-  const yaw=a.yaw+wrap(b.yaw-a.yaw)*f;
+  const point=roadFrame(path,length,u,r),s=point.s;
   const d=min(s-entry,exit-s),dual=fade(d,-240,-90),aux=fade(d,-150,-40)*(1-fade(d,180,260));
   // Flare the paved mouth where the city turning arcs meet the connector.
   // The same width drives the mesh and the kerb. Guard rails start at 22 m.
   const mouth=min(s,length-s);
   const width=4.65+4.275*dual+3.65*aux+2.8*(1-fade(mouth,40,126))+1.05*(1-fade(mouth,11,20));
-  return {s,r,x:mix(a.x,b.x,f)+r*cos(yaw),z:mix(a.z,b.z,f)+r*sin(yaw),
-   y:mix(a.y,b.y,f),yaw,grade:mix(a.grade,b.grade,f),k:mix(a.k,b.k,f),dual,aux,width};
+  return Object.assign(point,{dual,aux,width});
  }
  // Local search on each simulation step, with full recovery from teleports.
  function project(car,hint=car.roadS){
