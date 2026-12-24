@@ -73,6 +73,15 @@ def run():
             assert page.get_attribute('#ghost', 'aria-pressed') == 'false'
             page.click('#start')
             page.keyboard.down('w')
+            # A cold software renderer can trip the frame watchdog on the first
+            # track draw. Resume once via the UI, never bypass the watchdog.
+            page.wait_for_selector('#paused:visible, #validity:text("计时中"):visible')
+            if page.is_visible('#paused'):
+                assert '画面中断' in page.text_content('#pause-note')
+                assert not output.frames
+                page.keyboard.up('w')
+                page.click('#resume')
+                page.keyboard.down('w')
             page.wait_for_selector('#validity:text("计时中")')
             page.keyboard.up('w')
             page.keyboard.press('c')
