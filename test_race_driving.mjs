@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {advanceVehicle, resetDynamics} from './web/drive_dynamics.js';
 import {createCar, stepCar, VERGE} from './web/race/driving.js';
 import {createControls} from './web/race/controls.js';
 import {LENGTH, sample} from './web/race/track.js';
@@ -11,6 +12,60 @@ function run(car, ticks, input, sample = straight) {
   for (let i = 0; i < ticks; ++i) assert.equal(stepCar(car, dt, input, sample), '');
   return car;
 }
+
+test('MC6 has 1.12 g of pure lateral grip only on dry racing asphalt', () => {
+  // Saturate the tyres sideways for one substep, before load transfer.
+  function slide(d, wet, command = null) {
+    d.sideSpeed = 5;
+    advanceVehicle(d, 1 / 240, 0, 0, 0, command, wet, 'sport', 'flat');
+    return -d.lateral / 9.81;
+  }
+  const race = () => createCar(0, 0).dynamics;
+  const d = race();
+  assert.ok(Math.abs(slide(d, false) - 1.12) < 1e-9);
+  for (let i = 0; i < 4; i++) {
+    assert.ok(Math.abs(d.wheelLongGrip[i] / d.wheelLoad[i] - .96) < 1e-9);
+  }
+  assert.ok(Math.abs(slide(race(), true) - .62) < 1e-9);
+  assert.ok(Math.abs(slide(race(), {film: 35}) - .80) < 1e-9);
+  assert.ok(Math.abs(slide(race(), false, 0) - .96) < 1e-9);
+  const standard = resetDynamics({x: 0, y: 0, z: 0, yaw: 0, steer: 0, gear: 1, v: 0});
+  assert.ok(Math.abs(slide(standard, false) - .96) < 1e-9);
+});
+
+test('race lateral grip preserves 2025 straight-line launch and 100–0 braking', () => {
+  for (const brake of [0, 1]) {
+    const v = brake ? 100 / 3.6 : 0;
+    const race = createCar(0, v).dynamics;
+    const standard = resetDynamics({x: 0, y: 0, z: 0, yaw: 0, steer: 0, gear: 1, v});
+    for (let tick = 0; tick < 420; tick++) {
+      for (const d of [race, standard]) advanceVehicle(d, dt, 0, 1 - brake, brake, null, false, 'sport', 'flat');
+      assert.ok(Math.abs(race.v - standard.v) < 1e-8);
+      assert.ok(Math.abs(race.bodyDistance - standard.bodyDistance) < 1e-8);
+    }
+    if (brake) assert.ok(Math.abs(race.bodyDistance - 31.57) < .01);
+  }
+});
+
+test('Sabine at 60 km/h with simulated T300 steering and pedal inputs', () => {
+  const car = createCar(190, 60 / 3.6);
+  // Left handwheel degrees every 10 m. Only the throttle reacts to speed.
+  const angles = [0, 0, 30, 74, 96, 98, 104, 103, 86, 39, 19, 11, 12, 10];
+  for (let tick = 0; tick < 600 && car.s < 312; tick++) {
+    const p = (car.s - 190) / 10, i = Math.floor(p);
+    const hand = angles[i] + (angles[i + 1] - angles[i]) * (p - i);
+    const steer = -Math.max(0, hand / 540 - .012) / .988;
+    const throttle = Math.min(1, Math.max(0, .275 + .65 * (61 - car.speed * 3.6)));
+    assert.equal(stepCar(car, dt, {steer, handwheelDeg: -hand, throttle}, sample), '');
+    assert.ok(Math.abs(car.offset) < 3);
+    assert.ok(car.speed * 3.6 > 59.9);
+    const d = car.dynamics;
+    for (let j = 0; j < 4; j++) {
+      assert.ok(Math.hypot(d.wheelFx[j] / d.wheelLongGrip[j], d.wheelFy[j] / d.wheelGrip[j]) <= 1 + 1e-9);
+    }
+  }
+  assert.ok(car.s >= 312);
+});
 
 test('2025 FWD DCT crosses the line, changes gears and stops on the brakes', () => {
   const c = createCar(-18);
@@ -123,7 +178,7 @@ test('grass reduces grip, both rails dissipate speed and allow a return to aspha
     assert.ok(c.speed < 24 && side * c.angle < 0);
     for (let i = 0; i < 90; ++i) stepCar(c, dt, {}, straight);
     assert.equal(c.surface, 'road');
-    assert.equal(c.dynamics.friction, .96);
+    assert.equal(c.dynamics.friction, 1.12);
   }
 });
 

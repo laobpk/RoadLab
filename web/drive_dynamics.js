@@ -325,7 +325,7 @@ const stopSpec=Object.freeze({dryLong:1.31155,request:15,rise:120,release:105});
 // Effective MC6 longitudinal budgets fitted in the same solver as the
 // bench. Lateral grip is an independent assumption. Boolean wet retains
 // the original 0.62 low-grip trials, including all older replay fixtures.
-const filmLong={30:.972075,35:.932174};
+const dryGrip=.96,filmLong={30:.972075,35:.932174};
 function rolling(){return chassisSpec.id==='2025'?roadSpec.rollingMps2:.19}
 function aero(v,c){return (chassisSpec.id==='2025'?(c.dragFactor??dragPerV2)/m:.00049)*v*v}
 function roadLoad(v,c){return rolling()+aero(v,c)}
@@ -348,8 +348,11 @@ export function deckProfile(road,s){
  }
  return 0;
 }
-function plane(c,dt,command,normal,gravity,grip,config,kind,startDistance,driveLimit,road,retardN,manualForce,wetLong){
+function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,driveLimit,road,retardN,manualForce,wetLong){
  const u=c.v,vy=c.sideSpeed,r=c.yawRate,speed=abs(u);
+ // Express longitudinal force in lateral units for the friction ellipse.
+ // A dry lateral override must leave propulsion and brake calibration intact.
+ const grip=c.friction,longScale=baseGrip/grip;
  // Allow a sliding car to rotate through broadside without deleting its
  // lateral momentum when speed along the body happens to approach zero.
  const dynamic=max(ramp((speed-4)/5),ramp((abs(vy)-.20)/.8),ramp((abs(r)-.4)/.65));
@@ -376,9 +379,9 @@ function plane(c,dt,command,normal,gravity,grip,config,kind,startDistance,driveL
  const reqLateral=u*u*curve*normal;
  // Only straight-line manual runs constrain the launch estimate. Fade
  // it out with lateral demand, preserving the pre-existing corner model.
- const hard=manualForce!=null&&grip===.96?(drive?
+ const hard=manualForce!=null&&baseGrip===dryGrip?(drive?
   ramp((c.throttle-.5)*2)*(1-ramp(abs(reqLateral)/3)):ramp((-request/m-5.5)/4)):0;
- const stretch=wetLong&&!drive?wetLong/grip:mix(1,stopSpec.dryLong/grip,hard);
+ const stretch=wetLong&&!drive?wetLong/grip:mix(longScale,stopSpec.dryLong/grip,hard);
  let longitudinal=0,lateral=0,moment=0,returning=0,usage=0;
  const dir=c.dir??1;
  const base=c.roadS==null?c.bodyDistance:c.roadS+dir*(c.bodyDistance-startDistance);
@@ -408,7 +411,7 @@ function plane(c,dt,command,normal,gravity,grip,config,kind,startDistance,driveL
   const stiffness=(i<2?54400:50800)*ratio**.80;
   const share=dct&&drive?(i<2?.5:0):weight;
   // Propulsion shares a saturated contact patch with cornering. Project
-  // the combined demand onto the circle instead of making lateral grip
+  // the combined demand onto the ellipse instead of making lateral grip
   // free under power. Service and selective braking use the remaining
   // longitudinal budget and reduce the lateral brush capacity.
   const lateralRequest=m*reqLateral*weight;
@@ -423,7 +426,7 @@ function plane(c,dt,command,normal,gravity,grip,config,kind,startDistance,driveL
   const driveForce=drive?thrust*min(1,budget/max(.01,hypot(thrust/stretch,free))):service;
   if(dct&&drive)c.wheelTorque+=driveForce*radius;
   if(frontDrag)c.overrunN+=min(frontDrag,max(0,-driveForce));
-  const brake=sign(along)*c.escBrake[i]*budget;
+  const brake=sign(along)*c.escBrake[i]*budget*longScale;
   const longBudget=budget*stretch;
   const fx=clip(driveForce-brake,-longBudget,longBudget);
   const cap=sqrt(max(0,budget*budget-(fx/stretch)**2));
@@ -477,7 +480,7 @@ export function advanceVehicle(c,dt,steer,gas,brake,autoCmd,wet=false,setup='roa
  const v=c.v,normal=1/hypot(1,c.grade||0),gravity=g*(c.grade||0)*normal;
  const film=chassisSpec.id==='2025'&&wet?.film;
  const wetLong=film===30||film===35?filmLong[film]:0;
- const manual=autoCmd==null,grip=wetLong?.80:wet?.62:.96;
+ const manual=autoCmd==null,baseGrip=wetLong?.80:wet?.62:dryGrip;
  // Leave some room for driver error while retaining keyboard controllability.
  const maxSteer=manual&&c.directSteer?maxWheel:min(maxWheel,atan(wb*(wet?7.35:10.9)/(v*v+.1)));
  const target=clip(steer*maxWheel,-maxSteer,maxSteer);
@@ -527,13 +530,14 @@ export function advanceVehicle(c,dt,steer,gas,brake,autoCmd,wet=false,setup='roa
  c.actuator=desired;
  c.throttle=manual?(dct?load:gas):coast?0:clip((desired+gravity+resistance)/5.2,0,1);
  c.braking=manual?brake:clip(-(desired+gravity+resistance+retardN/m)/9.2,0,1);
- c.friction=grip;
+ const lateralGrip=c.dryLateralGrip;
+ c.friction=manual&&!wet&&Number.isFinite(lateralGrip)&&lateralGrip>0?lateralGrip:baseGrip;
  const manualForce=dct&&manual&&c.gear>0&&v>0?m*(desired+gravity+resistance):null;
  const steps=Math.max(1,Math.ceil(dt*240)),h=dt/steps,startDistance=c.bodyDistance;
  for(let j=0;j<steps;j++){
   c.steer+=clip(target-c.steer,-h*1.65,h*1.65);
   const force=manualForce!=null&&release?m*(demand((j+.5)*h)+gravity+resistance):manualForce;
-  plane(c,h,desired,normal,gravity,grip,config,terrain,startDistance,driveLimit,road,retardN,force,wetLong);
+  plane(c,h,desired,normal,gravity,baseGrip,config,terrain,startDistance,driveLimit,road,retardN,force,wetLong);
  }
  if(dct){
   const wheel=wheelRpm(c.v);
@@ -679,7 +683,7 @@ export function runStability({esc=true,wet=true,setup='road',speed=80,scale=1,mi
  speed=clip(speed,20,130);scale=clip(scale,0,2);
  const c=resetDynamics({x:0,y:0,z:0,yaw:0,steer:0,gear:1,v:speed/3.6,accel:0,
    escEnabled:esc,directSteer:true});
- c.friction=wet?.62:.96;
+ c.friction=wet?.62:dryGrip;
  c.wheelGrip=c.wheelLoad.map(f=>c.friction*f);c.wheelLongGrip=c.wheelGrip.slice();
  const stats={peakSlip:0,peakYaw:0,peakUnder:0,peakOver:0,escTime:0,minSpeed:speed,
    finalHeading:0,finalOffset:0};
