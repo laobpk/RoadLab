@@ -33,18 +33,44 @@ test('MC6 has 1.12 g of pure lateral grip only on dry racing asphalt', () => {
   assert.ok(Math.abs(slide(standard, false) - .96) < 1e-9);
 });
 
-test('race lateral grip preserves 2025 straight-line launch and 100–0 braking', () => {
-  for (const brake of [0, 1]) {
-    const v = brake ? 100 / 3.6 : 0;
-    const race = createCar(0, v).dynamics;
-    const standard = resetDynamics({x: 0, y: 0, z: 0, yaw: 0, steer: 0, gear: 1, v});
-    for (let tick = 0; tick < 420; tick++) {
-      for (const d of [race, standard]) advanceVehicle(d, dt, 0, 1 - brake, brake, null, false, 'sport', 'flat');
-      assert.ok(Math.abs(race.v - standard.v) < 1e-8);
-      assert.ok(Math.abs(race.bodyDistance - standard.bodyDistance) < 1e-8);
+test('2.0TD race launch matches 6.9 s without changing rolling losses or high-speed power', () => {
+  function pull(car) {
+    const marks = {};
+    for (let tick = 0; tick < 18 / dt && !marks[160]; tick++) {
+      const before = car.speed * 3.6;
+      assert.equal(stepCar(car, dt, {throttle: 1}, straight), '');
+      assert.ok(Math.abs(car.dynamics.rollingN - (before > 0 ? 249.6 : 0)) < 1e-8);
+      const after = car.speed * 3.6;
+      for (const k of [60, 100, 160]) {
+        if (before < k && after >= k) marks[k] = (tick + (k - before) / (after - before)) * dt;
+      }
     }
-    if (brake) assert.ok(Math.abs(race.bodyDistance - 31.57) < .01);
+    return marks;
   }
+  const race = pull(createCar(0, 0));
+  assert.ok(Math.abs(race[100] - 6.90) < .03);
+  assert.ok(Math.abs(race[160] - race[60] - 10.98) < .04);
+  const otherTyres = createCar(0, 0);
+  otherTyres.dynamics.dryLateralGrip = .96;
+  assert.ok(Math.abs(pull(otherTyres)[100] - race[100]) < .001);
+  const previous = createCar(0, 0);
+  delete previous.dynamics.dryLaunchGrip;
+  const base = pull(previous);
+  assert.ok(Math.abs(base[100] - 6.16) < .03);
+  assert.ok(Math.abs((race[160] - race[100]) - (base[160] - base[100])) < .01);
+});
+
+test('race launch and lateral grip leave 100–0 braking unchanged', () => {
+  const v = 100 / 3.6;
+  const race = createCar(0, v).dynamics;
+  const standard = resetDynamics({x: 0, y: 0, z: 0, yaw: 0, steer: 0, gear: 1, v});
+  for (let tick = 0; tick < 240; tick++) {
+    for (const d of [race, standard]) advanceVehicle(d, dt, 0, 0, 1, null, false, 'sport', 'flat');
+    assert.ok(Math.abs(race.v - standard.v) < 1e-8);
+    assert.ok(Math.abs(race.bodyDistance - standard.bodyDistance) < 1e-8);
+  }
+  assert.equal(race.v, 0);
+  assert.ok(Math.abs(race.bodyDistance - 31.57) < .01);
 });
 
 test('Sabine at 60 km/h with simulated T300 steering and pedal inputs', () => {

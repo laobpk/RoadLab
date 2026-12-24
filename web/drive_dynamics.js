@@ -381,7 +381,11 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
  // it out with lateral demand, preserving the pre-existing corner model.
  const hard=manualForce!=null&&baseGrip===dryGrip?(drive?
   ramp((c.throttle-.5)*2)*(1-ramp(abs(reqLateral)/3)):ramp((-request/m-5.5)/4)):0;
- const stretch=wetLong&&!drive?wetLong/grip:mix(longScale,stopSpec.dryLong/grip,hard);
+ // A car can have its own straight-line launch calibration. The original
+ // road model retains its combined launch/braking fit when none is set.
+ const launch=c.dryLaunchGrip;
+ const peakLong=drive&&Number.isFinite(launch)&&launch>0?launch:stopSpec.dryLong;
+ const stretch=wetLong&&!drive?wetLong/grip:mix(longScale,peakLong/grip,hard);
  let longitudinal=0,lateral=0,moment=0,returning=0,usage=0;
  const dir=c.dir??1;
  const base=c.roadS==null?c.bodyDistance:c.roadS+dir*(c.bodyDistance-startDistance);

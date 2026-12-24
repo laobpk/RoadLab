@@ -19,7 +19,9 @@ export function createCar(s, speed = 55 / 3.6) {
     x: 0, y: 0, z: 0, yaw: start.angle, v: speed, gear: 1, steer: 0, accel: 0,
     grade: 0, directSteer: true, escEnabled: true,
     // MC6 race setup at static load. Combined slip and load transfer still apply.
-    dryLateralGrip: 1.12
+    dryLateralGrip: 1.12,
+    // Effective front-drive launch limit fitted to the 2.0TD's 6.9 s 0–100.
+    dryLaunchGrip: 1.027
   });
   return {
     ...start, speed, steer: 0, throttle: 0, brake: 0,
