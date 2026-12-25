@@ -68,6 +68,16 @@ def run():
             assert not ev('controls.wheelState().t300Steering')
             page.keyboard.up('ArrowLeft')
             assert ev('controls.wheelState().t300Steering')
+            # The 1080° preset rejects very small HID jitter, but a physical
+            # five-degree correction should now reach the simulated rack.
+            axes[0] = 32800
+            wait('controls.read().handwheelDeg > .4')
+            assert ev('controls.read().steer') == 0
+            for pos, sign in [(33071, 1), (32464, -1)]:
+                axes[0] = pos
+                wait(f'controls.read().handwheelDeg * {sign} > 4.9')
+                assert .001 < ev('controls.read().steer') * sign < .002
+                assert ev('step().steer') * sign > 0
             axes[:] = [49152, 1023, 0, 1023]
             wait('controls.read().throttle === 1 && controls.read().steer > .45')
             assert not ev('controls.read().digital')
@@ -108,6 +118,16 @@ def run():
             # count as a correctly bound steering axis for torque feedback.
             key = 'roadlab.drive.wheel.winmm'
             cfg = ev('k=>JSON.parse(localStorage.getItem(k))', key)
+            assert cfg['steer']['dz'] == .012
+            custom = {**cfg, 'steer': {**cfg['steer'], 'dz': .02}}
+            ev('([k,v])=>localStorage.setItem(k, JSON.stringify(v))', [key, custom])
+            page.reload()
+            wait('window.controls')
+            wait(armed)
+            axes[0] = 33071
+            wait('controls.read().handwheelDeg > 4.9')
+            assert ev('controls.read().steer') == 0
+            axes[:] = rest
             clutch = json.loads(cfg['steer']['src'])
             clutch[2] = 3
             for override, position in [

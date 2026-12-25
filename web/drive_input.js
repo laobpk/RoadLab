@@ -191,7 +191,7 @@ function response(cfg,v){
  const span=cfg.mode==='pad'?1:cfg.rotation/(cfg.range??900);
  return Math.sign(v)*bounded(Math.abs(v)*span*cfg.gain,0,1)**cfg.curve;
 }
-function calibrated(cfg,values){
+function calibrate(cfg,values,profile){
  const result={...EMPTY};
  for(const k of KEYS){
   const {src,lo,hi,mid,dz}=cfg[k],v=values.get(src);
@@ -200,7 +200,7 @@ function calibrated(cfg,values){
    if(JSON.parse(src)[1]==='b'){result.steer=(hi>lo?1:-1)*normalize(v,dz);continue}
    const right=(v-mid)*(hi-mid)>0;
    const q=(v-mid)/((right?hi:lo)-mid);
-   result[k]=(right?1:-1)*normalize(q,dz);
+   result[k]=(right?1:-1)*(profile?profile.magnitude(q):normalize(q,dz));
   }else result[k]=normalize((v-lo)/(hi-lo),dz)**cfg[k+'Curve'];
  }
  result.steer=response(cfg,result.steer);
@@ -441,7 +441,10 @@ const styleUI=`
  </div>
  <div class="ri-foot"><span role="status" data-note></span><button class="ri-primary" data-apply>应用到本组</button></div>`;
 
-export function createInput(){
+export function createInput({steeringProfile}={}){
+ // An optional axis response applies equally to the preview and live input.
+ // Physical wheel angles, binding endpoints and pedal calibration stay raw.
+ const calibrated=(cfg,values)=>calibrate(cfg,values,steeringProfile?.(cfg));
  if(!document.querySelector('link[href$="drive_input.css"],style[data-file="drive_input.css"]')){
   const css=document.createElement('link');css.rel='stylesheet';css.href=new URL('./drive_input.css',import.meta.url);document.head.append(css);
  }
@@ -574,9 +577,11 @@ export function createInput(){
   ctx.strokeStyle='#485d70';ctx.beginPath();ctx.moveTo(5,5);ctx.lineTo(5,139);ctx.lineTo(251,139);
   ctx.moveTo(5,139);ctx.lineTo(251,5);ctx.stroke();
   ctx.lineWidth=4;ctx.strokeStyle='#65eac3';ctx.beginPath();
-  for(let i=0;i<=100;i++)ctx.lineTo(5+2.46*i,139-response(draft,normalize(i/100,draft.steer.dz))*134);
+  const profile=steeringProfile?.(draft);
+  const axis=q=>response(draft,profile?profile.magnitude(q):normalize(q,draft.steer.dz));
+  for(let i=0;i<=100;i++)ctx.lineTo(5+2.46*i,139-axis(i/100)*134);
   ctx.stroke();
-  w('[data-caption]').textContent='半程输入 → '+Math.round(response(draft,normalize(.5,draft.steer.dz))*100)+'%';
+  w('[data-caption]').textContent=profile?.caption??('半程输入 → '+Math.round(axis(.5)*100)+'%');
  }
  function tuning(){
   const block=w('[data-ranges]');block.replaceChildren();

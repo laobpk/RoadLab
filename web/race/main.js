@@ -175,6 +175,14 @@ export function boot(){
   rpm.style.background=car.rpm>5300?'#ff452b':'';
   el('gas').style.transform='scaleX('+car.throttle+')';
   el('brake').style.transform='scaleX('+car.brake+')';
+  const d=car.dynamics,angle=d.steer*180/Math.PI;
+  const sign=angle<=-.005?'左 ':angle>=.005?'右 ':'';
+  text('rack',sign+Math.abs(angle).toFixed(Math.abs(angle)<1?2:1)+'°');
+  // wheelSlip reports combined contact-patch usage, including pedal demand.
+  const limited=Math.abs(d.steer)>.01&&Math.max(d.wheelSlip[0],d.wheelSlip[1])>=.98;
+  el('front-limit').classList.toggle('active',limited);
+  el('esc').classList.toggle('active',d.escActive);
+  text('esc',!d.escActive?'ESC':d.escBrake.some(p=>p>.01)?'ESC 制动':'ESC 减扭');
  }
  function tick(input){
   const n=timer.splits.length,dt=1/60;

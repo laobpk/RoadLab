@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceVehicle, resetDynamics} from './web/drive_dynamics.js';
+import {advanceVehicle, resetDynamics, stabilityInput} from './web/drive_dynamics.js';
 import {createCar, stepCar, VERGE} from './web/race/driving.js';
-import {createControls} from './web/race/controls.js';
+import {createControls, steeringProfile} from './web/race/controls.js';
 import {LENGTH, sample} from './web/race/track.js';
 import {Hotlap} from './web/race/timing.js';
 
@@ -73,6 +73,99 @@ test('race launch and lateral grip leave 100–0 braking unchanged', () => {
   assert.ok(Math.abs(race.bodyDistance - 31.57) < .01);
 });
 
+const preset = {mode: 't300', rotation: 1080, range: 1080, curve: 1, gain: 1, steer: {dz: .012}};
+const wheel = degrees => Math.sign(degrees) * steeringProfile(preset).magnitude(Math.abs(degrees) / 540);
+
+test('stock T300 responds progressively near centre and retains the original cornering ratio', () => {
+  assert.equal(wheel(1), 0);
+  assert.ok(wheel(5) > 0 && wheel(5) < .003);
+  let last = 0;
+  for (let i = 1; i <= 540; i++) {
+    const steer = wheel(i);
+    assert.ok(steer >= last && steer <= 1);
+    if (i >= 12) assert.ok(Math.abs(steer - (i / 540 - .012) / .988) < 1e-12);
+    last = steer;
+  }
+  assert.equal(wheel(540), 1);
+  for (const custom of [{mode: 'pad'}, {rotation: 900}, {range: 900}, {gain: 1.1},
+    {curve: 1.2}, {steer: {dz: .02}}]) assert.equal(steeringProfile({...preset, ...custom}), null);
+});
+
+// Ramp the wheel on a level surface. No speed lock or path controller.
+function turn(kmh, degrees, {gas = .15, brake = 0, ramp = .4, ticks = 120, esc = true} = {}) {
+  const d = createCar(0, kmh / 3.6).dynamics;
+  d.escEnabled = esc;
+  let cut = 0, pressure = 0, frontUse = 0;
+  for (let i = 1; i <= ticks; i++) {
+    const steer = wheel(degrees * Math.min(1, i * dt / ramp));
+    advanceVehicle(d, dt, steer, gas, brake, null, false, 'sport', 'flat');
+    cut = Math.max(cut, d.escCut);
+    pressure = Math.max(pressure, ...d.escBrake);
+    frontUse = Math.max(frontUse, d.wheelSlip[0], d.wheelSlip[1]);
+  }
+  return {cut, pressure, frontUse, yaw: d.yaw, angle: d.steer};
+}
+
+test('normal turns avoid false ESC braking in both directions at 30 and 60 km/h', () => {
+  for (const side of [-1, 1]) {
+    const slow = turn(30, side * 180, {gas: .18, ramp: .6});
+    assert.ok(slow.cut < .01 && slow.pressure < .01 && side * slow.yaw > .95);
+    const bend = turn(60, side * 105), free = turn(60, side * 105, {esc: false});
+    assert.ok(bend.cut < .05 && bend.pressure < .01 && side * bend.yaw > .9);
+    assert.ok(Math.abs(bend.yaw - free.yaw) < .01);
+    assert.equal(bend.angle, free.angle);
+    const tight = turn(60, side * 150);
+    assert.ok(tight.frontUse > .98 && tight.yaw * side > bend.yaw * side);
+    assert.ok(tight.cut < .75 && tight.pressure < .4);
+  }
+});
+
+test('accelerating and decelerating into a low-speed turn converge to the same steering feel', () => {
+  function settle(start) {
+    const d = createCar(0, start).dynamics;
+    for (let i = 0; i < 300; i++) {
+      // Bench only. Sweep through the model transition, holding 5 m/s for 2 s.
+      d.v = start + (5 - start) * Math.min(1, Math.max(0, (i - 60) / 120));
+      advanceVehicle(d, dt, wheel(300), .17, 0, null, false, 'sport', 'flat');
+    }
+    assert.ok(!d.escActive && d.yawRate > .5);
+    assert.ok(Math.abs(d.lateral - d.v * d.yawRate) < .05);
+    return d;
+  }
+  const up = settle(3), down = settle(9);
+  for (const key of ['yawRate', 'sideSpeed', 'alignTorque']) {
+    assert.ok(Math.abs(up[key] - down[key]) < .01, key);
+  }
+});
+
+test('full braking consumes front grip even with ESC idle at 60 km/h', () => {
+  const coast = turn(60, 105, {gas: 0, ticks: 48});
+  const braking = turn(60, 105, {gas: 0, brake: 1, ticks: 48});
+  assert.equal(coast.angle, braking.angle);
+  assert.ok(braking.pressure < .01 && braking.frontUse > .98 && coast.frontUse < .9);
+  assert.ok(braking.yaw > 0 && braking.yaw < .7 * coast.yaw);
+});
+
+test('racing ESC still arrests a high-speed slide through a steering reversal', () => {
+  function maneuver(esc, mirror) {
+    const d = createCar(0, 120 / 3.6).dynamics;
+    d.escEnabled = esc;
+    let slip = 0, pressure = 0;
+    for (let i = 0; i < 300; i++) {
+      const {steer} = stabilityInput(i * dt, 1, mirror);
+      advanceVehicle(d, dt, steer, 0, 0, null, false, 'sport', 'flat');
+      slip = Math.max(slip, Math.abs(d.slipRatio));
+      pressure = Math.max(pressure, ...d.escBrake);
+    }
+    return {slip, pressure, yawRate: d.yawRate};
+  }
+  for (const mirror of [false, true]) {
+    const on = maneuver(true, mirror), off = maneuver(false, mirror);
+    assert.ok(on.pressure > .2 && on.slip < .13 && Math.abs(on.yawRate) < .01);
+    assert.ok(off.slip > 2 * on.slip && off.pressure === 0);
+  }
+});
+
 test('Sabine at 60 km/h with simulated T300 steering and pedal inputs', () => {
   const car = createCar(190, 60 / 3.6);
   // Left handwheel degrees every 10 m. Only the throttle reacts to speed.
@@ -80,12 +173,13 @@ test('Sabine at 60 km/h with simulated T300 steering and pedal inputs', () => {
   for (let tick = 0; tick < 600 && car.s < 312; tick++) {
     const p = (car.s - 190) / 10, i = Math.floor(p);
     const hand = angles[i] + (angles[i + 1] - angles[i]) * (p - i);
-    const steer = -Math.max(0, hand / 540 - .012) / .988;
+    const steer = wheel(-hand);
     const throttle = Math.min(1, Math.max(0, .275 + .65 * (61 - car.speed * 3.6)));
     assert.equal(stepCar(car, dt, {steer, handwheelDeg: -hand, throttle}, sample), '');
     assert.ok(Math.abs(car.offset) < 3);
     assert.ok(car.speed * 3.6 > 59.9);
     const d = car.dynamics;
+    assert.ok(d.escCut < .15 && Math.max(...d.escBrake) < .02);
     for (let j = 0; j < 4; j++) {
       assert.ok(Math.hypot(d.wheelFx[j] / d.wheelLongGrip[j], d.wheelFy[j] / d.wheelGrip[j]) <= 1 + 1e-9);
     }

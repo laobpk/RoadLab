@@ -251,6 +251,7 @@ function vertical(c,dt,cfg,pitchForce,rollForce,normal){
  c.rollRate+=dt*(r+arm*rollForce)/Ir;
  c.heave+=dt*c.heaveRate;c.pitch+=dt*c.pitchRate;c.roll+=dt*c.rollRate;
 }
+const frontStiffness=54400,rearStiffness=50800;
 // Lateral brush force with the friction remaining after longitudinal demand.
 // The force saturates continuously as tan(alpha) approaches 3 Fmax / C.
 function brush(tangent,stiffness,limit){
@@ -263,9 +264,11 @@ function brush(tangent,stiffness,limit){
 // Brake pressure and torque reduction are the only actuator requests.
 function stability(c,dt,grip,normal,drive){
  const u=c.v,r=c.yawRate,beta=c.slipRatio,fast=ramp((u-6)/5);
- const K=m/wb*(-x[2]/108800-x[0]/101600);
+ const race=c.raceHandling===true;
+ const K=m/wb*(-x[2]/(2*frontStiffness)-x[0]/(2*rearStiffness));
  const limit=.92*grip*normal*g/max(4,u);
- const goal=clip(u*tan(c.steer)/(wb+K*u*u),-limit,limit)*fast;
+ // Fade the intervention at low speed, not the expected yaw of a normal turn.
+ const goal=clip(u*tan(c.steer)/(wb+K*u*u),-limit,limit)*(race?1:fast);
  c.yawTarget+=min(1,dt/.115)*(goal-c.yawTarget);
  const err=c.yawTarget-r;
  // Axle slip and yaw error must agree. This avoids treating the first
@@ -274,9 +277,22 @@ function stability(c,dt,grip,normal,drive){
  const rear=.5*(abs(c.slipAngle[2])+abs(c.slipAngle[3]));
  const spin=abs(beta)>.055?-sign(beta):sign(r);
  const excess=-err*spin;
- const tail=fast*max(ramp((abs(beta)-.035)/.075),
+ // Body sideslip alone can be normal in a steady corner. For the racing
+ // setup require the corresponding axle to approach brush saturation.
+ // At static load, C*tan(alpha)/Fmax = 1.3..2.1 gives ~82..97% lateral use.
+ let drift=max(0,abs(beta)-.035),push=ramp((front-.050)/.070);
+ if(race){
+  const frontDemand=frontStiffness*tan(front)/(grip*staticLoad[0]);
+  const rearDemand=rearStiffness*tan(rear)/(grip*staticLoad[2]);
+  // Ease off the outside front brake as yaw recovers. Retain the full
+  // sideslip guard at 2 m/s of lateral motion, even during reversals.
+  const rearSlide=ramp((rearDemand-1.3)/.8)*ramp((excess+.05)/.13);
+  drift*=max(rearSlide,ramp(abs(c.sideSpeed)-1));
+  push=ramp((frontDemand-1.3)/.8);
+ }
+ const tail=fast*max(ramp(drift/.075),
    ramp((excess-.055)/.20)*ramp((rear-.024)/.052));
- const nose=fast*(1-tail)*ramp((front-.050)/.070)*max(ramp((abs(c.yawTarget)-abs(r)-.018)/.10),
+ const nose=fast*(1-tail)*push*max(ramp((abs(c.yawTarget)-abs(r)-.018)/.10),
    ramp((front-rear-.026)/.074));
  c.understeer+=min(1,dt*20)*(nose-c.understeer);
  c.oversteer+=min(1,dt*20)*(tail-c.oversteer);
@@ -285,7 +301,7 @@ function stability(c,dt,grip,normal,drive){
  if(!c.escEnabled||!fast){
   c.escBrake.fill(0);c.escCut=0;return;
  }
- const frontBrake=tail*clip((excess+2.8*max(0,abs(beta)-.035))/.23,0,.94);
+ const frontBrake=tail*clip((excess+2.8*drift)/.23,0,.94);
  const rearBrake=nose*clip((err*sign(c.yawTarget)-.045)*3.6,0,.48);
  const selected=frontBrake>0?(spin>0?0:1):(c.yawTarget>0?3:2);
  const pressure=frontBrake||rearBrake;
@@ -355,7 +371,11 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
  const grip=c.friction,longScale=baseGrip/grip;
  // Allow a sliding car to rotate through broadside without deleting its
  // lateral momentum when speed along the body happens to approach zero.
- const dynamic=max(ramp((speed-4)/5),ramp((abs(vy)-.20)/.8),ramp((abs(r)-.4)/.65));
+ // For the racing kinematic model the rear axle rolls without sideslip.
+ // Its lateral velocity distinguishes a slide from normal rotation about
+ // the rear axle, which can give the CG significant sideways speed.
+ const race=c.raceHandling===true,slideSpeed=race?vy+x[2]*r:vy;
+ const dynamic=max(ramp((speed-4)/5),ramp((abs(slideSpeed)-.20)/.8),ramp((abs(r)-.4)/.65));
  const steer=c.steer,curve=tan(steer)/wb;
  const dct=chassisSpec.id==='2025',drag=sign(u)*roadLoad(u,c);
  // Keep pedal force constant during the four tyre substeps. Recomputing
@@ -412,7 +432,7 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
   c.slipAngle[i]=atan(slip)*dynamic;
   // Front drive on the 2025 car, four-wheel service braking on both.
   // The low-speed lateral approximation still uses both axles.
-  const stiffness=(i<2?54400:50800)*ratio**.80;
+  const stiffness=(i<2?frontStiffness:rearStiffness)*ratio**.80;
   const share=dct&&drive?(i<2?.5:0):weight;
   // Propulsion shares a saturated contact patch with cornering. Project
   // the combined demand onto the ellipse instead of making lateral grip
@@ -459,7 +479,11 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
  const yawKinematic=abs(reqLateral)>.001?u*normal*curve*min(1,abs(lat/reqLateral)):u*normal*curve;
  const yawDynamic=r+dt*moment/Iz;
  const yawRate=mix(yawKinematic,yawDynamic,dynamic);
- const nextSide=dynamic*(vy+dt*(lat-u*r));
+ // Relax toward the rolling constraint over time. Multiplying the entire
+ // velocity history by the blend each substep erases lateral momentum.
+ const carry=race?dynamic/(dynamic+4*dt*(1-dynamic)):dynamic;
+ const rollingSide=race?-x[2]*yawRate:0;
+ const nextSide=carry*(vy+dt*(lat-u*r))+(1-carry)*rollingSide;
  const acc=longitudinal/m+dynamic*vy*r-gravity-drag;
  const spinBack=c.gear>0&&(abs(vy)>3||u<0);
  const next=clip(u+dt*acc,c.gear>0?(spinBack?-topSpeed:0):-8,c.gear>0?(dct?topSpeed:38):0);

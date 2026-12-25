@@ -84,8 +84,14 @@ def run():
                 page.keyboard.down('w')
             page.wait_for_selector('#validity:text("计时中")')
             page.keyboard.up('w')
+            assert page.text_content('#rack') == '0.00°'
+            assert not page.is_visible('#esc.active, #front-limit.active')
+            page.keyboard.down('a')
+            page.wait_for_selector('#rack:text("左")')
+            page.keyboard.up('a')
             page.keyboard.press('c')
             page.wait_for_timeout(280)
+            assert page.is_visible('#rack') and page.is_visible('#esc')
             page.keyboard.press('t')
             page.wait_for_selector('#analysis .ra-channel')
             assert page.locator('#analysis .ra-channel').count() == 4

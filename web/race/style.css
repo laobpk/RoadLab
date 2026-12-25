@@ -137,6 +137,12 @@ h1 i{font-style:normal}
 #dials #gas{background:#6cefad}
 .pedals label{font-size:11px;width:47%;display:flex;align-items:center;gap:8px}
 .pedals span{flex:1}
+.handling{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:12px;font-size:13px;color:#cdd7e0;white-space:nowrap}
+.handling span{min-width:84px}
+.handling b{color:#fff}
+.handling strong{padding:3px 5px;color:#aebac7;background:#eef6ff12;text-align:center;border-radius:2px}
+.handling #esc{min-width:70px}
+.handling .active{background:#ffbc52;color:#17130d;text-shadow:none}
 .tips{bottom:4vh;font:13px "Microsoft YaHei UI";color:#fff}
 .touch{display:none;bottom:2vh;left:3%;width:94%;gap:10px}
 .touch em{flex:1}
