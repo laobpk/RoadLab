@@ -496,6 +496,9 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
  const angle=c.yaw+(r+yawRate)*.5*dt;
  c.yaw=atan2(sin(angle),cos(angle));c.v=next;
  c.yawRate=yawRate;c.sideSpeed=nextSide;c.lateral=lat;
+ // Body-axis acceleration for Racing instruments. The vy*r term above
+ // rotates the velocity coordinates and is not a longitudinal force.
+ if(race)c.longitudinal=next===0?0:longitudinal/m-gravity-drag;
  c.slipRatio=atan2(nextSide,max(abs(next),1-ramp(abs(nextSide))));
  c.traction=usage;
  c.alignTorque+=min(1,dt*26)*(clip(mix(-steer*speed*.51,returning,dynamic),-14,14)-c.alignTorque);

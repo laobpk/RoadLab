@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {advanceVehicle, resetDynamics, stabilityInput} from './web/drive_dynamics.js';
 import {createCar, stepCar, VERGE} from './web/race/driving.js';
 import {createControls, steeringProfile} from './web/race/controls.js';
+import {dialPoint} from './web/race/gmeter.js';
 import {LENGTH, sample} from './web/race/track.js';
 import {Hotlap} from './web/race/timing.js';
 
@@ -12,6 +13,35 @@ function run(car, ticks, input, sample = straight) {
   for (let i = 0; i < ticks; ++i) assert.equal(stepCar(car, dt, input, sample), '');
   return car;
 }
+
+test('G dial uses body acceleration on all four axes and preserves combined direction at the rim', () => {
+  const point = input => {
+    const c = run(createCar(0, 60 / 3.6), 35, input, () => ({...straight(), width: 100}));
+    return dialPoint(c.dynamics.lateral / 9.81, c.dynamics.longitudinal / 9.81);
+  };
+  assert.ok(point({throttle: 1}).y < -10);
+  assert.ok(point({brake: 1}).y > 60);
+  assert.ok(point({steer: -.22}).x < -40);
+  assert.ok(point({steer: .22}).x > 40);
+  assert.equal(dialPoint(.5, 0).x, 30);
+  assert.equal(dialPoint(0, 1).y, -60);
+  const {x, y} = dialPoint(-1.2, -1.6);
+  assert.ok(Math.abs(Math.hypot(x, y) - 90) < 1e-9);
+  assert.ok(x < 0 && Math.abs(x / y + .75) < 1e-9);
+});
+
+test('G dial ignores rail speed corrections and reads zero longitudinal acceleration at rest', () => {
+  const c = createCar(0, 60 / 3.6);
+  const verge = createCar(0, 60 / 3.6);
+  verge.offset = 5.1;
+  assert.equal(stepCar(verge, dt, {}, straight), '驶出赛道');
+  c.offset = 7;
+  assert.equal(stepCar(c, dt, {}, straight), '碰撞护栏');
+  // Both cars experience the same grass drag. Only one hits the rail.
+  assert.ok(c.accel < -100 && Math.abs(c.dynamics.longitudinal - verge.accel) < .01);
+  const stopped = run(createCar(0, 0), 5, {brake: 1});
+  assert.equal(stopped.dynamics.longitudinal, 0);
+});
 
 test('MC6 has 1.12 g of pure lateral grip only on dry racing asphalt', () => {
   // Saturate the tyres sideways for one substep, before load transfer.

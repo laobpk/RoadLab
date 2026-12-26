@@ -144,11 +144,19 @@ h1 i{font-style:normal}
 #bends{height:20px;width:20px}
 .hud-tools{right:3vw;top:4vh;gap:8px}
 .hud-tools button{background:#09111aca;font-weight:bold;height:42px;min-width:44px;padding:0 12px}
-#lap-map{width:min(21vw,290px);left:3vw;bottom:5vh;filter:drop-shadow(0 1px 5px #000);text-align:center}
-#progress{margin-top:5px}
-.cornering{display:inline-flex;align-items:center;gap:8px;margin-top:6px;padding:4px 8px;background:#0d121ac9;color:#d6e0eb;font-size:12px;white-space:nowrap}
-.cornering b{display:inline-block;width:36px;color:white;font-size:13px}
-#kit-name{border-right:1px solid #ffffff40;padding-right:8px}
+#lap-map{width:clamp(172px,min(18vw,28vh),250px);right:3vw;top:calc(4vh + 54px);filter:drop-shadow(0 1px 5px #000);text-align:center}
+.map-caption{display:inline-flex;align-items:center;gap:8px;padding:5px 9px;background:#0d121ace;font-size:14px;white-space:nowrap}
+#kit-name{border-right:1px solid #ffffff40;padding-right:8px;font-size:12px;color:#d6e0eb}
+#g-meter{left:3vw;bottom:5vh;width:clamp(200px,min(21vw,31vh),308px);container-type:inline-size;font-variant-numeric:tabular-nums}
+#g-meter svg{display:block;width:100%;filter:drop-shadow(0 3px 8px #0004)}
+.g-labels{font:bold 15px "Microsoft YaHei UI",sans-serif;fill:white}
+.g-scale{font:600 13px var(--num);fill:#d4dfee;stroke:#121a25;stroke-width:5;paint-order:stroke}
+.g-readings{display:flex;margin-top:7px;padding:8px 0;background:#0d121ada;color:#d3dce7;font-size:7cqw;text-align:center}
+.g-readings div{width:50%}
+.g-readings div+div{border-left:1px solid #ffffff42}
+.g-readings span{display:block;font-size:max(13px,6cqw);letter-spacing:.15em}
+.g-readings b{font:bold italic 15cqw/1.1 var(--num);color:white}
+@media(prefers-reduced-motion:reduce){#g-trail{display:none}}
 #dials{right:3vw;bottom:5vh;min-width:min(23vw,350px);padding:20px;border:0;transform:skew(-6deg)}
 .speed{margin:12px 0;gap:10px}
 .speed strong{font:bold 78px/.95 var(--num);letter-spacing:-3px;margin-left:auto}
@@ -203,6 +211,7 @@ h1 i{font-style:normal}
  .route dl{gap:7px}
 }
 @media(max-width:860px){
+ #g-meter{width:clamp(160px,min(26vw,30vh),203px)}
  nav{position:static;transform:none}
  .brand span i,#input,.specs{display:none}
  .groups{gap:4vw}
@@ -215,8 +224,7 @@ h1 i{font-style:normal}
  .road-info{font-size:12px}
 }
 @media(max-width:740px) and (orientation:portrait){
- .cornering{padding:4px;gap:4px}
- #kit-name{padding-right:4px}
+ #g-meter{width:min(43vw,210px)}
  .kits{grid-template-columns:1fr}
  .stability{display:block}
  #esp{width:100%;gap:7px}
@@ -243,14 +251,28 @@ h1 i{font-style:normal}
  #paints{gap:8px}#paints button{width:14px;height:14px}
  .model strong{font-size:16px}
  .groups{display:block}
- .road-info{top:22vh;width:94vw}
+ .road-info{left:3vw;top:calc(4vh + 130px);width:54vw;transform:none}
+ .road-info b{font-size:clamp(14px,4vw,18px)}
  #hud .timing{transform:scale(.69)}
- #lap-map{width:36vw}
+ #lap-map{width:min(36vw,15vh)}
+ .map-caption{display:grid;gap:1px;padding:3px 6px;font-size:12px}
+ #kit-name{padding-right:0;border-right:0;font-size:11px}
  #hud #dials{transform:skew(-6deg) scale(.62)}
 }
+@media(max-width:360px) and (orientation:portrait){
+ #hud #dials{transform:skew(-6deg) scale(.52)}
+}
+@media(max-height:550px) and (orientation:landscape){
+ #g-meter{width:min(22vw,37vh)}
+ .g-readings{margin-top:3px;padding:3px 0}
+ .g-readings span{font-size:11px}
+ #hud .timing{transform:scale(.56);transform-origin:top left;padding:10px 16px}
+ #hud #dials{transform:skew(-6deg) scale(.55);transform-origin:bottom right}
+ #lap-map{width:min(18vw,32vh);top:calc(4vh + 46px)}
+ .map-caption{gap:4px;padding:3px 5px;font-size:11px}
+ #kit-name{padding-right:4px;font-size:10px}
+}
 @media(max-height:480px) and (orientation:landscape){
- .cornering{font-size:11px;gap:4px;padding:3px}
- #kit-name{padding-right:4px}
  #garage .model small{display:none}
  #garage{height:16vh}
  .route,.event,.specs,nav svg,.colors{display:none}
@@ -258,11 +280,15 @@ h1 i{font-style:normal}
  .grid-info h1{font-size:12vh}
  .grid-info h2{font-size:17px}
  .record strong,.model strong{font-size:15px}
- #hud .timing{transform:scale(.56)}
- #hud #dials{transform:skew(-6deg) scale(.55)}
- #lap-map{width:15vw}
 }
 @media(pointer:coarse){
  .touch{display:flex}.tips{display:none}
- #lap-map,#dials{bottom:calc(4vh + 65px)}
+ #g-meter,#hud #dials{bottom:calc(4vh + 65px)}
+}
+@media(pointer:coarse) and (max-height:370px){
+ .touch button{height:44px}
+ #split:not(:empty){margin-top:2px;font-size:13px}
+ #g-meter,#hud #dials{bottom:calc(4vh + 44px)}
+ #lap-map{width:26vh}
+ .map-caption{float:right}
 }

@@ -19,7 +19,7 @@ export function createCar(s, speed = 55 / 3.6, options) {
     ? {s: -18, offset: -1.9, angle: .336}
     : {s, offset: 0, angle: 0};
   const dynamics = resetDynamics({
-    x: 0, y: 0, z: 0, yaw: start.angle, v: speed, gear: 1, steer: 0, accel: 0,
+    x: 0, y: 0, z: 0, yaw: start.angle, v: speed, gear: 1, steer: 0, accel: 0, longitudinal: 0,
     grade: 0, directSteer: true, escEnabled: setup.esp, raceHandling: true, raceKit: kit,
     // Static load only. Combined slip and load transfer still apply.
     dryLateralGrip: kit?.dryLateralGrip ?? 1.12,
@@ -104,7 +104,11 @@ export function stepCar(car, dt, input, sample) {
   // Boolean low-grip mode gives a 0.62 friction proxy on the rough verge.
   advanceVehicle(d, dt, steering(car, dt, input), clamp(input.throttle ?? 0, 0, 1),
     clamp(input.brake ?? 0, 0, 1), null, grass, 'sport', grass ? 'broken' : 'normal');
-  if (grass) d.v *= Math.exp(-.15 * dt);
+  if (grass) {
+    const before = d.v;
+    d.v *= Math.exp(-.15 * dt);
+    if (dt > 0) d.longitudinal += (d.v - before) / dt;
+  }
   const next = project(car, road, sample);
   const reason = contact(car, next.width / 2);
   d.x = d.z = 0;

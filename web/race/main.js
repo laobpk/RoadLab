@@ -6,6 +6,7 @@ import {Hotlap} from './timing.js';
 import {createCar,stepCar} from './driving.js';
 import {raceSetup} from './setup.js';
 import {createControls} from './controls.js';
+import {createGMeter} from './gmeter.js';
 import {createRaceView} from './view.js';
 import {showAnalysis} from './analysis.js';
 
@@ -59,6 +60,7 @@ export function boot(){
  let lap=1,sim=0,accumulator=0,previous=0,splitUntil=0;
  let screen='home',session=false,bus,startingAudio=false,lastVolume=55,noticeId;
  const controls=createControls(),view=createRaceView(el('race-canvas'));
+ const meter=createGMeter(el('g-meter'));
  function notice(message){
   text('notice',message);el('notice').hidden=false;clearTimeout(noticeId);
   noticeId=setTimeout(()=>{el('notice').hidden=true},3300);
@@ -132,6 +134,7 @@ export function boot(){
   if(!withForce){ffb.stop();controls.reset()}
   timer=selectedTimer();
   car=createCar(undefined,undefined,timer.setup);timer.reset(car);session=true;
+  meter.reset();
   text('kit-name',car.setup.name);
   sim=accumulator=splitUntil=0;lap=1;
   el('kill').hidden=!ffb.active;
@@ -201,7 +204,7 @@ export function boot(){
   });
   text('section',p.name);text('location',Math.round(p.y)+' m　'+(p.grade>0?'+':'')+(p.grade*100).toFixed(1)+'%');
   text('progress',timer.active?(timer.distance/1000).toFixed(2)+' / 20.83 km':'T13　'+Math.ceil(-car.s)+' m');
-  text('lateral-g',(Math.abs(car.lateral)/9.81).toFixed(2)+' g');
+  meter.draw();
   locate(p);
   text('gear',String(car.gear));text('kmh',String(Math.round(car.speed*3.6)));
   const rpm=document.querySelector('.rpm i');
@@ -222,6 +225,7 @@ export function boot(){
  function tick(input){
   const n=timer.splits.length,dt=1/60;
   const invalid=stepCar(car,dt,input,sample);
+  meter.sample(car.dynamics,dt);
   const result=timer.tick(dt,car,invalid);
   sim+=dt;
   if(result){

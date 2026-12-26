@@ -88,17 +88,25 @@ def run():
                 page.click('#resume')
                 page.keyboard.down('w')
             page.wait_for_selector('#validity:text("计时中")')
+            assert page.is_visible('#g-meter')
+            assert float(page.get_attribute('#g-vector', 'y2')) < 0
             page.keyboard.up('w')
             assert page.text_content('#rack') == '0.00°'
             assert page.text_content('#esc') == 'ESP ON'
             assert not page.is_visible('#esc.active, #front-limit.active')
             page.keyboard.down('a')
             page.wait_for_selector('#rack:text("左")')
-            page.wait_for_function("parseFloat(document.querySelector('#lateral-g').textContent) > 0")
+            page.wait_for_selector('#g-vector[x2^="-"]', state='attached')
+            assert float(page.text_content('#lateral-g')) > 0
+            assert page.is_visible('#g-trail circle:last-child')
             page.keyboard.up('a')
+            page.keyboard.down('s')
+            page.wait_for_selector('#g-vector:not([y2^="-"]):not([y2="0"])', state='attached')
+            assert float(page.text_content('#longitudinal-g')) > 0
+            page.keyboard.up('s')
             page.keyboard.press('c')
             page.wait_for_timeout(280)
-            assert page.is_visible('#rack') and page.is_visible('#esc')
+            assert page.is_visible('#rack') and page.is_visible('#esc') and page.is_visible('#g-meter')
             page.keyboard.press('t')
             page.wait_for_selector('#analysis .ra-channel')
             assert page.locator('#analysis .ra-channel').count() == 4
@@ -126,6 +134,8 @@ def run():
             page.wait_for_selector('#clock:text("0:00.000")')
             assert page.text_content('#kit-name') == '赛道套件'
             assert page.text_content('#esc.off') == 'ESP OFF'
+            assert page.text_content('#lateral-g') == '0.00'
+            assert float(page.get_attribute('#g-vector', 'x2')) == 0
             page.evaluate("window.dispatchEvent(new Event('blur'))")
             page.wait_for_selector('#paused')
             page.evaluate("window.dispatchEvent(new Event('focus'))")
