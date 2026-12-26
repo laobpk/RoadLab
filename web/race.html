@@ -57,7 +57,9 @@
   </div>
  </div>
  <div id="garage">
-  <div class="model"><small>LYNK &amp; CO<span> / </span>2025</small><strong>领克 03 <span>冠军版</span></strong></div>
+  <div class="model"><small>LYNK &amp; CO<span> / </span>2025</small><strong>领克 03 <span>冠军版</span></strong>
+   <button id="garage-setup" data-go="setup" title="调整底盘和 ESP"><span id="garage-label"></span><svg><use href="#settings"/></svg></button>
+  </div>
   <div class="specs"><div>动力系统<b>2.0TD · 7DCT</b></div><div>最大功率<b>187 kW</b></div><div>峰值扭矩<b>350 N·m</b></div></div>
   <div class="colors"><small id="paint-name">冠军橙</small><div id="paints"></div></div>
   <div class="record"><svg><use href="#timer"/></svg><div><small>个人最佳</small><strong id="best">--:--.---</strong></div></div>
@@ -67,6 +69,21 @@
 <section id="setup" hidden>
  <div class="prefs">
   <div class="prefs-title"><div><div class="event"><span></span> DRIVER SETTINGS</div><h2>驾驶设置</h2></div><button class="plain" data-go="home">返回赛道</button></div>
+  <section class="tuning" aria-label="底盘与车身稳定系统">
+   <div class="kits" role="radiogroup" aria-label="底盘选择">
+    <label><input name="chassis" type="radio" value="stock" checked>
+     <span><b>原厂底盘</b><small>MC6 · 运动悬架</small></span><em>1.12 g</em></label>
+    <label><input name="chassis" type="radio" value="track">
+     <span><b>赛道套件</b><small>半热熔胎 · 轻量轮毂 · 强化制动与悬架</small></span><em>1.26 g</em></label>
+   </div>
+   <div class="stability">
+    <button id="esp" aria-label="ESP 车身稳定系统" aria-pressed="true" aria-describedby="esp-info">
+     <span>车身稳定系统</span><b id="esp-value">ESP ON</b><span class="toggle"></span>
+    </button>
+    <small id="esp-info"></small>
+   </div>
+  </section>
+  <p id="setup-info" role="status"></p>
   <div class="groups">
    <div>
     <h3><svg><use href="#keyboard"/></svg>键盘控制</h3>
@@ -111,7 +128,10 @@
   <button class="plain" id="view" title="切换视角 C"><svg><use href="#camera"/></svg></button>
   <button class="plain" id="pause" aria-label="暂停" title="暂停 Esc">Ⅱ</button>
  </div>
- <div id="lap-map"><svg viewBox="0 0 220 144" id="mini"></svg><div id="progress"></div></div>
+ <div id="lap-map">
+  <svg viewBox="0 0 220 144" id="mini"></svg><div id="progress"></div>
+  <div class="cornering"><span id="kit-name"></span><span>横向 <b id="lateral-g">0.00 g</b></span></div>
+ </div>
  <div id="dials">
   <div class="rpm"><i></i></div>
   <div class="speed"><b id="gear">3</b><strong id="kmh">55</strong><span>km/h</span></div>
@@ -119,7 +139,7 @@
   <div class="handling">
    <span>前轮 <b id="rack">0.00°</b></span>
    <strong id="front-limit">前轮极限</strong>
-   <strong id="esc">ESC</strong>
+   <strong id="esc">ESP ON</strong>
   </div>
  </div>
  <div class="touch"><button data-key="KeyA">◀</button><button data-key="KeyD">▶</button><em></em><button data-key="KeyS">制动</button><button data-key="KeyW">油门</button></div>

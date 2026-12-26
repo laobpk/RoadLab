@@ -4,6 +4,7 @@ import {createFFB} from '../drive_ffb.js';
 import {sample,LENGTH} from './track.js';
 import {Hotlap} from './timing.js';
 import {createCar,stepCar} from './driving.js';
+import {raceSetup} from './setup.js';
 import {createControls} from './controls.js';
 import {createRaceView} from './view.js';
 import {showAnalysis} from './analysis.js';
@@ -18,12 +19,14 @@ function time(seconds){
  return Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0');
 }
 function preferences(){
- const prefs={paint:6,ghost:true,mode:'chase',quality:1,volume:55,bends:true};
+ const prefs={paint:6,ghost:true,mode:'chase',quality:1,volume:55,bends:true,chassis:'stock',esp:true};
  try{
   const o=JSON.parse(localStorage.getItem('roadlab.racing.settings')||'{}');
   if(Number.isInteger(o.paint)&&paints[o.paint])prefs.paint=o.paint;
   if(typeof o.ghost==='boolean')prefs.ghost=o.ghost;
   if(typeof o.bends==='boolean')prefs.bends=o.bends;
+  if(o.chassis==='track')prefs.chassis=o.chassis;
+  if(o.esp===false)prefs.esp=false;
   if(views.includes(o.mode))prefs.mode=o.mode;
   if([1,.75,.55].includes(o.quality))prefs.quality=o.quality;
   if(Number.isInteger(o.volume)&&o.volume>=0&&o.volume<=100)prefs.volume=o.volume;
@@ -45,9 +48,15 @@ function map(){
 }
 
 export function boot(){
- const prefs=preferences(),timer=new Hotlap({length:LENGTH}),locate=map();
+ const prefs=preferences(),timers=new Map(),locate=map();
+ function selectedTimer(){
+  const setup=raceSetup(prefs);
+  if(!timers.has(setup.id))timers.set(setup.id,new Hotlap({length:LENGTH,setup}));
+  return timers.get(setup.id);
+ }
  const save=()=>{try{localStorage.setItem('roadlab.racing.settings',JSON.stringify(prefs))}catch{}};
- let car=createCar(),lap=1,sim=0,accumulator=0,previous=0,splitUntil=0;
+ let timer=selectedTimer(),car=createCar(undefined,undefined,timer.setup);
+ let lap=1,sim=0,accumulator=0,previous=0,splitUntil=0;
  let screen='home',session=false,bus,startingAudio=false,lastVolume=55,noticeId;
  const controls=createControls(),view=createRaceView(el('race-canvas'));
  function notice(message){
@@ -91,7 +100,16 @@ export function boot(){
   if(next==='analysis'){
    el('analysis').scrollTop=0;showAnalysis(el('analysis'),timer,session);
   }
-  if(next==='home')text('best',time(timer.best?.time));
+  if(next==='home'){
+   timer=selectedTimer();
+   text('garage-label',timer.setup.label);
+   text('best',time(timer.best?.time));
+  }
+  if(next==='setup'){el('setup').scrollTop=0;showSetup()}
+  if(next==='paused'){
+   const choice=raceSetup(prefs);
+   text('restart',choice.id===car.setup.id?'重新发车':'重新发车 · '+choice.label);
+  }
   text('start-label',session?'继续挑战':'开始挑战');
   document.activeElement?.blur();
   previous=0;
@@ -112,10 +130,25 @@ export function boot(){
  }
  function start(withForce=false){
   if(!withForce){ffb.stop();controls.reset()}
-  car=createCar();timer.reset(car);session=true;
+  timer=selectedTimer();
+  car=createCar(undefined,undefined,timer.setup);timer.reset(car);session=true;
+  text('kit-name',car.setup.name);
   sim=accumulator=splitUntil=0;lap=1;
   el('kill').hidden=!ffb.active;
   resume();
+ }
+ function showSetup(){
+  // Changes made while paused belong to the next start. Continuing keeps
+  // the current car, PB reference, ghost, and elapsed time together.
+  if(!session)timer=selectedTimer();
+  const pending=session&&car.setup.id!==raceSetup(prefs).id;
+  for(const radio of document.querySelectorAll('[name=chassis]'))radio.checked=radio.value===prefs.chassis;
+  el('esp').setAttribute('aria-pressed',String(prefs.esp));
+  text('esp-value',prefs.esp?'ESP ON':'ESP OFF');
+  text('esp-info',prefs.esp?'失稳时自动减扭或单轮制动':'关闭减扭和单轮制动，保留脚刹');
+  el('setup-info').classList.toggle('pending',pending);
+  text('setup-info',pending?'当前仍为'+car.setup.label+'。返回后选择「重新发车」应用新设置，继续驾驶会保留本圈配置。':
+   '保留原厂动力。标注值为干地纯侧向模拟极限。每种底盘与 ESP 组合单独记录最佳圈和幽灵车。');
  }
  function cycle(){
   prefs.mode=views[(views.indexOf(prefs.mode)+1)%views.length];
@@ -168,6 +201,7 @@ export function boot(){
   });
   text('section',p.name);text('location',Math.round(p.y)+' m　'+(p.grade>0?'+':'')+(p.grade*100).toFixed(1)+'%');
   text('progress',timer.active?(timer.distance/1000).toFixed(2)+' / 20.83 km':'T13　'+Math.ceil(-car.s)+' m');
+  text('lateral-g',(Math.abs(car.lateral)/9.81).toFixed(2)+' g');
   locate(p);
   text('gear',String(car.gear));text('kmh',String(Math.round(car.speed*3.6)));
   const rpm=document.querySelector('.rpm i');
@@ -182,7 +216,8 @@ export function boot(){
   const limited=Math.abs(d.steer)>.01&&Math.max(d.wheelSlip[0],d.wheelSlip[1])>=.98;
   el('front-limit').classList.toggle('active',limited);
   el('esc').classList.toggle('active',d.escActive);
-  text('esc',!d.escActive?'ESC':d.escBrake.some(p=>p>.01)?'ESC 制动':'ESC 减扭');
+  el('esc').classList.toggle('off',!d.escEnabled);
+  text('esc',!d.escEnabled?'ESP OFF':!d.escActive?'ESP ON':d.escBrake.some(p=>p>.01)?'ESP 制动':'ESP 减扭');
  }
  function tick(input){
   const n=timer.splits.length,dt=1/60;
@@ -229,6 +264,10 @@ export function boot(){
   requestAnimationFrame(frame);
  }
  for(const button of document.querySelectorAll('[data-go]'))button.onclick=()=>navigate(button.dataset.go);
+ for(const radio of document.querySelectorAll('[name=chassis]')){
+  radio.onchange=()=>{prefs.chassis=radio.value;showSetup();save()};
+ }
+ el('esp').onclick=()=>{prefs.esp=!prefs.esp;showSetup();save()};
  for(const index of [6,0,1,2,3,4,5]){
   const b=document.createElement('button');
   b.title=paints[index][0];b.setAttribute('aria-label',b.title);b.value=index;

@@ -15,6 +15,30 @@ function run(clock,speed,invalid=''){
  clock.tick(67/speed,car(68,speed),invalid);
  return clock.tick(34/speed,car(102,speed));
 }
+test('the four chassis and ESP groups retain independent PBs, ghosts and deltas',()=>{
+ const db=storage();
+ const make=setup=>new Hotlap({length:100,sectors:[12,65],storage:db,setup});
+ const stock=timer(db);
+ assert.equal(stock.key,'roadlab.racing.nordschleife.2025.v1');
+ run(stock,10);
+ const groups=[{chassis:'stock',esp:true},{chassis:'stock',esp:false},
+  {chassis:'track',esp:true},{chassis:'track',esp:false}];
+ assert.equal(make(groups[0]).key,stock.key);
+ assert.equal(make({chassis:'invalid',esp:0}).key,stock.key);
+ for(let i=1;i<groups.length;i++){
+  const clock=make(groups[i]);
+  assert.equal(clock.best,null);
+  assert.ok(run(clock,10+i).pb);
+ }
+ for(const [i,setup] of groups.entries()){
+  const clock=make(setup);
+  close(clock.best.time,100/(10+i));
+  clock.reset(car(0,20));
+  clock.tick(1,car(20,20));
+  close(clock.ghost().s,10+i);
+  close(clock.delta(),1-20/(10+i));
+ }
+});
 test('the flying lap crosses ordered gates inside ticks and carries excess time forward',()=>{
  const h=timer();
  h.reset(car(-8));h.tick(.3,car(-5));

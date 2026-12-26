@@ -1,6 +1,7 @@
 // Race coordinates are continuous horizontal metres. The driver's right is
 // positive for offset, steering and yaw. The map's heading increases LEFT.
 import {advanceVehicle, resetDynamics, selectChassis, vehicleSpecs} from '../drive_dynamics.js';
+import {raceSetup, trackKit} from './setup.js';
 
 const spec = vehicleSpecs['2025'];
 const lock = .62; // Front wheel radians at full input in drive_dynamics.
@@ -8,8 +9,10 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 export const VERGE = 2.5;
 
-export function createCar(s, speed = 55 / 3.6) {
+export function createCar(s, speed = 55 / 3.6, options) {
   selectChassis(spec.id);
+  const setup = raceSetup(options);
+  const kit = setup.chassis === 'track' ? trackKit : null;
   // T13 comes out of a tight right. Aim a rolling start towards the exit,
   // allowing time for the first input. Explicit stations spawn on the tangent.
   const start = s === undefined
@@ -17,14 +20,14 @@ export function createCar(s, speed = 55 / 3.6) {
     : {s, offset: 0, angle: 0};
   const dynamics = resetDynamics({
     x: 0, y: 0, z: 0, yaw: start.angle, v: speed, gear: 1, steer: 0, accel: 0,
-    grade: 0, directSteer: true, escEnabled: true, raceHandling: true,
-    // MC6 race setup at static load. Combined slip and load transfer still apply.
-    dryLateralGrip: 1.12,
+    grade: 0, directSteer: true, escEnabled: setup.esp, raceHandling: true, raceKit: kit,
+    // Static load only. Combined slip and load transfer still apply.
+    dryLateralGrip: kit?.dryLateralGrip ?? 1.12,
     // Effective front-drive launch limit fitted to the 2.0TD's 6.9 s 0–100.
     dryLaunchGrip: 1.027
   });
   return {
-    ...start, speed, steer: 0, throttle: 0, brake: 0,
+    ...start, setup, speed, steer: 0, throttle: 0, brake: 0,
     rpm: dynamics.rpm, gear: dynamics.driveGear, accel: 0, lateral: 0,
     surface: 'road', keySteer: 0, dynamics
   };

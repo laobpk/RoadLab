@@ -61,6 +61,9 @@ h1 i{font-style:normal}
 .model small span{color:var(--red)}
 .model strong{font-size:clamp(17px,1.6vw,33px);letter-spacing:1px;line-height:1}
 .model strong span{font-size:.77em}
+#garage-setup{margin-top:7px;white-space:nowrap;font-size:12px;color:#c8d0dc}
+#garage-setup svg{color:var(--red);width:15px;height:15px}
+#garage-setup:hover{color:white}
 .specs{display:flex;border-left:1px solid var(--edge);gap:3.4vw;padding-left:4vw}
 .specs b{font:bold clamp(15px,1.27vw,26px) var(--num);color:#fff}
 #paints{display:flex;gap:10px;margin-top:12px}
@@ -83,6 +86,24 @@ h1 i{font-style:normal}
 .prefs kbd{display:inline-block;min-width:31px;min-height:28px;padding:0 8px;text-align:center;line-height:26px;font-family:var(--num)}
 .prefs select{min-width:114px;background:#20242c}
 .prefs input{accent-color:var(--red)}
+.tuning,.kits{display:grid;gap:12px}
+.tuning{grid-template-columns:2.25fr 1fr;margin-top:20px}
+.kits{grid-template-columns:1fr 1.35fr}
+.kits label,.stability{background:#1b212b;border:1px solid #ffffff26;border-radius:6px;padding:16px}
+.kits label{display:flex;gap:11px;align-items:center;cursor:pointer}
+.kits label:hover,.stability:hover{background:#252c38}
+.kits label:has(:checked){border-color:#ff6248;background:linear-gradient(110deg,#3b2324,#221e23)}
+.kits input{width:17px;height:17px;flex:none;margin:0;cursor:pointer}
+.tuning b,#esp{font-weight:700;font-size:15px}
+.tuning small{display:block;color:#c2cad5;font-size:12px;margin-top:6px;line-height:1.6}
+.kits em{margin-left:auto;font:600 17px var(--num);white-space:nowrap;color:#b8c3cd}
+.kits label:has(:checked) em{color:#ff977f}
+.stability{display:grid;align-content:center}
+#esp{width:100%;justify-content:space-between}
+#esp-value{margin-left:auto;font-family:var(--num);color:#7be4b2}
+#esp[aria-pressed=false] #esp-value{color:#ffbc52}
+#setup-info{font-size:13px;margin-bottom:0}
+#setup-info.pending{color:#ffcb80}
 .plain:hover{background:#ffffff20}
 #ffb-start,#kill{background:#bc3629}
 #paused,#loading{display:grid;place-items:center;background:#080b10b3;backdrop-filter:blur(9px)}
@@ -125,6 +146,9 @@ h1 i{font-style:normal}
 .hud-tools button{background:#09111aca;font-weight:bold;height:42px;min-width:44px;padding:0 12px}
 #lap-map{width:min(21vw,290px);left:3vw;bottom:5vh;filter:drop-shadow(0 1px 5px #000);text-align:center}
 #progress{margin-top:5px}
+.cornering{display:inline-flex;align-items:center;gap:8px;margin-top:6px;padding:4px 8px;background:#0d121ac9;color:#d6e0eb;font-size:12px;white-space:nowrap}
+.cornering b{display:inline-block;width:36px;color:white;font-size:13px}
+#kit-name{border-right:1px solid #ffffff40;padding-right:8px}
 #dials{right:3vw;bottom:5vh;min-width:min(23vw,350px);padding:20px;border:0;transform:skew(-6deg)}
 .speed{margin:12px 0;gap:10px}
 .speed strong{font:bold 78px/.95 var(--num);letter-spacing:-3px;margin-left:auto}
@@ -143,12 +167,17 @@ h1 i{font-style:normal}
 .handling strong{padding:3px 5px;color:#aebac7;background:#eef6ff12;text-align:center;border-radius:2px}
 .handling #esc{min-width:70px}
 .handling .active{background:#ffbc52;color:#17130d;text-shadow:none}
+.handling .off{box-shadow:inset 0 0 0 1px #ffbc5299;color:#ffca75;background:#291d11}
 .tips{bottom:4vh;font:13px "Microsoft YaHei UI";color:#fff}
 .touch{display:none;bottom:2vh;left:3%;width:94%;gap:10px}
 .touch em{flex:1}
 .touch button{touch-action:none;user-select:none;width:14vw;max-width:104px;height:65px;background:#10141cc9;color:white;border:1px solid #fff5;border-radius:6px}
 .touch button:active{background:var(--red)}
 @media(max-width:1080px){
+ .tuning{grid-template-columns:1fr}
+ .stability{display:flex;align-items:center;gap:22px}
+ #esp{width:auto;gap:14px}
+ .stability small{margin:0}
  .tools #input span,.specs div:last-child{display:none}
  #head{padding:0 2.5vw}
  nav{gap:2vw}
@@ -163,6 +192,7 @@ h1 i{font-style:normal}
  .tips{display:none}
 }
 @media(max-height:640px){
+ #garage-setup{margin-top:4px;font-size:11px}
  :root{--head:52px}
  #garage{height:72px}
  .route{margin:2vh 0}
@@ -185,6 +215,12 @@ h1 i{font-style:normal}
  .road-info{font-size:12px}
 }
 @media(max-width:740px) and (orientation:portrait){
+ .cornering{padding:4px;gap:4px}
+ #kit-name{padding-right:4px}
+ .kits{grid-template-columns:1fr}
+ .stability{display:block}
+ #esp{width:100%;gap:7px}
+ .stability small{margin-top:6px}
  :root{--pad:6vw;--head:95px}
  #head{height:var(--head);padding:0 var(--pad) 40px}
  .brand span i,.tools #input{display:inline-flex}
@@ -213,6 +249,9 @@ h1 i{font-style:normal}
  #hud #dials{transform:skew(-6deg) scale(.62)}
 }
 @media(max-height:480px) and (orientation:landscape){
+ .cornering{font-size:11px;gap:4px;padding:3px}
+ #kit-name{padding-right:4px}
+ #garage .model small{display:none}
  #garage{height:16vh}
  .route,.event,.specs,nav svg,.colors{display:none}
  .go-row{margin-top:3vh}

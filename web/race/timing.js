@@ -2,6 +2,7 @@
 // The PB drives two independent lookups: elapsed time for the car, location for Δ.
 import {shadowTrial} from '../drive_shadow.js';
 import {wrap} from '../drive_net.js';
+import {raceSetup} from './setup.js';
 
 const KEY='roadlab.racing.nordschleife.2025.v1';
 const FIELDS=['t','s','offset','angle','speed','rpm','gear','steer','throttle','brake'];
@@ -108,13 +109,15 @@ function browserStorage(){
  try{return globalThis.window?.localStorage}catch{return null}
 }
 export class Hotlap{
- constructor({length=20832,sectors=[length/3,2*length/3],storage=browserStorage(),key=KEY}={}){
+ constructor({length=20832,sectors=[length/3,2*length/3],storage=browserStorage(),key=KEY,setup}={}){
   const gates=[0,...sectors,length];
   if(!gates.every((s,i)=>Number.isFinite(s)&&(!i||s>gates[i-1])))throw new RangeError('Unordered timing gates');
   this.length=length;
   this.sectors=[...sectors];
   this.storage=storage;
-  this.key=key;
+  this.setup=raceSetup(setup);
+  // Keep existing PBs in the original stock/ESP-on group.
+  this.key=this.setup.id==='stock-esp-on'?key:key+'.'+this.setup.id;
   this.stored=!!storage;
   this.best=this.readBest();
   this.last=null;

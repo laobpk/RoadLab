@@ -68,6 +68,11 @@ def run():
             page.goto(server.origin + '/')
             page.wait_for_selector('#start:enabled')
             assert not output.frames
+            assert page.text_content('#garage-label') == '原厂底盘 · ESP ON'
+            page.click('#garage-setup')
+            assert page.is_checked('[name=chassis][value=stock]')
+            assert page.get_attribute('#esp', 'aria-pressed') == 'true'
+            page.click('nav [data-go=home]')
             page.click('#paints button[value="0"]')
             page.click('#ghost')
             assert page.get_attribute('#ghost', 'aria-pressed') == 'false'
@@ -85,9 +90,11 @@ def run():
             page.wait_for_selector('#validity:text("计时中")')
             page.keyboard.up('w')
             assert page.text_content('#rack') == '0.00°'
+            assert page.text_content('#esc') == 'ESP ON'
             assert not page.is_visible('#esc.active, #front-limit.active')
             page.keyboard.down('a')
             page.wait_for_selector('#rack:text("左")')
+            page.wait_for_function("parseFloat(document.querySelector('#lateral-g').textContent) > 0")
             page.keyboard.up('a')
             page.keyboard.press('c')
             page.wait_for_timeout(280)
@@ -97,20 +104,40 @@ def run():
             assert page.locator('#analysis .ra-channel').count() == 4
             with page.expect_download() as download:
                 page.click('.ra-export')
+            assert 'stock-esp-on' in download.value.suggested_filename
             assert Path(download.value.path()).read_text().startswith('time_s,distance_m')
             page.click('nav [data-go=home]')
             assert page.is_visible('#paused')
             paused_time = page.text_content('#clock')
-            page.wait_for_timeout(180)
+            page.click('#paused [data-go=setup]')
+            page.check('[name=chassis][value=track]')
+            page.click('#esp')
+            assert page.get_attribute('#esp', 'aria-pressed') == 'false'
+            assert '重新发车' in page.text_content('#setup-info')
+            page.click('nav [data-go=analysis]')
+            assert '原厂底盘 · ESP ON' in page.text_content('.ra-note')
+            page.click('nav [data-go=home]')
+            assert '赛道套件 · ESP OFF' in page.text_content('#restart')
             assert paused_time == page.text_content('#clock')
             page.click('#resume')
+            assert page.text_content('#kit-name') == '原厂底盘'
+            assert not page.is_visible('#esc.off')
             page.keyboard.press('r')
             page.wait_for_selector('#clock:text("0:00.000")')
+            assert page.text_content('#kit-name') == '赛道套件'
+            assert page.text_content('#esc.off') == 'ESP OFF'
             page.evaluate("window.dispatchEvent(new Event('blur'))")
             page.wait_for_selector('#paused')
             page.evaluate("window.dispatchEvent(new Event('focus'))")
             page.click('#exit')
+            assert page.text_content('#garage-label') == '赛道套件 · ESP OFF'
+            page.reload()
+            page.wait_for_selector('#start:enabled')
+            assert page.text_content('#garage-label') == '赛道套件 · ESP OFF'
             page.click('nav [data-go=setup]')
+            assert page.is_checked('[name=chassis][value=track]')
+            assert page.get_attribute('#esp', 'aria-pressed') == 'false'
+            page.click('#esp')
             page.select_option('#camera-mode', 'chase')
             page.select_option('#quality', '.55')
             page.click('#wheel')
@@ -124,6 +151,8 @@ def run():
             assert not output.frames
             page.click('#ffb-start')
             page.wait_for_selector('#kill:visible')
+            assert page.text_content('#kit-name') == '赛道套件'
+            assert page.text_content('#esc') == 'ESP ON'
             page.wait_for_timeout(330)
             page.keyboard.press('F8')
             page.wait_for_selector('#kill', state='hidden')
@@ -145,12 +174,15 @@ def run():
             page.wait_for_timeout(380)
             assert page.evaluate('document.body.scrollWidth<=innerWidth')
             assert page.is_visible('#start')
+            page.click('#garage-setup')
+            assert page.is_visible('#esp') and page.is_visible('[name=chassis][value=stock]')
+            assert page.locator('#setup').evaluate('e=>e.scrollWidth<=e.clientWidth')
             assert not errors, errors
             browser.close()
         finally:
             server.shutdown()
             thread.join()
-    print('Racing UI, lap, CSV, pause, T300, simulated FFB and loopback access checks passed.')
+    print('Racing UI, setup and ESP, lap, CSV, pause, T300, simulated FFB and loopback checks passed.')
 
 
 if __name__ == '__main__':

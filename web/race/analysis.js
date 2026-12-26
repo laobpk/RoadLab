@@ -9,9 +9,9 @@ function clock(t){
  const ms=Math.round(t*1000);
  return Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0');
 }
-function download(lap){
+function download(lap,setup){
  const a=document.createElement('a');
- a.download='RoadLab-Nordschleife-'+Math.round(lap.time*1000)+'ms.csv';
+ a.download='RoadLab-Nordschleife-'+setup.id+'-'+Math.round(lap.time*1000)+'ms.csv';
  a.href=URL.createObjectURL(new Blob([csv(lap)],{type:'text/csv;charset=utf-8'}));
  a.click();
  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
@@ -216,15 +216,15 @@ export function showAnalysis(root,hotlap,session=true){
     ['最大上坡',signed(100*slope[1])+' %'],['最大下坡',signed(100*slope[0])+' %']].map(
      ([label,value])=>'<div><span>'+label+'</span><b>'+value+'</b></div>').join('');
   }
-  $('.ra-note').textContent=lap?
+  $('.ra-note').textContent=hotlap.setup.label+'　'+(lap?
     '移动光标或点击赛道查看同一里程的数据。转向负值为左，正值为右。'+(ref?'青色虚线为出发前最佳圈，负时间差表示领先。':'')+
     (!hotlap.stored&&best?' 本次最佳圈仅保存在内存中，请及时导出。':''):
-    '移动光标或点击赛道查看海拔与坡度。通过起点后，可在这里查看车速、油门、制动和转向。';
+    '移动光标或点击赛道查看海拔与坡度。通过起点后，可在这里查看车速、油门、制动和转向。');
   plots();
  }
  select.onchange=()=>jump(SECTIONS[+select.value].s);
  zoom.onclick=()=>{focus=!focus;plots()};
- save.onclick=()=>download(lap);
+ save.onclick=()=>download(lap,hotlap.setup);
  map.onclick=e=>{
   const click=new DOMPoint(e.clientX,e.clientY).matrixTransform(map.getScreenCTM().inverse());
   let best=Infinity,target=0;

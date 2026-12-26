@@ -31,11 +31,10 @@ export const vehicleSpecs=Object.freeze({
   track:1.612,radius:.335,frontOverhang:.985,rearOverhang:.985})
 });
 export let chassisSpec;
-let m,body,wb,radius,cgForward,arm,staticLoad,x,y;
+let m,wb,radius,cgForward,arm,staticLoad,x,y;
 export function selectChassis(id){
  chassisSpec=Object.hasOwn(vehicleSpecs,id)?vehicleSpecs[id]:vehicleSpecs['2027'];
  ({mass:m,wheelbase:wb,radius,cgForward,cgHeight:arm,staticLoad}=chassisSpec);
- body=m-4*muWheel;
  const front=wb/2-cgForward,rear=wb/2+cgForward,half=chassisSpec.track/2;
  x=[front,front,-rear,-rear];y=[-half,half,-half,half];
  return chassisSpec;
@@ -226,6 +225,7 @@ export function roadProfile(s,r,kind='normal'){
 }
 function vertical(c,dt,cfg,pitchForce,rollForce,normal){
  let z=0,p=0,r=0;
+ const unsprung=cfg.unsprung??muWheel;
  // Under hard braking pass part of the pitch moment directly to the
  // axles (assumed anti-dive geometry). Equal and opposite axle forces
  // preserve the total load transfer without exciting a rear wheel hop.
@@ -241,17 +241,16 @@ function vertical(c,dt,cfg,pitchForce,rollForce,normal){
   const damping=cfg.damper[a]*vel*(vel<0?1.12:.9);
   const spring=elastic+damping+cfg.bar[a]*(d-c.wheelTravel[i^1]);
   const tire=c.wheelLoad[i]-staticLoad[i]*normal+(i<2?couple:-couple);
-  c.wheelRate[i]+=dt*(tire-spring)/muWheel;
+  c.wheelRate[i]+=dt*(tire-spring)/unsprung;
   c.wheelHeight[i]+=dt*c.wheelRate[i];
   z+=spring;p+=spring*x[i];r+=spring*y[i];
  }
- c.vertical=z/body;
+ c.vertical=z/(m-4*unsprung);
  c.heaveRate+=dt*c.vertical;
  c.pitchRate+=dt*(p+arm*pitchForce*(1-anti))/Ip;
  c.rollRate+=dt*(r+arm*rollForce)/Ir;
  c.heave+=dt*c.heaveRate;c.pitch+=dt*c.pitchRate;c.roll+=dt*c.rollRate;
 }
-const frontStiffness=54400,rearStiffness=50800;
 // Lateral brush force with the friction remaining after longitudinal demand.
 // The force saturates continuously as tan(alpha) approaches 3 Fmax / C.
 function brush(tangent,stiffness,limit){
@@ -262,7 +261,7 @@ function brush(tangent,stiffness,limit){
 // Simulation controller. The yaw reference is a lagged, friction-limited
 // single-track response. It knows nothing about the road, route or lane.
 // Brake pressure and torque reduction are the only actuator requests.
-function stability(c,dt,grip,normal,drive){
+function stability(c,dt,grip,normal,drive,frontStiffness,rearStiffness){
  const u=c.v,r=c.yawRate,beta=c.slipRatio,fast=ramp((u-6)/5);
  const race=c.raceHandling===true;
  const K=m/wb*(-x[2]/(2*frontStiffness)-x[0]/(2*rearStiffness));
@@ -387,7 +386,9 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
  const engineN=min(retardN,max(0,-request));
  c.overrunN=0;
  const drive=request*c.gear>0&&(u*c.gear>=0||!c.braking);
- stability(c,dt,grip,normal,drive);
+ // Use the same tyre stiffness for the ESC reference and the contact model.
+ const {frontStiffness=54400,rearStiffness=50800}=config;
+ stability(c,dt,grip,normal,drive,frontStiffness,rearStiffness);
  if(dct){
   c.wheelTorque=0;c.engineTorque=0;
   if(drive){
@@ -404,7 +405,7 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
  // A car can have its own straight-line launch calibration. The original
  // road model retains its combined launch/braking fit when none is set.
  const launch=c.dryLaunchGrip;
- const peakLong=drive&&Number.isFinite(launch)&&launch>0?launch:stopSpec.dryLong;
+ const peakLong=drive&&Number.isFinite(launch)&&launch>0?launch:(config.brake??stopSpec).dryLong;
  const stretch=wetLong&&!drive?wetLong/grip:mix(longScale,peakLong/grip,hard);
  let longitudinal=0,lateral=0,moment=0,returning=0,usage=0;
  const dir=c.dir??1;
@@ -504,7 +505,10 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
 }
 export function advanceVehicle(c,dt,steer,gas,brake,autoCmd,wet=false,setup='road',terrain='normal',road=null,lift=false,rapidBrake=false){
  if(!c.wheelLoad)resetDynamics(c);
- const config=Object.hasOwn(setups,setup)?setups[setup]:setups.road;
+ // Optional racing hardware belongs to the car, never the global road presets.
+ const config=c.raceHandling===true&&c.raceKit?c.raceKit:
+  Object.hasOwn(setups,setup)?setups[setup]:setups.road;
+ const brakes=config.brake??stopSpec;
  const v=c.v,normal=1/hypot(1,c.grade||0),gravity=g*(c.grade||0)*normal;
  const film=chassisSpec.id==='2025'&&wet?.film;
  const wetLong=film===30||film===35?filmLong[film]:0;
@@ -542,8 +546,8 @@ export function advanceVehicle(c,dt,steer,gas,brake,autoCmd,wet=false,setup='roa
  const release=dct&&c.gear>0&&v>0?max(c.brakeAssist,boosted):0;
  // A confirmed emergency may build pressure as fast as the full pedal.
  // The automatic request, tyre friction and release rate stay unchanged.
- const down=reverse?8:rapidBrake&&!manual?stopSpec.rise:mix(16,stopSpec.rise,boosted);
- const up=reverse?16:mix(8,stopSpec.release,release);
+ const down=reverse?8:rapidBrake&&!manual?brakes.rise:mix(16,brakes.rise,boosted);
+ const up=reverse?16:mix(8,brakes.release,release);
  const demand=t=>clip(wanted,initial-down*t,
   release&&initial<0?max(min(0,initial+up*t),initial+8*t):initial+up*t);
  let desired=demand(dt);

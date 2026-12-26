@@ -29,6 +29,11 @@ test('MC6 has 1.12 g of pure lateral grip only on dry racing asphalt', () => {
   assert.ok(Math.abs(slide(race(), true) - .62) < 1e-9);
   assert.ok(Math.abs(slide(race(), {film: 35}) - .80) < 1e-9);
   assert.ok(Math.abs(slide(race(), false, 0) - .96) < 1e-9);
+  const tuned = () => createCar(0, 0, {chassis: 'track'}).dynamics;
+  assert.ok(Math.abs(slide(tuned(), false) - 1.26) < 1e-9);
+  assert.ok(Math.abs(slide(tuned(), true) - .62) < 1e-9);
+  assert.ok(Math.abs(slide(tuned(), {film: 35}) - .80) < 1e-9);
+  assert.ok(Math.abs(slide(race(), false) - 1.12) < 1e-9);
   const standard = resetDynamics({x: 0, y: 0, z: 0, yaw: 0, steer: 0, gear: 1, v: 0});
   assert.ok(Math.abs(slide(standard, false) - .96) < 1e-9);
 });
@@ -50,6 +55,8 @@ test('2.0TD race launch matches 6.9 s without changing rolling losses or high-sp
   const race = pull(createCar(0, 0));
   assert.ok(Math.abs(race[100] - 6.90) < .03);
   assert.ok(Math.abs(race[160] - race[60] - 10.98) < .04);
+  const track = pull(createCar(0, 0, {chassis: 'track', esp: false}));
+  for (const k of [60, 100, 160]) assert.ok(Math.abs(track[k] - race[k]) < .01);
   const otherTyres = createCar(0, 0);
   otherTyres.dynamics.dryLateralGrip = .96;
   assert.ok(Math.abs(pull(otherTyres)[100] - race[100]) < .001);
@@ -73,6 +80,26 @@ test('race launch and lateral grip leave 100–0 braking unchanged', () => {
   assert.ok(Math.abs(race.bodyDistance - 31.57) < .01);
 });
 
+test('track brakes build and release sooner, and service brakes work with ESP disabled', () => {
+  const brake = d => advanceVehicle(d, dt, 0, 0, 1, null, false, 'sport', 'flat');
+  const release = d => advanceVehicle(d, dt, 0, 0, 0, null, false, 'sport', 'flat');
+  const stock = createCar(0, 100 / 3.6).dynamics;
+  const kit = esp => createCar(0, 100 / 3.6, {chassis: 'track', esp}).dynamics;
+  const track = kit(false);
+  brake(stock);
+  brake(track);
+  assert.ok(track.actuator < stock.actuator);
+  for (let i = 0; i < 12; i++) { brake(stock); brake(track); }
+  release(stock);
+  release(track);
+  assert.ok(track.actuator > stock.actuator);
+  for (const d of [kit(false), kit(true)]) {
+    for (let i = 0; i < 240; i++) brake(d);
+    assert.equal(d.v, 0);
+    assert.ok(Math.abs(d.bodyDistance - 30.27) < .02);
+  }
+});
+
 const preset = {mode: 't300', rotation: 1080, range: 1080, curve: 1, gain: 1, steer: {dz: .012}};
 const wheel = degrees => Math.sign(degrees) * steeringProfile(preset).magnitude(Math.abs(degrees) / 540);
 
@@ -92,19 +119,56 @@ test('stock T300 responds progressively near centre and retains the original cor
 });
 
 // Ramp the wheel on a level surface. No speed lock or path controller.
-function turn(kmh, degrees, {gas = .15, brake = 0, ramp = .4, ticks = 120, esc = true} = {}) {
-  const d = createCar(0, kmh / 3.6).dynamics;
-  d.escEnabled = esc;
-  let cut = 0, pressure = 0, frontUse = 0;
+function turn(kmh, degrees, {gas = .15, brake = 0, ramp = .4, ticks = 120, esc = true, chassis} = {}) {
+  const d = createCar(0, kmh / 3.6, {chassis, esp: esc}).dynamics;
+  let cut = 0, pressure = 0, frontUse = 0, roll = 0, g = 0;
   for (let i = 1; i <= ticks; i++) {
     const steer = wheel(degrees * Math.min(1, i * dt / ramp));
     advanceVehicle(d, dt, steer, gas, brake, null, false, 'sport', 'flat');
     cut = Math.max(cut, d.escCut);
     pressure = Math.max(pressure, ...d.escBrake);
     frontUse = Math.max(frontUse, d.wheelSlip[0], d.wheelSlip[1]);
+    roll = Math.max(roll, Math.abs(d.roll) * 180 / Math.PI);
+    g = Math.max(g, Math.abs(d.lateral) / 9.81);
+    if (!esc) assert.ok(!d.escActive && !d.escMoment && d.escCut === 0 && pressure === 0);
   }
-  return {cut, pressure, frontUse, yaw: d.yaw, angle: d.steer};
+  return {cut, pressure, frontUse, yaw: d.yaw, angle: d.steer, roll, g};
 }
+
+test('track kit increases cornering force and reduces roll without changing rack travel', () => {
+  for (const esc of [true, false]) {
+    const stock = turn(60, 150, {esc}), tuned = turn(60, 150, {esc, chassis: 'track'});
+    assert.equal(tuned.angle, stock.angle);
+    assert.ok(tuned.roll < stock.roll - .4);
+    assert.ok(tuned.g > stock.g + .09 && tuned.g < 1.26);
+    assert.ok(tuned.yaw > stock.yaw + .08);
+    if (esc) assert.ok(tuned.pressure > 0 && tuned.cut > 0);
+  }
+});
+
+test('the track advantage holds through a sustained turn with ESP off', () => {
+  // Follow a 60 km/h target with the pedal only. Average the last two
+  // seconds so transient load transfer cannot masquerade as steady grip.
+  function circle(chassis) {
+    const d = createCar(0, 60 / 3.6, {chassis, esp: false}).dynamics;
+    let g = 0, roll = 0;
+    for (let i = 1; i <= 420; i++) {
+      const kmh = 3.6 * Math.hypot(d.v, d.sideSpeed);
+      const gas = Math.max(0, Math.min(1, .16 + .6 * (60 - kmh)));
+      const steer = wheel(150 * Math.min(1, i * dt / 1.5));
+      advanceVehicle(d, dt, steer, gas, 0, null, false, 'sport', 'flat');
+      if (i > 300) {
+        assert.ok(kmh > 59 && kmh < 60 && Math.abs(d.slipRatio) < .06);
+        g += d.lateral / (120 * 9.81);
+        roll += d.roll * 180 / (120 * Math.PI);
+      }
+    }
+    return {g, roll};
+  }
+  const stock = circle('stock'), track = circle('track');
+  assert.ok(stock.g > .95 && stock.g < .98 && track.g > 1.05 && track.g < 1.08);
+  assert.ok(track.roll < stock.roll - .5);
+});
 
 test('normal turns avoid false ESC braking in both directions at 30 and 60 km/h', () => {
   for (const side of [-1, 1]) {
@@ -147,9 +211,8 @@ test('full braking consumes front grip even with ESC idle at 60 km/h', () => {
 });
 
 test('racing ESC still arrests a high-speed slide through a steering reversal', () => {
-  function maneuver(esc, mirror) {
-    const d = createCar(0, 120 / 3.6).dynamics;
-    d.escEnabled = esc;
+  function maneuver(chassis, esp, mirror) {
+    const d = createCar(0, 120 / 3.6, {chassis, esp}).dynamics;
     let slip = 0, pressure = 0;
     for (let i = 0; i < 300; i++) {
       const {steer} = stabilityInput(i * dt, 1, mirror);
@@ -159,32 +222,49 @@ test('racing ESC still arrests a high-speed slide through a steering reversal', 
     }
     return {slip, pressure, yawRate: d.yawRate};
   }
-  for (const mirror of [false, true]) {
-    const on = maneuver(true, mirror), off = maneuver(false, mirror);
+  for (const chassis of ['stock', 'track']) for (const mirror of [false, true]) {
+    const on = maneuver(chassis, true, mirror), off = maneuver(chassis, false, mirror);
     assert.ok(on.pressure > .2 && on.slip < .13 && Math.abs(on.yawRate) < .01);
     assert.ok(off.slip > 2 * on.slip && off.pressure === 0);
   }
 });
 
-test('Sabine at 60 km/h with simulated T300 steering and pedal inputs', () => {
-  const car = createCar(190, 60 / 3.6);
+function sabine(kmh, scale, setup) {
+  const car = createCar(190, kmh / 3.6, setup);
   // Left handwheel degrees every 10 m. Only the throttle reacts to speed.
   const angles = [0, 0, 30, 74, 96, 98, 104, 103, 86, 39, 19, 11, 12, 10];
   for (let tick = 0; tick < 600 && car.s < 312; tick++) {
     const p = (car.s - 190) / 10, i = Math.floor(p);
-    const hand = angles[i] + (angles[i + 1] - angles[i]) * (p - i);
+    const hand = scale * (angles[i] + (angles[i + 1] - angles[i]) * (p - i));
     const steer = wheel(-hand);
-    const throttle = Math.min(1, Math.max(0, .275 + .65 * (61 - car.speed * 3.6)));
-    assert.equal(stepCar(car, dt, {steer, handwheelDeg: -hand, throttle}, sample), '');
-    assert.ok(Math.abs(car.offset) < 3);
-    assert.ok(car.speed * 3.6 > 59.9);
+    const throttle = Math.min(1, Math.max(0, .275 + .65 * (kmh + 1 - car.speed * 3.6)));
+    const invalid = stepCar(car, dt, {steer, handwheelDeg: -hand, throttle}, sample);
+    if (invalid) return invalid;
     const d = car.dynamics;
-    assert.ok(d.escCut < .15 && Math.max(...d.escBrake) < .02);
+    if (kmh === 60) {
+      assert.ok(Math.abs(car.offset) < 3 && car.speed * 3.6 > 59.9);
+      assert.ok(d.escCut < .15 && Math.max(...d.escBrake) < .02);
+    }
+    if (setup?.chassis === 'track') {
+      assert.ok(Math.abs(car.offset) < 3.2 && car.speed * 3.6 > kmh - 1);
+    }
     for (let j = 0; j < 4; j++) {
       assert.ok(Math.hypot(d.wheelFx[j] / d.wheelLongGrip[j], d.wheelFy[j] / d.wheelGrip[j]) <= 1 + 1e-9);
     }
   }
   assert.ok(car.s >= 312);
+  return '';
+}
+
+test('Sabine at 60 km/h with simulated T300 steering and pedal inputs', () => {
+  assert.equal(sabine(60, 1), '');
+});
+
+test('Sabine A/B with the same wheel trace and speed controller at 70 km/h', () => {
+  for (const esp of [true, false]) {
+    assert.equal(sabine(70, 1.21, {chassis: 'stock', esp}), '驶出赛道');
+    assert.equal(sabine(70, 1.21, {chassis: 'track', esp}), '');
+  }
 });
 
 test('2025 FWD DCT crosses the line, changes gears and stops on the brakes', () => {
@@ -211,21 +291,22 @@ test('T13 rolling start gives time to react before the first steering input', ()
   assert.ok(c.s > 60 && Math.abs(c.offset) < 2);
 });
 
-// Test-only driver. At 10 Hz it chooses discrete keys by previewing bends.
+// Test-only driver. At 10 Hz it chooses keys or a continuous wheel input.
 // All motion, including grade, tyre forces and the heading at the wrap,
 // must come from stepCar. No teleporting or writing back a desired pose.
-function keysFor(c) {
+function keysFor(c, digital = true) {
   let target = 46;
   for (let m = 0; m <= 280; m += 7.5) {
     const k = Math.abs(sample(c.s + m).curvature);
-    target = Math.min(target, Math.sqrt(4 / k + 8 * Math.max(m - 15, 0)));
+    target = Math.min(target, Math.sqrt(4 / k + (digital ? 8 : 5) * Math.max(m - 15, 0)));
   }
   const look = Math.max(7, .8 * c.speed);
   const a = sample(c.s + look).heading - sample(c.s).heading;
   const turn = Math.atan2(Math.sin(a), Math.cos(a));
   const error = c.angle + c.offset / look + c.dynamics.slipRatio + .5 * turn;
   return {
-    digital: true, steer: Math.abs(error) > .025 ? -Math.sign(error) : 0,
+    digital, steer: digital ? (Math.abs(error) > .025 ? -Math.sign(error) : 0)
+      : -error * (5.46 / look + .003 * c.speed) / .62,
     throttle: Number(c.speed < target), brake: Number(c.speed > target + 1)
   };
 }
@@ -245,6 +326,19 @@ test('binary inputs complete the geographical circuit and produce a replayable P
   assert.ok(lap?.pb && !lap.invalid && lap.distance === LENGTH);
   assert.ok(timer.ghost()?.speed > 0);
   assert.equal(new Hotlap({length: LENGTH, storage}).best?.time, lap.time);
+});
+
+test('both chassis complete the circuit on progressive wheel inputs without ESP', () => {
+  for (const chassis of ['stock', 'track']) {
+    const car = createCar(undefined, undefined, {chassis, esp: false});
+    let input;
+    for (let i = 0; i < 1800 / dt && car.s < LENGTH; i++) {
+      if (i % 6 === 0) input = keysFor(car, false);
+      assert.equal(stepCar(car, dt, input, sample), '');
+      assert.equal(car.dynamics.escActive, false);
+    }
+    assert.ok(car.s >= LENGTH);
+  }
 });
 
 test('unsteered trajectory across a heading wrap agrees with circular geometry', () => {
