@@ -3,22 +3,28 @@
 import {shadowTrial} from '../drive_shadow.js';
 import {wrap} from '../drive_net.js';
 import {raceSetup} from './setup.js';
+import {fields as tuningFields} from './tuning.js';
+import {captureLab,instruments} from './instruments.js';
 
 const KEY='roadlab.racing.nordschleife.2025.v1';
 const FIELDS=['t','s','offset','angle','speed','rpm','gear','steer','throttle','brake'];
 const HZ=10, MAX_SECONDS=1800, MAX_RATE=110;
 const round=(x,d=4)=>+x.toFixed(d);
 const fields=(p)=>FIELDS.map(k=>p[k]);
-const finite=p=>FIELDS.every(k=>Number.isFinite(p[k]));
+const finite=p=>FIELDS.every(k=>Number.isFinite(p[k]))&&(!p.lab||p.lab.every(Number.isFinite));
 function readCar(c){
- return {t:0,s:c.s,offset:c.offset??0,angle:c.angle??0,speed:c.speed??0,
+ const row={t:0,s:c.s,offset:c.offset??0,angle:c.angle??0,speed:c.speed??0,
   rpm:c.rpm??0,gear:c.gear??1,steer:c.steer??0,throttle:c.throttle??0,brake:c.brake??0};
+ if(c.dynamics?.raceEngine)row.lab=captureLab(c.dynamics);
+ return row;
 }
 function between(a,b,u){
  const blend=k=>a[k]+(b[k]-a[k])*u;
- return {t:blend('t'),s:blend('s'),offset:blend('offset'),angle:wrap(a.angle+wrap(b.angle-a.angle)*u),
+ const row={t:blend('t'),s:blend('s'),offset:blend('offset'),angle:wrap(a.angle+wrap(b.angle-a.angle)*u),
   speed:blend('speed'),rpm:blend('rpm'),gear:u<.5?a.gear:b.gear,
   steer:blend('steer'),throttle:blend('throttle'),brake:blend('brake')};
+ if(a.lab&&b.lab)row.lab=a.lab.map((v,i)=>v+(b.lab[i]-v)*u);
+ return row;
 }
 function lookup(rows,key,value){
  if(!Number.isFinite(value)||!rows?.length||value<rows[0][key]||value>rows.at(-1)[key])return null;
@@ -48,36 +54,59 @@ export function atDistance(lap,s){
  }
  return lookup(rows,'s',s);
 }
-export function csv(lap){
- const lines=['time_s,distance_m,offset_m,heading_error_rad,speed_m_s,rpm,gear,steer,throttle,brake,speed_km_h'];
- for(const p of lap?.rows??[])lines.push([...fields(p).map(x=>round(x,6)),round(p.speed*3.6,3)].join(','));
+export function csv(lap,setup){
+ const lab=lap?.rows?.[0]?.lab;
+ const header=['time_s','distance_m','offset_m','heading_error_rad','speed_m_s','rpm','gear','steer','throttle','brake','speed_km_h'];
+ const config=[];
+ if(lab)header.push(...instruments.map(m=>m.key));
+ if(lab&&setup?.tuning){
+  header.push('chassis','esp',...tuningFields.map(f=>'set_'+f.key));
+  config.push(setup.chassis,Number(setup.esp),...tuningFields.map(f=>setup.tuning[f.key]));
+ }
+ const lines=[header.join(',')];
+ for(const p of lap?.rows??[]){
+  const values=[...fields(p).map(x=>round(x,6)),round(p.speed*3.6,3)];
+  if(lab)values.push(...p.lab.map(x=>round(x,5)),...config);
+  lines.push(values.join(','));
+ }
  return lines.join('\r\n')+'\r\n';
 }
 
 function encode(lap,sectors){
  // Keep exact times at all gates. Limit precision of analog channels for storage.
- const rows=lap.rows.map(p=>[p.t,round(p.s,4),round(p.offset),round(p.angle,6),round(p.speed),
-  Math.round(p.rpm),p.gear,round(p.steer),round(p.throttle),round(p.brake)]);
- return JSON.stringify({schema:1,length:lap.distance,sectors,splits:lap.splits,rows});
+ const schema=lap.rows[0].lab?2:1;
+ const rows=lap.rows.map(p=>{
+  const row=[p.t,round(p.s,4),round(p.offset),round(p.angle,6),round(p.speed),
+   Math.round(p.rpm),p.gear,round(p.steer),round(p.throttle),round(p.brake)];
+  if(schema===2)row.push(...p.lab.map((x,i)=>Math.round(x*instruments[i].scale)));
+  return row;
+ });
+ return JSON.stringify({schema,length:lap.distance,sectors,splits:lap.splits,rows});
 }
-function decode(text,length,sectors){
- if(!text||text.length>3500000)return null;
+function decode(text,length,sectors,lab){
+ if(!text||text.length>(lab?5000000:3500000))return null;
  let data;
  try{data=JSON.parse(text)}catch{return null}
- if(data?.schema!==1||data.length!==length||JSON.stringify(data.sectors)!==JSON.stringify(sectors))return null;
+ if(data?.schema!==(lab?2:1)||data.length!==length||JSON.stringify(data.sectors)!==JSON.stringify(sectors))return null;
  const {splits,rows:packed}=data,gates=[...sectors,length];
  if(!Array.isArray(splits)||splits.length!==gates.length||!splits.every(t=>Number.isFinite(t)&&t>0)||
     !Array.isArray(packed)||packed.length<2||packed.length>MAX_SECONDS*HZ+gates.length+1)return null;
  const rows=[];
  for(const r of packed){
-  if(!Array.isArray(r)||r.length!==FIELDS.length||!r.every(Number.isFinite))return null;
+  if(!Array.isArray(r)||r.length!==FIELDS.length+(lab?instruments.length:0)||!r.every(Number.isFinite))return null;
   const [t,s,offset,angle,speed,rpm,gear,steer,throttle,brake]=r;
   if(t>MAX_SECONDS||s>length+.0001||Math.abs(offset)>50||Math.abs(angle)>Math.PI+.001||
    speed<0||speed>MAX_RATE||rpm<0||rpm>20000||!Number.isInteger(gear)||gear<0||gear>7||
    Math.abs(steer)>1||throttle<0||throttle>1||brake<0||brake>1)return null;
   const prev=rows.at(-1);
   if(!prev?(t!==0||s!==0):(t<=prev.t||t-prev.t>1/HZ+.001||s<prev.s||s-prev.s>MAX_RATE*(t-prev.t)+.001))return null;
-  rows.push({t,s,offset,angle,speed,rpm,gear,steer,throttle,brake});
+  const row={t,s,offset,angle,speed,rpm,gear,steer,throttle,brake};
+  if(lab){
+   const values=r.slice(FIELDS.length);
+   if(!values.every(x=>Number.isInteger(x)&&Math.abs(x)<=1e6))return null;
+   row.lab=values.map((x,i)=>x/instruments[i].scale);
+  }
+  rows.push(row);
  }
  const time=rows.at(-1).t;
  if(Math.abs(rows.at(-1).s-length)>.0001||Math.abs(splits.reduce((a,b)=>a+b,0)-time)>.000001)return null;
@@ -124,7 +153,7 @@ export class Hotlap{
   this.reset();
  }
  readBest(){
-  try{return decode(this.storage?.getItem(this.key),this.length,this.sectors)}
+  try{return decode(this.storage?.getItem(this.key),this.length,this.sectors,!!this.setup.tuning)}
   catch{this.stored=false;return null}
  }
  reset(car){

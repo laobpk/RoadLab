@@ -130,6 +130,9 @@ export function dynoHp(rpm){
  return mix(y,v,(rpm-x)/(u-x));
 }
 const shiftDelivery=c=>1-.16*sin(PI*c.shiftPhase);
+// Relative load of the calibrated full-throttle envelope. Beyond its
+// saturation point extra pedal travel must not change the air demand.
+export const relativeEngineLoad=(v,pedal)=>clip(pedal/outputFraction(v),0,1);
 function gearbox(c,dt,load,manual){
  const wheel=wheelRpm(c.v);
  if(c.driveGear*c.gear<0||c.gear>0&&c.driveGear>1&&c.v<.4)resetTransmission(c);
@@ -185,12 +188,15 @@ function gearbox(c,dt,load,manual){
  // A single timed pull constrains total available thrust, not measured
  // gearbox efficiency. Fit only the full-load envelope, preserve partial
  // loads, the low-speed torque plateau and the actual shaft ratios.
- const available=min(engineTorqueAt(c.rpm)*min(manual?load:1,outputFraction(c.v)),420*c.clutch);
+ // Racing's optional charge model scales the engine envelope. The clutch,
+ // shift overlap, road losses and governor retain their own physical limits.
+ const scale=c.raceHandling===true&&c.raceEngine?c.raceEngine.powerFactor:1;
+ const available=min(engineTorqueAt(c.rpm)*scale*min(manual?load:1,outputFraction(c.v)),420*c.clutch);
  const transfer=c.transferRatio*efficiency*shiftDelivery(c);
  const torqueLimit=available*transfer/(radius*m);
  // Bound power all the way to the end of the frame, including the brief
  // interval in which an upshift traverses the engine power peak.
- const peak=chassisSpec.maxPowerKw*1000*efficiency*shiftDelivery(c);
+ const peak=chassisSpec.maxPowerKw*1000*scale*efficiency*shiftDelivery(c);
  return min(torqueLimit,peak/(m*max(1,abs(c.v)+dt*torqueLimit)));
 }
 // Estimated closed-throttle crankshaft loss, not a measured 03 map.
@@ -238,7 +244,10 @@ function vertical(c,dt,cfg,pitchForce,rollForce,normal){
   const a=i>>1,d=c.wheelTravel[i],w=c.wheelRate[i];
   const vel=w-c.heaveRate-x[i]*c.pitchRate-y[i]*c.rollRate;
   const elastic=cfg.spring[a]*d+185000*sign(d)*max(0,abs(d)-.072);
-  const damping=cfg.damper[a]*vel*(vel<0?1.12:.9);
+  // A progressive high shaft-speed term dissipates hard impacts without
+  // altering the lab's adjustable low-speed damping or the road presets.
+  const impact=cfg.contact?3000*ramp((abs(vel)-.4)/.4):0;
+  const damping=cfg.damper[a]*vel*(vel<0?1.12:.9)+impact*vel;
   const spring=elastic+damping+cfg.bar[a]*(d-c.wheelTravel[i^1]);
   const tire=c.wheelLoad[i]-staticLoad[i]*normal+(i<2?couple:-couple);
   c.wheelRate[i]+=dt*(tire-spring)/unsprung;
@@ -341,9 +350,12 @@ const stopSpec=Object.freeze({dryLong:1.31155,request:15,rise:120,release:105});
 // bench. Lateral grip is an independent assumption. Boolean wet retains
 // the original 0.62 low-grip trials, including all older replay fixtures.
 const dryGrip=.96,filmLong={30:.972075,35:.932174};
-function rolling(){return chassisSpec.id==='2025'?roadSpec.rollingMps2:.19}
+function rolling(c){
+ const scale=c?.raceHandling===true?c.raceKit?.contact?.rollingScale??1:1;
+ return chassisSpec.id==='2025'?roadSpec.rollingMps2*scale:.19;
+}
 function aero(v,c){return (chassisSpec.id==='2025'?(c.dragFactor??dragPerV2)/m:.00049)*v*v}
-function roadLoad(v,c){return rolling()+aero(v,c)}
+function roadLoad(v,c){return rolling(c)+aero(v,c)}
 // Positive means a natural slowdown. Keep the sign on steep descents.
 // Forecast at the requested speed in the current gear; no change to the car.
 export function coastDecel(c,v=c.v){
@@ -366,8 +378,11 @@ export function deckProfile(road,s){
 function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,driveLimit,road,retardN,manualForce,wetLong){
  const u=c.v,vy=c.sideSpeed,r=c.yawRate,speed=abs(u);
  // Express longitudinal force in lateral units for the friction ellipse.
- // A dry lateral override must leave propulsion and brake calibration intact.
- const grip=c.friction,longScale=baseGrip/grip;
+ // Only a lab compound change scales the dry longitudinal calibration.
+ // The grass and water budgets remain independent of the dry compound.
+ const contact=config.contact,grip=c.friction;
+ const compound=contact&&baseGrip===dryGrip?contact.longScale:1;
+ const longScale=baseGrip/grip*compound;
  // Allow a sliding car to rotate through broadside without deleting its
  // lateral momentum when speed along the body happens to approach zero.
  // For the racing kinematic model the rear axle rolls without sideslip.
@@ -406,7 +421,7 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
  // road model retains its combined launch/braking fit when none is set.
  const launch=c.dryLaunchGrip;
  const peakLong=drive&&Number.isFinite(launch)&&launch>0?launch:(config.brake??stopSpec).dryLong;
- const stretch=wetLong&&!drive?wetLong/grip:mix(longScale,peakLong/grip,hard);
+ const ellipse=wetLong&&!drive?wetLong/grip:mix(longScale,peakLong/grip*compound,hard);
  let longitudinal=0,lateral=0,moment=0,returning=0,usage=0;
  const dir=c.dir??1;
  const base=c.roadS==null?c.bodyDistance:c.roadS+dir*(c.bodyDistance-startDistance);
@@ -417,20 +432,43 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
   const s=base+dir*(x[i]+cgForward);
   const patch=road&&c.roadS!=null&&kind!=='flat'?deckProfile(road,s):0;
   c.wheelRoad[i]=roadProfile(s,(c.roadR??0)+dir*y[i],kind)+patch;
-  const tire=tireK*(c.wheelRoad[i]-c.wheelHeight[i])-96*c.wheelRate[i];
+  const rate=contact?tireK*contact.verticalScale[i>>1]:tireK;
+  const tire=rate*(c.wheelRoad[i]-c.wheelHeight[i])-96*c.wheelRate[i];
   c.wheelLoad[i]=max(0,staticLoad[i]*normal+tire);
   sum+=c.wheelLoad[i];
  }
  for(let i=0;i<4;i++){
   const fz=c.wheelLoad[i],ratio=clip(fz/staticLoad[i],.1,2);
   const mu=grip*(1-.09*(ratio-1));
-  const budget=mu*fz;
   const weight=drive?(i<2?.31:.19):mix(i<2?.32:.18,fz/max(1,sum),.78);
-  const delta=i<2?atan(tan(steer)/(1-curve*y[i])):0;
+  let delta=i<2?atan(tan(steer)/(1-curve*y[i])):0;
+  let budget=mu*fz,stretch=ellipse,camber=0;
+  if(contact){
+   // A landing can briefly carry several times the static load. Keep the
+   // full vertical impulse, but stop extrapolating tangential capacity
+   // beyond the same 2x load domain used for brush stiffness. Otherwise
+   // the impact generates a roll moment that repeatedly launches the car.
+   budget=mu*min(fz,2*staticLoad[i]);
+   // Blend parallel and ideal Ackermann in road-wheel angle space.
+   if(i<2)delta+=(steer-delta)*(1-contact.ackermann);
+   delta+=contact.toe[i];
+   c.wheelSteer[i]=delta;
+   camber=contact.camber[i];
+   // Compare squared tilt relative to zero static camber, preserving the
+   // existing load sensitivity. Assume 60% of body roll reaches the tyre.
+   // Compensating roll helps the loaded outer tyre laterally on asphalt.
+   const roll=.6*clip(c.roll,-.12,.12);
+   const gain=min(baseGrip===dryGrip?1.05:1,1-10*camber*(camber-2*roll));
+   budget*=contact.pressureGrip[i>>1]*gain;
+   stretch/=max(1,gain); // no straight-line bonus for roll compensation
+  }
   const cs=cos(delta),sn=sin(delta),a=u-r*y[i],b=vy+x[i]*r;
   const along=a*cs+b*sn,across=b*cs-a*sn;
-  const slip=-across/max(3.5,abs(along));
-  c.slipAngle[i]=atan(slip)*dynamic;
+  const geometric=-across/max(3.5,abs(along));
+  c.slipAngle[i]=atan(geometric)*dynamic;
+  // Camber thrust is assumed to have 8% of cornering stiffness. Apply it
+  // inside the brush so it shares the same friction ellipse as steering.
+  const slip=camber?geometric+.08*camber:geometric;
   // Front drive on the 2025 car, four-wheel service braking on both.
   // The low-speed lateral approximation still uses both axles.
   const stiffness=(i<2?frontStiffness:rearStiffness)*ratio**.80;
@@ -511,6 +549,7 @@ export function advanceVehicle(c,dt,steer,gas,brake,autoCmd,wet=false,setup='roa
  // Optional racing hardware belongs to the car, never the global road presets.
  const config=c.raceHandling===true&&c.raceKit?c.raceKit:
   Object.hasOwn(setups,setup)?setups[setup]:setups.road;
+ if(config.contact&&!c.wheelSteer)c.wheelSteer=four();
  const brakes=config.brake??stopSpec;
  const v=c.v,normal=1/hypot(1,c.grade||0),gravity=g*(c.grade||0)*normal;
  const film=chassisSpec.id==='2025'&&wet?.film;
@@ -523,7 +562,7 @@ export function advanceVehicle(c,dt,steer,gas,brake,autoCmd,wet=false,setup='roa
  const coast=!manual&&lift&&c.gear>0&&v>=0;
  const load=manual?gas*(1-clip(brake*5,0,1)):coast?0:clip((autoCmd+gravity+resistance)/5.2,0,1);
  const driveLimit=dct?gearbox(c,dt,load,manual):min(5.2,85/max(1,abs(v)));
- c.aeroN=m*aero(v,c);c.rollingN=v?m*rolling():0;c.gradeN=m*gravity;
+ c.aeroN=m*aero(v,c);c.rollingN=v?m*rolling(c):0;c.gradeN=m*gravity;
  // Distinguish requested drag from available drag. On reapplying the gas,
  // residual negative actuator effort still belongs on the front axle.
  const retardN=dct?engineRetardation(c):0;
@@ -630,7 +669,7 @@ export function runPowerPull({setup='road',dyno=false,weather='mild'}={}){
   const wheelKw=c.wheelTorque*c.v/(radius*1000);
   const inputNm=c.wheelTorque/(efficiency*c.transferRatio*shiftDelivery(c));
   const engineKw=inputNm*c.rpm*PI/30000;
-  const dragKw=c.dragFactor*c.v**3/1000,rollKw=m*rolling()*c.v/1000;
+  const dragKw=c.dragFactor*c.v**3/1000,rollKw=m*rolling(c)*c.v/1000;
   const f=studioFrame(c,n/hz);
   if(c.onDyno)f.engineTorque=null;
   frames.push({...f,engineKw:dyno?null:engineKw,wheelKw,lossKw:dyno?null:engineKw-wheelKw,

@@ -288,12 +288,15 @@ function sabine(kmh, scale, setup) {
 
 test('Sabine at 60 km/h with simulated T300 steering and pedal inputs', () => {
   assert.equal(sabine(60, 1), '');
+  assert.equal(sabine(60, 1, {tuning: {}}), '');
 });
 
 test('Sabine A/B with the same wheel trace and speed controller at 70 km/h', () => {
   for (const esp of [true, false]) {
     assert.equal(sabine(70, 1.21, {chassis: 'stock', esp}), '驶出赛道');
     assert.equal(sabine(70, 1.21, {chassis: 'track', esp}), '');
+    assert.equal(sabine(70, 1.21, {chassis: 'stock', esp, tuning: {}}), '驶出赛道');
+    assert.equal(sabine(70, 1.21, {chassis: 'track', esp, tuning: {}}), '');
   }
 });
 
@@ -341,11 +344,12 @@ function keysFor(c, digital = true) {
   };
 }
 
-test('binary inputs complete the geographical circuit and produce a replayable PB', () => {
-  const c = createCar();
+for (const tuning of [null, {camberF:-1.5, toeR:.08, pressureF:235, tempC:12}]) {
+ test('binary inputs complete the circuit and produce a replayable PB ' + (tuning?'(lab)':'(stock)'), () => {
+  const c = createCar(undefined, undefined, {tuning});
   let saved, keys, lap;
   const storage = {getItem: () => saved, setItem: (_, data) => { saved = data; }};
-  const timer = new Hotlap({length: LENGTH, storage});
+  const timer = new Hotlap({length: LENGTH, storage, setup:c.setup});
   timer.reset(c);
   for (let tick = 0; !lap && tick < 1800 / dt; ++tick) {
     if (tick % 6 === 0) keys = keysFor(c);
@@ -355,8 +359,12 @@ test('binary inputs complete the geographical circuit and produce a replayable P
   }
   assert.ok(lap?.pb && !lap.invalid && lap.distance === LENGTH);
   assert.ok(timer.ghost()?.speed > 0);
-  assert.equal(new Hotlap({length: LENGTH, storage}).best?.time, lap.time);
-});
+  const best = new Hotlap({length: LENGTH, storage, setup:c.setup}).best;
+  assert.equal(best?.time, lap.time);
+  assert.equal(!!best.rows[0].lab, !!tuning);
+  if(tuning) assert.ok(saved.length < 3000000);
+ });
+}
 
 test('both chassis complete the circuit on progressive wheel inputs without ESP', () => {
   for (const chassis of ['stock', 'track']) {

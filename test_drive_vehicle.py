@@ -102,7 +102,14 @@ async id => {
  }
  check(wheels[1].rotation.y<wheels[0].rotation.y&&wheels[0].rotation.y<0,'inside front turns further');
  check(wheels[2].rotation.y===0&&wheels[3].rotation.y===0,'fixed rear axle');
+ c.wheelSteer=[.28,.31,.002,-.002];c.wheelTilt=[-.03,.03,-.01,.01];
+ car.draw(trip,.01,cam,false);
+ for(const [i,w] of wheels.entries()){
+  check(near(w.rotation.y,-c.wheelSteer[i])&&near(w.rotation.z,c.wheelTilt[i]),'configured wheel pose '+i);
+ }
+ delete c.wheelSteer;delete c.wheelTilt;
  trip.ghost={...c,z:-7};car.draw(trip,.01,cam,false);
+ check(wheels.every(w=>w.rotation.z===0)&&wheels[2].rotation.y===0,'cleared wheel alignment');
  check(ghost.visible&&root.visible,'distinct cars should both render');
  trip.ghost={...c};car.draw(trip,.01,cam,false);
  check(!ghost.visible,'coincident ghost should fade');

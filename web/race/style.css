@@ -172,6 +172,8 @@ h1 i{font-style:normal}
 .handling{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:12px;font-size:13px;color:#cdd7e0;white-space:nowrap}
 .handling span{min-width:84px}
 .handling b{color:#fff}
+#engine-live{display:flex;justify-content:space-between;color:#cdd7e0;font-size:13px;border-top:1px solid #ffffff30;padding-top:7px;margin-top:7px}
+#engine-live b{font-size:16px;color:#8fe5ed}
 .handling strong{padding:3px 5px;color:#aebac7;background:#eef6ff12;text-align:center;border-radius:2px}
 .handling #esc{min-width:70px}
 .handling .active{background:#ffbc52;color:#17130d;text-shadow:none}

@@ -2,6 +2,8 @@
 // positive for offset, steering and yaw. The map's heading increases LEFT.
 import {advanceVehicle, resetDynamics, selectChassis, vehicleSpecs} from '../drive_dynamics.js';
 import {raceSetup, trackKit} from './setup.js';
+import {createKit} from './contact.js';
+import {createEngine, updateEngine} from './powertrain.js';
 
 const spec = vehicleSpecs['2025'];
 const lock = .62; // Front wheel radians at full input in drive_dynamics.
@@ -12,7 +14,8 @@ export const VERGE = 2.5;
 export function createCar(s, speed = 55 / 3.6, options) {
   selectChassis(spec.id);
   const setup = raceSetup(options);
-  const kit = setup.chassis === 'track' ? trackKit : null;
+  const base = setup.chassis === 'track' ? trackKit : null;
+  const kit = setup.tuning ? createKit(setup.tuning, base) : base;
   // T13 comes out of a tight right. Aim a rolling start towards the exit,
   // allowing time for the first input. Explicit stations spawn on the tangent.
   const start = s === undefined
@@ -26,6 +29,12 @@ export function createCar(s, speed = 55 / 3.6, options) {
     // Effective front-drive launch limit fitted to the 2.0TD's 6.9 s 0–100.
     dryLaunchGrip: 1.027
   });
+  if (setup.tuning) {
+    dynamics.raceEngine = createEngine(setup.tuning);
+    // Three.js positive roll tilts the top left. Negative camber leans in.
+    dynamics.wheelTilt = kit.contact.camber.map(v => -v);
+    dynamics.wheelSteer = kit.contact.toe.slice();
+  }
   return {
     ...start, setup, speed, steer: 0, throttle: 0, brake: 0,
     rpm: dynamics.rpm, gear: dynamics.driveGear, accel: 0, lateral: 0,
@@ -102,8 +111,10 @@ export function stepCar(car, dt, input, sample) {
   d.x = d.z = 0;
   d.yaw = car.angle;
   // Boolean low-grip mode gives a 0.62 friction proxy on the rough verge.
-  advanceVehicle(d, dt, steering(car, dt, input), clamp(input.throttle ?? 0, 0, 1),
-    clamp(input.brake ?? 0, 0, 1), null, grass, 'sport', grass ? 'broken' : 'normal');
+  const gas = clamp(input.throttle ?? 0, 0, 1), brake = clamp(input.brake ?? 0, 0, 1);
+  if (d.raceEngine) updateEngine(d, dt, gas, brake, road.y);
+  advanceVehicle(d, dt, steering(car, dt, input), gas, brake, null,
+    grass, 'sport', grass ? 'broken' : 'normal');
   if (grass) {
     const before = d.v;
     d.v *= Math.exp(-.15 * dt);

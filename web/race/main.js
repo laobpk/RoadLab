@@ -5,6 +5,8 @@ import {sample,LENGTH} from './track.js';
 import {Hotlap} from './timing.js';
 import {createCar,stepCar} from './driving.js';
 import {raceSetup} from './setup.js';
+import {normalizeTune} from './tuning.js';
+import {mountLab} from './lab.js';
 import {createControls} from './controls.js';
 import {createGMeter} from './gmeter.js';
 import {createRaceView} from './view.js';
@@ -20,7 +22,8 @@ function time(seconds){
  return Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0');
 }
 function preferences(){
- const prefs={paint:6,ghost:true,mode:'chase',quality:1,volume:55,bends:true,chassis:'stock',esp:true};
+ const prefs={paint:6,ghost:true,mode:'chase',quality:1,volume:55,bends:true,chassis:'stock',esp:true,
+  lab:false,tunes:{stock:normalizeTune('stock'),track:normalizeTune('track')}};
  try{
   const o=JSON.parse(localStorage.getItem('roadlab.racing.settings')||'{}');
   if(Number.isInteger(o.paint)&&paints[o.paint])prefs.paint=o.paint;
@@ -28,6 +31,8 @@ function preferences(){
   if(typeof o.bends==='boolean')prefs.bends=o.bends;
   if(o.chassis==='track')prefs.chassis=o.chassis;
   if(o.esp===false)prefs.esp=false;
+  prefs.lab=o.lab===true;
+  for(const kit of ['stock','track'])prefs.tunes[kit]=normalizeTune(kit,o.tunes?.[kit]);
   if(views.includes(o.mode))prefs.mode=o.mode;
   if([1,.75,.55].includes(o.quality))prefs.quality=o.quality;
   if(Number.isInteger(o.volume)&&o.volume>=0&&o.volume<=100)prefs.volume=o.volume;
@@ -50,9 +55,18 @@ function map(){
 
 export function boot(){
  const prefs=preferences(),timers=new Map(),locate=map();
+ const selection=()=>raceSetup({chassis:prefs.chassis,esp:prefs.esp,
+  tuning:prefs.lab?prefs.tunes[prefs.chassis]:null});
  function selectedTimer(){
-  const setup=raceSetup(prefs);
-  if(!timers.has(setup.id))timers.set(setup.id,new Hotlap({length:LENGTH,setup}));
+  const setup=selection();
+  if(!timers.has(setup.id)){
+   // Keep only recent engineering sessions in memory. PBs reload by exact setup.
+   if(setup.tuning){
+    const lab=[...timers.values()].filter(t=>t.setup.tuning&&(t.stored||!t.best));
+    if(lab.length>=4)timers.delete(lab[0].setup.id);
+   }
+   timers.set(setup.id,new Hotlap({length:LENGTH,setup}));
+  }
   return timers.get(setup.id);
  }
  const save=()=>{try{localStorage.setItem('roadlab.racing.settings',JSON.stringify(prefs))}catch{}};
@@ -61,6 +75,10 @@ export function boot(){
  let screen='home',session=false,bus,startingAudio=false,lastVolume=55,noticeId;
  const controls=createControls(),view=createRaceView(el('race-canvas'));
  const meter=createGMeter(el('g-meter'));
+ const renderLab=mountLab(el('lab'),(enabled,tune)=>{
+  prefs.lab=enabled;prefs.tunes[prefs.chassis]=normalizeTune(prefs.chassis,tune);
+  showSetup();save();
+ });
  function notice(message){
   text('notice',message);el('notice').hidden=false;clearTimeout(noticeId);
   noticeId=setTimeout(()=>{el('notice').hidden=true},3300);
@@ -100,6 +118,7 @@ export function boot(){
    ffb.stop();controls.reset();sound();
   }
   if(next==='analysis'){
+   if(!session)timer=selectedTimer();
    el('analysis').scrollTop=0;showAnalysis(el('analysis'),timer,session);
   }
   if(next==='home'){
@@ -109,7 +128,7 @@ export function boot(){
   }
   if(next==='setup'){el('setup').scrollTop=0;showSetup()}
   if(next==='paused'){
-   const choice=raceSetup(prefs);
+   const choice=selection();
    text('restart',choice.id===car.setup.id?'重新发车':'重新发车 · '+choice.label);
   }
   text('start-label',session?'继续挑战':'开始挑战');
@@ -136,6 +155,7 @@ export function boot(){
   car=createCar(undefined,undefined,timer.setup);timer.reset(car);session=true;
   meter.reset();
   text('kit-name',car.setup.name);
+  el('engine-live').hidden=!car.setup.tuning;
   sim=accumulator=splitUntil=0;lap=1;
   el('kill').hidden=!ffb.active;
   resume();
@@ -143,14 +163,15 @@ export function boot(){
  function showSetup(){
   // Changes made while paused belong to the next start. Continuing keeps
   // the current car, PB reference, ghost, and elapsed time together.
-  if(!session)timer=selectedTimer();
-  const pending=session&&car.setup.id!==raceSetup(prefs).id;
+  const pending=session&&car.setup.id!==selection().id;
+  renderLab(prefs.chassis,prefs.lab,prefs.tunes[prefs.chassis]);
   for(const radio of document.querySelectorAll('[name=chassis]'))radio.checked=radio.value===prefs.chassis;
   el('esp').setAttribute('aria-pressed',String(prefs.esp));
   text('esp-value',prefs.esp?'ESP ON':'ESP OFF');
   text('esp-info',prefs.esp?'失稳时自动减扭或单轮制动':'关闭减扭和单轮制动，保留脚刹');
   el('setup-info').classList.toggle('pending',pending);
   text('setup-info',pending?'当前仍为'+car.setup.label+'。返回后选择「重新发车」应用新设置，继续驾驶会保留本圈配置。':
+   prefs.lab?'上方为底盘基准值。工程调校按整套参数单独记录最佳圈和幽灵车。':
    '保留原厂动力。标注值为干地纯侧向模拟极限。每种底盘与 ESP 组合单独记录最佳圈和幽灵车。');
  }
  function cycle(){
@@ -213,6 +234,10 @@ export function boot(){
   el('gas').style.transform='scaleX('+car.throttle+')';
   el('brake').style.transform='scaleX('+car.brake+')';
   const d=car.dynamics,angle=d.steer*180/Math.PI;
+  if(d.raceEngine){
+   text('boost',d.raceEngine.boostBar.toFixed(2));
+   text('charge',String(Math.round(d.raceEngine.chargeC)));
+  }
   const sign=angle<=-.005?'左 ':angle>=.005?'右 ':'';
   text('rack',sign+Math.abs(angle).toFixed(Math.abs(angle)<1?2:1)+'°');
   // wheelSlip reports combined contact-patch usage, including pedal demand.

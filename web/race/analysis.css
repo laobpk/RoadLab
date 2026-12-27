@@ -54,6 +54,9 @@
  overflow: hidden;
 }
 #analysis .ra-plots { --gutter: clamp(84px, 8vw, 128px) }
+#analysis .ra-engineering:not([hidden]) { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; color: #b8c3d1; font-size: 12px }
+#analysis .ra-engineering select { background: #202831; color: var(--ra-cyan); height: 32px; padding: 0 8px }
+#analysis .ra-engineering option { background: #202831; color: white }
 #analysis .ra-summary { min-height: 32px; gap: 12px; margin-bottom: 22px }
 #analysis .ra-summary strong { font: 600 clamp(21px, 1.9vw, 32px)/1 var(--ra-num) }
 #analysis .ra-summary span { font-size: 13px; color: #cbd0d6 }

@@ -64,7 +64,8 @@ function rig(scene,spec){
    // Old recordings do not contain suspension or individual wheel channels.
    const inferred=Number.isFinite(travel)?heave+roll*x-pitch*(z+cgForward)+travel:0;
    upright.position.y=radius+(Number.isFinite(height)?height:Number.isFinite(road)?road:inferred);
-   upright.rotation.y=i<2?-atan2(steer,1-x*steer/wheelbase):0;
+   upright.rotation.y=-(c.wheelSteer?.[i]??(i<2?atan2(steer,1-x*steer/wheelbase):0));
+   upright.rotation.z=c.wheelTilt?.[i]??0;
    const spin=c.wheelSpin?.[i];
    rotor.rotation.x=Number.isFinite(spin)?-spin:(rotor.rotation.x-(c.v||0)*dt/radius)%(2*PI);
   }

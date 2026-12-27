@@ -1,5 +1,6 @@
 import {LENGTH,SECTIONS,sample} from './track.js';
 import {atDistance,csv} from './timing.js';
+import {groups} from './instruments.js';
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const place=s=>SECTIONS.findLastIndex(section=>section.s<=s);
@@ -12,7 +13,7 @@ function clock(t){
 function download(lap,setup){
  const a=document.createElement('a');
  a.download='RoadLab-Nordschleife-'+setup.id+'-'+Math.round(lap.time*1000)+'ms.csv';
- a.href=URL.createObjectURL(new Blob([csv(lap)],{type:'text/csv;charset=utf-8'}));
+ a.href=URL.createObjectURL(new Blob([csv(lap,setup)],{type:'text/csv;charset=utf-8'}));
  a.click();
  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
@@ -37,7 +38,7 @@ function path(rows,get,start,end,lo,hi){
  const coords=[];
  for(const r of rows){
   if(r.s<start||r.s>end)continue;
-  const x=(r.s-start)/(end-start)*1000,y=100-100*(get(r)-lo)/(hi-lo);
+  const x=(r.s-start)/(end-start)*1000,y=100-100*(clamp(get(r),lo,hi)-lo)/(hi-lo);
   coords.push(x.toFixed(2)+' '+y.toFixed(2));
  }
  return 'M'+coords.join('L');
@@ -101,6 +102,12 @@ export function showAnalysis(root,hotlap,session=true){
   </div>
   <div class="ra-main">
    <div class="ra-panel ra-plots">
+    <div class="ra-engineering" hidden>
+     <select aria-label="工程遥测通道"><option>驾驶输入</option>
+      ${Object.keys(groups).map(name=>`<option>${name}</option>`).join('')}
+     </select>
+     <span></span>
+    </div>
     <div class="ra-summary"></div>
     <div class="ra-channels"></div>
     <div class="ra-axis"></div>
@@ -132,6 +139,22 @@ export function showAnalysis(root,hotlap,session=true){
  const transform=p=>'translate('+xy(p).join(' ')+')';
  $('.ra-origin').setAttribute('transform',transform(route[0]));
  let lap,ref,metrics,limit,pos,focus=false,start,end;
+ const engineering=$('.ra-engineering'), group=$('.ra-engineering select');
+ function chooseChannels(){
+  engineering.hidden=!lap?.rows[0]?.lab;
+  metrics=lap?(engineering.hidden?channels:groups[group.value]??channels):profile;
+  if(engineering.hidden)return;
+  $('.ra-engineering span').textContent=({
+   '过弯响应':'利用率取左右轮较高值，包含制动和驱动。横向向右为正，侧倾向左为正。',
+   'ESP 干预':'正横摆向右。目标为控制器参考。单轮制动取最大干预请求，不含脚刹。',
+   '轮胎侧偏角':'车轮指向与实际行进方向之差，向右为正。',
+   '车轮转角':'包含阿克曼和单轮束角，向右为正。',
+   '垂向轮荷':'轮胎受到的地面支持力，离地时为零。',
+   '悬架行程':'相对静态平衡位置，压缩为正。',
+   '进气与动力':'增压为表压，动力倍率相对同转速、同负荷下的基准稳态。'
+  })[group.value]??'转向向右为正。导出包含全部工程通道和发车参数。';
+ }
+ group.onchange=()=>{chooseChannels();plots()};
  const cuts=[0,...hotlap.sectors,LENGTH];
  function move(s){
   pos=clamp(s,start,end);
@@ -191,7 +214,7 @@ export function showAnalysis(root,hotlap,session=true){
  function jump(s){pos=clamp(s,0,limit);if(focus)plots();else move(pos)}
  function show(i){
   lap=tabs[i][1];ref=lap?.reference??null;
-  metrics=lap?channels:profile;
+  chooseChannels();
   limit=lap?lap.rows.reduce((n,r)=>Math.max(n,r.s),0):LENGTH;
   pos=i===1?limit:0;focus=false;
   select.replaceChildren(...SECTIONS.map((p,n)=>new Option(p.name,n)));

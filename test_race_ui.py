@@ -1,5 +1,6 @@
 """Whole Racing app in Edge, including the HTTP authorization boundary. No motor calls."""
 import http.client
+import math
 from pathlib import Path
 import struct
 import threading
@@ -65,8 +66,13 @@ def run():
             page.on('pageerror', lambda e: errors.append(str(e)))
             page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
             page.set_default_timeout(12000)
+
+            def ready():
+                page.wait_for_selector('#start:enabled, #loading span:text("加载失败")')
+                assert page.is_enabled('#start'), (page.text_content('#loading span'), errors)
+
             page.goto(server.origin + '/')
-            page.wait_for_selector('#start:enabled')
+            ready()
             assert not output.frames
             assert page.text_content('#garage-label') == '原厂底盘 · ESP ON'
             page.click('#garage-setup')
@@ -143,7 +149,7 @@ def run():
             page.click('#exit')
             assert page.text_content('#garage-label') == '赛道套件 · ESP OFF'
             page.reload()
-            page.wait_for_selector('#start:enabled')
+            ready()
             assert page.text_content('#garage-label') == '赛道套件 · ESP OFF'
             page.click('nav [data-go=setup]')
             assert page.is_checked('[name=chassis][value=track]')
@@ -181,12 +187,66 @@ def run():
             page.wait_for_selector('#paused')
             assert '断开' in page.text_content('#pause-note')
             page.click('#exit')
+            # A tuning change applies on restart and must not arm FFB.
+            page.click('#garage-setup')
+            page.click('#lab-toggle')
+            assert 'Hz' in page.text_content('#lab-front')
+            page.fill('#lab-springF', '51.2')
+            page.press('#lab-springF', 'Enter')
+            page.check('[name=chassis][value=stock]')
+            assert float(page.input_value('#lab-springF')) == 34.5
+            page.check('[name=chassis][value=track]')
+            assert float(page.input_value('#lab-springF')) == 51.2
+            page.click('[data-group="车轮定位"]')
+            page.fill('#lab-camberF', '-2.1')
+            page.press('#lab-camberF', 'Enter')
+            page.click('[data-group="环境"]')
+            page.fill('#lab-tempC', '0')
+            page.press('#lab-tempC', 'Enter')
+            assert '1.194' in page.text_content('#lab-rho')
+            page.reload()
+            ready()
+            assert page.text_content('#garage-label') == '赛道调校 · ESP ON'
+            page.click('#start')
+            page.keyboard.down('w')
+            page.wait_for_selector('#validity:text("计时中")')
+            assert page.is_visible('#engine-live') and float(page.text_content('#boost')) > 0
+            page.keyboard.up('w')
+            page.keyboard.press('t')
+            page.wait_for_selector('.ra-engineering:visible')
+            for label in ['过弯响应', 'ESP 干预', '轮胎侧偏角', '车轮转角', '垂向轮荷', '悬架行程', '进气与动力']:
+                page.select_option('.ra-engineering select', label=label)
+                assert page.locator('.ra-channel').count() == 4
+                assert all(math.isfinite(float(v)) for v in page.locator('[data-val]').all_text_contents())
+            assert abs(float(page.text_content('[data-val="2"]')) - 1.194) <= .002
+            with page.expect_download() as download:
+                page.click('.ra-export')
+            assert 'track-esp-on-lab1-' in download.value.suggested_filename
+            lines = Path(download.value.path()).read_text().splitlines()
+            sample = dict(zip(lines[0].split(','), lines[-1].split(','), strict=True))
+            assert sample['set_camberF'] == '-2.1' and sample['set_springF'] == '51.2'
+            assert float(sample['fl_load_n']) > 0 and float(sample['boost_bar']) > 0
+            page.click('nav [data-go=setup]')
+            page.click('#lab-reset')
+            assert '重新发车' in page.text_content('#setup-info')
+            page.click('#lab-toggle')
+            page.click('nav [data-go=home]')
+            page.click('#resume')
+            assert page.is_visible('#engine-live')
+            page.keyboard.press('r')
+            page.wait_for_selector('#engine-live', state='hidden')
+            assert page.text_content('#kit-name') == '赛道套件'
+            page.keyboard.press('Escape')
+            page.click('#exit')
+            assert sum(f['op'] == 'arm' for f in output.frames) == 1
             page.set_viewport_size({'width': 390, 'height': 844})
             page.wait_for_timeout(380)
             assert page.evaluate('document.body.scrollWidth<=innerWidth')
             assert page.is_visible('#start')
             page.click('#garage-setup')
             assert page.is_visible('#esp') and page.is_visible('[name=chassis][value=stock]')
+            page.click('#lab-toggle')
+            page.click('[data-group="进排气"]')
             assert page.locator('#setup').evaluate('e=>e.scrollWidth<=e.clientWidth')
             assert not errors, errors
             browser.close()

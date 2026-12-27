@@ -7,6 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./race/style.css">
 <link rel="stylesheet" href="./race/analysis.css">
+<link rel="stylesheet" href="./race/lab.css">
 </head>
 <body data-screen="home">
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -84,6 +85,7 @@
    </div>
   </section>
   <p id="setup-info" role="status"></p>
+  <section id="lab" aria-label="工程调校"></section>
   <div class="groups">
    <div>
     <h3><svg><use href="#keyboard"/></svg>键盘控制</h3>
@@ -169,6 +171,7 @@
    <strong id="front-limit">前轮极限</strong>
    <strong id="esc">ESP ON</strong>
   </div>
+  <div id="engine-live" hidden><span>增压 <b id="boost"></b> bar</span><span>中冷后 <b id="charge"></b> °C</span></div>
  </div>
  <div class="touch"><button data-key="KeyA">◀</button><button data-key="KeyD">▶</button><em></em><button data-key="KeyS">制动</button><button data-key="KeyW">油门</button></div>
  <div class="tips">WASD 驾驶　 C 视角　 R 重开　 T 遥测　 Esc 暂停</div>

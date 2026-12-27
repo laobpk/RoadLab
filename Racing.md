@@ -16,7 +16,13 @@
 
 点首页车型下方的配置名，或打开「驾驶设置」，选择底盘并切换车身稳定系统。默认使用**原厂底盘 · ESP ON**。暂停后调整时，选择「继续驾驶」保留当前圈的配置，选择「重新发车」或在驾驶中按 R 才应用新配置。重新发车会舍弃当前圈。
 
-两套底盘与 ESP 开关共四组。每组独立保存个人最佳圈和幽灵，按同一组计算 Δ。原有成绩归入原厂底盘且 ESP 开启的组别。分析页显示本圈配置，导出文件名包含组别，例如 `track-esp-off`。右上角小地图下方显示底盘和里程。
+常规模式下，两套底盘与 ESP 开关共四组。每组独立保存个人最佳圈和幽灵，按同一组计算 Δ。原有成绩归入原厂底盘且 ESP 开启的组别。分析页显示本圈配置，导出文件名包含组别，例如 `track-esp-off`。右上角小地图下方显示底盘和里程。
+
+### 工程调校
+
+在「驾驶设置」打开「工程调校」。可以直接用基准参数发车，先体验沿北环海拔变化的空气密度、增压响应和四轮遥测。原厂与赛道套件各记一份调校，关闭开关即可回到常规模式。每套参数、底盘和 ESP 状态单独计时。即使只改一个数，也要重新发车才会生效。
+
+想排查打了方向仍转不进去，过弯后按 **T**，选「本圈」，放大对应路段。先看「车轮转角」有没有跟上输入，再看「过弯响应」的前轮利用率，最后切到「ESP 干预」看同一位置的目标和实际横摆速率。详见[工程调校与试验记录](RacingEngineering.md)。
 
 ### 四向 G 值球
 
@@ -26,7 +32,7 @@
 
 ### 赛道套件
 
-参考[领克 03 纽北车载](https://www.bilibili.com/video/BV1RBxv6WEFC/)和[青龙轮胎纽北测试](https://www.bilibili.com/video/BV1DmfUY3Ent/)的改装方向。两车的实测轮荷、侧向力、悬架曲线和连续遥测尚未取得。以下为[模拟标定](web/race/setup.js)，沿用游戏中的 **2025 冠军版 2.0TD 前驱、187 kW、350 N·m、7DCT** 和原限速。
+参考[领克 03 纽北车载](https://www.bilibili.com/video/BV1RBxv6WEFC/)和[青龙轮胎纽北测试](https://www.bilibili.com/video/BV1DmfUY3Ent/)的改装方向。两车的实测轮荷、侧向力、悬架曲线和连续遥测尚未取得。以下为[模拟标定](web/race/tuning.js)，沿用游戏中的 **2025 冠军版 2.0TD 前驱、187 kW、350 N·m、7DCT** 和原限速。
 
 | 项目 | 原厂底盘 | 赛道套件 |
 | --- | ---: | ---: |
@@ -110,7 +116,8 @@ Sabine 对照从 190 m 处以 70 km/h 入弯，沿里程最多左打约 126°，
 在本工作树根目录执行。浏览器测试依赖 Python Playwright 和本机 Edge。原生测试使用 Visual Studio C++ 及 Windows SDK。
 
 ```powershell
-node --test test_race_track.mjs test_race_driving.mjs test_race_timing.mjs
+node --test test_race_track.mjs test_race_driving.mjs test_race_timing.mjs test_race_contact.mjs test_race_powertrain.mjs
+python -B -X utf8 test_drive_vehicle.py
 python -B -X utf8 test_race_ui.py
 python -B -X utf8 test_race_t300.py
 python -B -X utf8 test_race_analysis.py

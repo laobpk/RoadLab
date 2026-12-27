@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Hotlap,atDistance,csv} from './web/race/timing.js';
+import {fields,normalizeTune} from './web/race/tuning.js';
+import {raceSetup} from './web/race/setup.js';
+import {createCar,stepCar} from './web/race/driving.js';
+import {instruments} from './web/race/instruments.js';
 
 const storage=()=>{
  const map=new Map();
@@ -39,6 +43,59 @@ test('the four chassis and ESP groups retain independent PBs, ghosts and deltas'
   close(clock.delta(),1-20/(10+i));
  }
 });
+test('engineering fields are bounded, quantized, immutable and each has its own timing key',()=>{
+ const raw={springF:NaN,pressureR:1e12,rh:-12,camberF:-2.12,mu:'1.3',esp:false,bar:[]};
+ const t=normalizeTune('stock',raw);
+ assert.deepEqual(t,{...normalizeTune('stock'),pressureR:310,rh:0,camberF:-2.1});
+ assert.equal(Object.isFrozen(t),true);
+ assert.equal(raceSetup({tuning:[]}).id,'stock-esp-on');
+ for(const chassis of ['stock','track']){
+  const base=raceSetup({chassis,tuning:{}});
+  assert.deepEqual(raceSetup(base),base);
+  const keys=new Set([base.id]);
+  for(const {key,step,min,max} of fields){
+   const v=base.tuning[key];
+   assert.ok(v>min&&v<max);
+   const id=value=>raceSetup({chassis,tuning:{[key]:value}}).id;
+   assert.equal(id(v+step*.4),base.id);
+   keys.add(id(v+step));
+   keys.add(id(v-step));
+  }
+  assert.equal(keys.size,1+2*fields.length);
+ }
+});
+
+test('lab samples survive timing gates, ghost reload and CSV without leaking into other setups',()=>{
+ const db=storage(),setup={chassis:'track',tuning:{toeF:-.08,camberR:-1.6,boostBar:1.32}};
+ const make=s=>new Hotlap({length:100,sectors:[12,65],storage:db,setup:s});
+ const h=make(setup), c=createCar(-2,20,h.setup);
+ const road=()=>({width:100,grade:0,heading:0,curvature:0});
+ h.reset(c);
+ let lap;
+ for(let i=0;!lap&&i<600;i++){
+  stepCar(c,1/60,{throttle:.7,steer:.02*Math.sin(i*.06)},road);
+  lap=h.tick(1/60,c);
+ }
+ assert.ok(lap?.pb&&h.stored);
+ const reload=make(setup);
+ assert.equal(reload.best.time,lap.time);
+ assert.equal(make().best,null);
+ assert.equal(make({...setup,esp:false}).best,null);
+ assert.equal(make({...setup,tuning:{...setup.tuning,toeF:-.07}}).best,null);
+ h.reset(createCar(0,20,h.setup));
+ assert.equal(h.ghost().lab.length,instruments.length);
+ const current=atDistance(lap,43.27),reference=atDistance(reload.best,43.27);
+ for(const m of instruments)close(m.get(reference),m.get(current),1/m.scale+.02);
+ const [header,first]=csv(reload.best,reload.setup).split('\r\n').map(r=>r.split(','));
+ assert.equal(header.length,first.length);
+ assert.equal(first[header.indexOf('set_toeF')],'-0.08');
+ assert.ok(+first[header.indexOf('fl_load_n')]>0);
+ const saved=JSON.parse(db.getItem(h.key));
+ saved.rows[0].pop();
+ db.setItem(h.key,JSON.stringify(saved));
+ assert.equal(make(setup).best,null);
+});
+
 test('the flying lap crosses ordered gates inside ticks and carries excess time forward',()=>{
  const h=timer();
  h.reset(car(-8));h.tick(.3,car(-5));
