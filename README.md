@@ -35,6 +35,6 @@ node --test test_drive_reserve.mjs test_drive_pass_reserve.mjs test_drive_sight.
 node --test test_drive_power.mjs test_drive_brake100.mjs test_drive_dct.mjs
 ```
 
-[历史实验与模块索引](Experiments.md)保留开发记录。文档中 `build/`、`out/` 和 `rerun/` 下的本地报告、录屏、离线包需另行生成。使用本机 esbuild 可执行 `python -B -X utf8 drive_package.py` 构建离线版。仓库含浏览器运行所需的车模、处理过的发动机音色、封面和 [Three.js 许可](web/three.LICENSE.txt)。不含原始参考文件、行车视频、证件、设备日志、签名密钥或外部 ADAS Recorder 工程。
+[文档与模块索引](docs/index.md)说明当前入口、领域边界和整理顺序；[CHANGELOG.md](CHANGELOG.md)记录版本变化。[历史实验与模块索引](Experiments.md)保留开发记录。文档中 `build/`、`out/` 和 `rerun/` 下的本地报告、录屏、离线包需另行生成。使用本机 esbuild 可执行 `python -B -X utf8 drive_package.py` 构建离线版。仓库含浏览器运行所需的车模、处理过的发动机音色、封面和 [Three.js 许可](web/three.LICENSE.txt)。不含原始参考文件、行车视频、证件、设备日志、签名密钥或外部 ADAS Recorder 工程。
 
 RoadLab 用于仿真、算法回归和交互演示。测试记录的车辆参数和传感器效果存在简化，不能用于实车控制或道路安全判定。
