@@ -5,7 +5,7 @@ RoadLab 从实验逐步长成驾驶与辅助驾驶仿真系统。早期版本以
 ## Unreleased
 
 - 新增文档与模块索引 [docs/index.md](docs/index.md)，区分当前入口、领域模块、历史实验记录和后续整理顺序。
-- 明确赛道拓展、共用底盘与运动引擎的导入原则：先原样导入并记录边界，再定义共用接口，最后与智驾耦合；导入和重构分开提交。
+- 核对开发分支：`codex/roadlab-obd`（`950fb7a`）包含智驾 1.15–1.20 与 OBD 工作；`codex/race-hotlap`（`7a9d14d`）以其为祖先并增加北环赛道、Racing 与力反馈；`adas_recorder/codex/recorder-obd` 为 `c29c769`。`main` 保持 1.14 稳定基线。
 
 ## 1.14 — 2026-12-20
 
