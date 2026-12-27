@@ -89,19 +89,20 @@ def run():
                 page.keyboard.down('w')
             page.wait_for_selector('#validity:text("计时中")')
             assert page.is_visible('#g-meter')
-            assert float(page.get_attribute('#g-vector', 'y2')) < 0
+            assert float(page.get_attribute('#g-vector', 'y2')) > 0
             page.keyboard.up('w')
             assert page.text_content('#rack') == '0.00°'
             assert page.text_content('#esc') == 'ESP ON'
             assert not page.is_visible('#esc.active, #front-limit.active')
             page.keyboard.down('a')
             page.wait_for_selector('#rack:text("左")')
-            page.wait_for_selector('#g-vector[x2^="-"]', state='attached')
+            page.wait_for_selector('#g-vector[x2]:not([x2^="-"]):not([x2="0"])', state='attached')
+            assert float(page.get_attribute('#g-vector', 'x2')) > 0
             assert float(page.text_content('#lateral-g')) > 0
-            assert page.is_visible('#g-trail circle:last-child')
+            page.wait_for_selector('#g-trail circle:last-child[cx]:not([cx^="-"]):not([cx="0"])')
             page.keyboard.up('a')
             page.keyboard.down('s')
-            page.wait_for_selector('#g-vector:not([y2^="-"]):not([y2="0"])', state='attached')
+            page.wait_for_selector('#g-vector[y2^="-"]', state='attached')
             assert float(page.text_content('#longitudinal-g')) > 0
             page.keyboard.up('s')
             page.keyboard.press('c')

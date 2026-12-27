@@ -132,7 +132,7 @@
   <svg viewBox="0 0 220 144" id="mini"></svg>
   <div class="map-caption"><span id="kit-name"></span><span id="progress"></span></div>
  </div>
- <div id="g-meter" role="group" aria-label="车身加速度，向上加速，向下减速，左右表示横向加速度方向">
+ <div id="g-meter" role="group" aria-label="惯性 G 值球，加速向下，制动向上，左转向右，右转向左">
   <svg viewBox="-120 -120 240 240" aria-hidden="true">
    <circle r="119" fill="#0b121deb" stroke="#e1f0ff40"/>
    <g fill="none">
@@ -141,12 +141,13 @@
     <circle r="60" stroke="#d3e6fb94" stroke-width="1.5"/>
     <circle r="30" stroke="#d3e6fb80" stroke-dasharray="3 3"/>
     <path d="M-90 0H90M0-90V90" stroke="#d3e6fb80"/>
-    <path d="M-28-90A94 94 0 0 1 28-90" stroke="#68efad" stroke-width="3"/>
-    <path d="M-28 90A94 94 0 0 0 28 90" stroke="#ff6a54" stroke-width="3"/>
+    <path d="M-28-90A94 94 0 0 1 28-90" stroke="#ff6a54" stroke-width="3"/>
+    <path d="M-28 90A94 94 0 0 0 28 90" stroke="#68efad" stroke-width="3"/>
    </g>
    <g text-anchor="middle" dominant-baseline="central" class="g-labels">
-    <text y="-107" fill="#7af5b9">加速</text><text y="106" fill="#ff8975">制动</text>
-    <text x="-107">左</text><text x="107">右</text>
+    <text y="-107" fill="#ff8975">制动</text><text y="106" fill="#7af5b9">加速</text>
+    <text x="-107" y="-8">右<tspan x="-107" dy="16">弯</tspan></text>
+    <text x="107" y="-8">左<tspan x="107" dy="16">弯</tspan></text>
     <g class="g-scale"><text x="21" y="-21">0.5</text><text x="42" y="-42">1.0</text><text x="64" y="-64">1.5</text></g>
    </g>
    <line id="g-vector" stroke="#ffcf56" stroke-width="2" opacity=".8"/>

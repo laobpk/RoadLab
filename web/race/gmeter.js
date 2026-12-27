@@ -1,8 +1,9 @@
-// One SVG unit per 1/60 g. Clip radially so combined braking and turning
-// retain their direction. Numeric readings keep the full magnitude.
+// Show the driver's inertial load, opposite to the car's acceleration.
+// SVG y grows downward, so forward acceleration moves the ball down.
+// Only the plot clips at 1.5 g. The numeric readings keep their magnitude.
 export function dialPoint(right, forward) {
   const scale = 90 / Math.max(1.5, Math.hypot(right, forward));
-  return {x: right * scale, y: -forward * scale};
+  return {x: -right * scale, y: forward * scale};
 }
 
 export function createGMeter(root) {

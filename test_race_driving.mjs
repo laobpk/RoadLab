@@ -14,20 +14,20 @@ function run(car, ticks, input, sample = straight) {
   return car;
 }
 
-test('G dial uses body acceleration on all four axes and preserves combined direction at the rim', () => {
+test('G ball moves down on acceleration, up on braking and toward the outside of turns', () => {
   const point = input => {
     const c = run(createCar(0, 60 / 3.6), 35, input, () => ({...straight(), width: 100}));
     return dialPoint(c.dynamics.lateral / 9.81, c.dynamics.longitudinal / 9.81);
   };
-  assert.ok(point({throttle: 1}).y < -10);
-  assert.ok(point({brake: 1}).y > 60);
-  assert.ok(point({steer: -.22}).x < -40);
-  assert.ok(point({steer: .22}).x > 40);
-  assert.equal(dialPoint(.5, 0).x, 30);
-  assert.equal(dialPoint(0, 1).y, -60);
+  assert.ok(point({throttle: 1}).y > 10);
+  assert.ok(point({brake: 1}).y < -60);
+  assert.ok(point({steer: -.22}).x > 40);
+  assert.ok(point({steer: .22}).x < -40);
+  assert.equal(dialPoint(.5, 0).x, -30);
+  assert.equal(dialPoint(0, 1).y, 60);
   const {x, y} = dialPoint(-1.2, -1.6);
   assert.ok(Math.abs(Math.hypot(x, y) - 90) < 1e-9);
-  assert.ok(x < 0 && Math.abs(x / y + .75) < 1e-9);
+  assert.ok(x > 0 && y < 0 && Math.abs(x / y + .75) < 1e-9);
 });
 
 test('G dial ignores rail speed corrections and reads zero longitudinal acceleration at rest', () => {
