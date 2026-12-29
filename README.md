@@ -1,5 +1,7 @@
 # RoadLab 1.20
 
+[日常行程复核](DailyCapture.md)　Z Flip5 点 START 录制，STOP 保存。手机接回电脑后双击 `RoadLab-Daily.cmd`，导入新行程，用 RTX 4070 分析并打开最近的报告。
+
 [手机采集与 OBD 复核](RecorderBridge.md) · [本机路径配置](RecorderPaths.md)　双击 `RoadLab-OBD.cmd` 选择 ADAS Recorder 导出的 ZIP。采集、数据和仿真分开管理。
 
 一个可手动接管的驾驶与辅助驾驶仿真项目。在山海环线设置导航，让模拟车辆通过市区、山路和高速，或在实验场反复测试同一组车流。重点观察智驾何时松油、何时制动，以及什么情况下应该放弃变道。

@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self' file: blob:; connect-src 'none'">
+<title>RoadLab · 行程复核</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--mint:#66e5c6;--amber:#ffc27c;--muted:#9eb3c2;--line:#29404d;--panel:#10202a}
+body{margin:0;background:#08131b;color:#eaf5f8;font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1440px;margin:auto;padding:22px clamp(12px,3vw,42px) 32px}
+header,.row,.controls,figcaption,.legend,.eventhead,footer{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap}
+header,.row,figcaption,footer{justify-content:space-between}
+header,footer,small,.muted,.legend{font-size:12px;color:var(--muted)}
+header b{font-size:19px;letter-spacing:.8px;color:var(--mint)}header b span{font-size:13px;color:#b6cbd6;margin-left:13px;letter-spacing:1.5px}
+.badge{border:1px solid #2b5d57;background:#10342f;color:var(--mint);border-radius:30px;padding:4px 11px}
+.metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:13px;overflow:hidden;margin:16px 0}
+.metrics div{background:var(--panel);padding:11px 18px}
+.metrics small{display:block}.metrics b{font-size:clamp(18px,2vw,24px);font-weight:600;margin-right:5px}
+.metrics div:first-child{background:#12302f}.mint,.metrics div:first-child b{color:var(--mint)}.amber{color:var(--amber)}
+button,select{border:1px solid #334a58;background:#152733;padding:7px 12px;font:inherit;border-radius:8px;color:#cadce6;cursor:pointer;white-space:nowrap}
+button:hover,select:hover{border-color:var(--mint);color:white}
+button:disabled{opacity:.46;cursor:default}button:focus-visible,canvas:focus-visible,select:focus-visible{outline:2px solid var(--mint)}
+button[aria-current="true"]{border-color:var(--mint);color:var(--mint);background:#10312f}
+button[aria-current="true"] time{color:var(--mint)}
+#play{min-width:78px;background:var(--mint);color:#08211f;font-weight:700;border-color:transparent}
+time{font-family:Consolas,monospace;color:var(--muted);margin-right:8px}
+.eventhead{justify-content:space-between}h1{font-size:17px;line-height:1.5;margin:0}
+nav{display:flex;gap:7px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#385466 transparent;padding:9px 0}
+nav button{font-size:13px}
+#detail{margin:0 0 13px;color:#c2d6df;min-height:22px}
+.panes{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+figure{margin:0;background:var(--panel);border-radius:12px;border:1px solid var(--line);overflow:hidden}
+figcaption{padding:9px 13px;font-weight:600;font-size:13px}
+.screen{position:relative;aspect-ratio:16/9;background:#030a0e}
+video,#plate{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:contain}
+#plate{background:#030a0e}
+#message{position:absolute;inset:0;display:grid;place-items:center;text-align:center;background:#07131af0;color:#b4c9d5;padding:20px}
+#message[hidden]{display:none}
+.controls{margin:13px 0;gap:7px;font-size:13px}
+label{display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:#b9ced6}input{accent-color:var(--mint)}
+#clock{font:14px Consolas,monospace;margin:0 auto 0 7px}
+section{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:13px 15px 7px}
+#plot{display:block;width:100%;height:128px;touch-action:none;cursor:crosshair}
+footer{margin-top:13px;gap:6px 15px}
+#error{color:var(--amber)}
+@media(max-width:900px){.panes{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(3,1fr)}.metrics div{padding:8px 12px}.metrics div:last-child{grid-column:span 2}main{padding-top:12px}#clock{margin-left:2px}}
+@media(max-width:500px){.metrics{grid-template-columns:1fr 1fr}.metrics div:last-child{grid-column:1/-1}.controls button,.controls select{padding:6px 8px}#clock{width:100%}header b span{margin-left:6px}.legend{gap:7px}.metrics{margin:10px 0}}
+</style>
+<main>
+<header><b>RoadLab<span>行程复核</span></b><span id="hardware"></span><span class="badge">电脑离线分析</span></header>
+<div class="metrics">
+ <div><small>GPS 车速</small><b id="speed">—</b>km/h</div>
+ <div><small>原片时长</small><b id="duration">—</b></div>
+ <div><small>离线取样 / 原片帧数</small><b id="count">—</b><small style="display:inline" id="total"></small></div>
+ <div><small>全程 / 重点采样</small><b id="hz">—</b>Hz</div>
+ <div><small>本次处理耗时</small><b id="elapsed">—</b></div>
+</div>
+<div class="eventhead"><h1 id="title">重点片段</h1><small>选片段看前后过程，点时间轴回看全程</small></div>
+<nav id="events" aria-label="行程片段"></nav>
+<p id="detail"></p>
+<p id="error" hidden></p>
+<div class="panes">
+ <figure><figcaption>原始录像<span class="mint" id="now"></span></figcaption>
+  <div class="screen"><video id="video" muted playsinline preload="auto" aria-label="原始录像"></video></div></figure>
+ <figure><figcaption>电脑识别 · 冻结采样帧<span class="amber" id="stamp">对齐中</span></figcaption>
+  <div class="screen"><video id="decoder" muted playsinline preload="auto" aria-hidden="true"></video>
+   <canvas width="1280" height="720" id="plate" aria-label="采样帧候选框与车道线"></canvas><div id="message">等待视频加载</div></div></figure>
+</div>
+<div class="controls">
+ <button id="play">播放</button><button id="prev" title="键盘左键">上一样本</button><button id="next" title="键盘右键">下一样本</button>
+ <button id="replay">从片段起点</button><button id="peak">跳到关键点</button>
+ <select id="rate" aria-label="播放速率"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+ <span id="clock"></span>
+ <label><input type="checkbox" id="boxes" checked>车辆候选</label><label><input type="checkbox" id="lanes" checked>车道候选</label>
+</div>
+<section>
+ <div class="row"><div class="legend"><span class="mint">━ GPS 车速 · km/h</span><span class="amber">▥ 重点片段</span><span>空白处无连续定位</span></div>
+ <small id="index"></small></div>
+ <canvas id="plot" role="slider" tabindex="0" aria-valuemin="0" aria-label="回放时间，左右键逐样本"></canvas>
+</section>
+<footer><span>右图取自原片同一帧。候选结果由电脑事后计算，不代表手机实时输出或人工标注真值。</span>
+<span>GPS 间隔超过 1.25 秒时不插值。仅在本机读取原片。</span></footer>
+</main>
+<script>
+const D=/*REPORT*/null;
+const $=id=>document.getElementById(id), put=(id,value)=>$(id).textContent=value;
+const v=$('video'), decoder=$('decoder'), plate=$('plate'), g=plate.getContext('2d'), plot=$('plot');
+const rows=D.rows, gps=D.gps, duration=D.duration, events=D.events;
+const clamp=(x,lo,hi)=>Math.max(lo,Math.min(hi,x));
+function clock(s,n=2){
+ const k=10**n,t=Math.round(Math.max(0,s)*k);
+ return String(Math.floor(t/(60*k))).padStart(2,'0')+':'+((t%(60*k))/k).toFixed(n).padStart(n?3+n:2,'0');
+}
+function prior(list,t){
+ let l=0,r=list.length;
+ while(l<r){const m=(l+r)>>1;if(list[m][0]<=t)l=m+1;else r=m}
+ return l-1;
+}
+function speed(t){
+ const i=prior(gps,t),a=gps[i],b=gps[i+1];
+ if(!a||!Number.isFinite(a[1]))return null;
+ if(t===a[0])return a[1];
+ if(!b||!Number.isFinite(b[1])||b[0]-a[0]>1.25||b[0]<=a[0])return null;
+ return a[1]+(b[1]-a[1])*(t-a[0])/(b[0]-a[0]);
+}
+put('hardware',D.gpu);put('duration',clock(duration,0));put('count',rows.length.toLocaleString());
+put('total',' / '+D.sourceFrames.toLocaleString());put('hz',D.hz+' / '+D.denseHz);
+put('elapsed',D.seconds<60?D.seconds.toFixed(1)+' 秒':clock(D.seconds,0));
+plot.setAttribute('aria-valuemax',duration);
+const whole={start:0,end:duration,peak:0,title:'全程',detail:'左右键逐样本查看，空格播放或暂停。右图始终保留采样瞬间的画面。'};
+let active=whole, wanted=-2, shown=-1, ready=false, dragging=false;
+const hasPTS=typeof decoder.requestVideoFrameCallback==='function';
+const frozen=document.createElement('canvas');
+frozen.width=1280;frozen.height=720;
+function message(text){$('message').hidden=false;put('message',text);put('stamp','—')}
+function paint(){
+ if(shown<0||shown!==wanted)return;
+ const [t,boxes,lanes]=rows[shown];
+ g.setTransform(1,0,0,1,0,0);g.drawImage(frozen,0,0);g.scale(2,2);
+ if($('lanes').checked){
+  g.strokeStyle='#ffc27c';g.lineWidth=2;g.beginPath();
+  for(const line of lanes)for(let n=1;n+1<line.length;n+=2){g.moveTo(line[n],line[0]);g.lineTo(line[n+1],line[0])}
+  g.stroke();
+ }
+ if($('boxes').checked){
+  g.strokeStyle='#64f5d4';g.lineWidth=1.5;g.font='bold 12px Consolas, monospace';
+  for(const [x,y,r,b,p] of boxes){
+   g.strokeRect(x,y,r-x,b-y);
+   if(r-x<36)continue;
+   const top=Math.max(0,y-16);
+   g.fillStyle='#09211fed';g.fillRect(x,top,35,16);g.fillStyle='#83ffe1';g.fillText(p.toFixed(2),x+3,top+12);
+  }
+ }
+ put('stamp',clock(t,3)+'　·　'+boxes.length+' 个候选框');$('message').hidden=true;
+}
+// Capture pixels and their PTS together. Never draw detections on the live player.
+function decoded(_,meta){
+ decoder.requestVideoFrameCallback(decoded);
+ const row=rows[wanted];
+ if(!row||Math.abs(meta.mediaTime-row[0])>.002)return;
+ frozen.getContext('2d').drawImage(decoder,0,0,1280,720);
+ shown=wanted;paint();
+}
+if(hasPTS)decoder.requestVideoFrameCallback(decoded);
+function match(){
+ if(wanted<0){message('当前位置暂无样本');return}
+ if(shown===wanted){paint();return}
+ if(!hasPTS){message('浏览器无法核验帧时间，请用新版 Chrome 或 Edge 打开');return}
+ if(decoder.readyState<1||decoder.seeking)return;
+ const t=rows[wanted][0];
+ if(Math.abs(decoder.currentTime-t)>.002||decoder.currentTime===0){
+  decoder.currentTime=Math.min(t+.001,duration-.0001);
+ }
+}
+decoder.onloadedmetadata=match;
+decoder.onseeked=()=>{
+ if(wanted<0||wanted===shown)return;
+ if(Math.abs(decoder.currentTime-rows[wanted][0])>.002){match();return}
+ const pending=wanted;
+ setTimeout(()=>{if(wanted===pending&&shown!==pending)message('无法核对该时刻的原帧，已隐藏标注')},600);
+};
+$('boxes').onchange=paint;$('lanes').onchange=paint;
+const scale=Math.max(60,Math.ceil(gps.reduce((m,r)=>Number.isFinite(r[1])?Math.max(m,r[1]):m,0)/20)*20);
+const bg=document.createElement('canvas');
+function buildPlot(){
+ const w=plot.clientWidth,h=plot.clientHeight,k=Math.min(2,devicePixelRatio||1);
+ plot.width=bg.width=Math.round(w*k);plot.height=bg.height=Math.round(h*k);
+ const c=bg.getContext('2d'),x=t=>35+t/duration*(w-60),y=s=>h-24-s/scale*(h-38);
+ c.scale(k,k);c.font='11px Consolas, monospace';c.fillStyle='#91adbe';
+ for(const value of [0,scale/2,scale]){
+  c.fillText(value,1,y(value)+3);c.strokeStyle='#2a414e';c.beginPath();c.moveTo(35,y(value));c.lineTo(w-25,y(value));c.stroke();
+ }
+ const ticks=w>700?8:4;
+ for(let i=0;i<=ticks;i++)c.fillText(clock(i*duration/ticks,0),x(i*duration/ticks)-16,h-5);
+ for(const e of events){
+  c.fillStyle=e===active?'#ffbc7055':'#ffbc7026';c.fillRect(x(e.start),7,Math.max(2,x(e.end)-x(e.start)),h-31);
+  c.fillStyle='#ffc27c';c.fillRect(x(e.peak)-1,5,2,6);
+ }
+ c.beginPath();c.strokeStyle='#66e5c6';c.lineWidth=1.5;let last=-Infinity;
+ for(const [t,s] of gps){
+  if(!Number.isFinite(s)){last=-Infinity;continue}
+  if(t-last<=1.25)c.lineTo(x(t),y(s));else c.moveTo(x(t),y(s));last=t;
+ }
+ c.stroke();cursor(v.currentTime);
+}
+function cursor(t){
+ const c=plot.getContext('2d'),k=Math.min(2,devicePixelRatio||1);
+ c.drawImage(bg,0,0);c.fillStyle='#f2fbff';c.fillRect((35+t/duration*(plot.clientWidth-60))*k,0,2*k,plot.height-21*k);
+ plot.setAttribute('aria-valuenow',t.toFixed(2));plot.setAttribute('aria-valuetext',clock(t));
+}
+function update(){
+ if(!ready)return;
+ const t=v.currentTime,s=speed(t),i=prior(rows,t);
+ put('speed',s==null?'—':s.toFixed(1));put('clock',clock(t)+' / '+clock(duration,0));put('now',clock(t,3));
+ if(i!==wanted){
+  wanted=i;
+  put('index',i<0?'等待首个样本':'样本 '+(i+1)+' / '+rows.length);
+  $('prev').disabled=i<0||i===0&&t-rows[0][0]<.004;$('next').disabled=i>=rows.length-1;
+  match();
+ }
+ cursor(t);
+}
+function seek(t){v.pause();v.currentTime=clamp(t,0,duration-.0001);update()}
+function select(e,jump=true){
+ active=e;
+ for(const b of $('events').children)b.setAttribute('aria-current',b.item===e);
+ put('title',e===whole?'全程复核':e.title+'　'+clock(e.start,0)+' – '+clock(e.end,0));
+ put('detail',e.detail);$('peak').disabled=e===whole;
+ buildPlot();if(jump)seek(e===whole?0:e.peak);
+}
+for(const e of [whole,...events]){
+ const b=document.createElement('button');b.item=e;
+ if(e!==whole){const t=document.createElement('time');t.textContent=clock(e.peak,0);b.append(t)}
+ b.append(e.title);b.onclick=()=>select(e);$('events').append(b);
+}
+function step(direction){
+ let i=prior(rows,v.currentTime);
+ if(direction>0)i++;
+ else if(i>=0&&v.currentTime-rows[i][0]<.004)i--;
+ if(!rows[i])return;
+ const t=rows[i][0];
+ if(t<active.start||t>=active.end)select(whole,false);
+ seek(t+.001);
+}
+function play(){
+ if(!v.paused){v.pause();return}
+ if(v.currentTime>=active.end-.003)seek(active.start);
+ v.play().catch(()=>{if(v.error)fail()});
+}
+function tick(){
+ if(v.paused)return;
+ if(v.currentTime>=active.end&&active!==whole){seek(active.end-.001);return}
+ update();requestAnimationFrame(tick);
+}
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('play').onclick=play;
+$('peak').onclick=()=>seek(active.peak);$('replay').onclick=()=>{seek(active.start);play()};
+$('rate').onchange=()=>v.playbackRate=Number($('rate').value);
+v.onplay=()=>{put('play','暂停');requestAnimationFrame(tick)};
+v.onpause=()=>{put('play','播放');update()};v.onseeked=update;
+function point(e){
+ const rect=plot.getBoundingClientRect();
+ const t=clamp((e.clientX-rect.left-35)/(rect.width-60),0,1)*duration;
+ if(active!==whole)select(whole,false);seek(t);
+}
+plot.onpointerdown=e=>{dragging=true;plot.setPointerCapture(e.pointerId);point(e)};
+plot.onpointermove=e=>{if(dragging)point(e)};
+plot.onlostpointercapture=plot.onpointercancel=plot.onpointerup=()=>dragging=false;
+window.addEventListener('keydown',e=>{
+ if(!ready||e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,select'))return;
+ if(e.key==='ArrowRight')step(1);
+ else if(e.key==='ArrowLeft')step(-1);
+ else if(e.code==='Space'&&!e.target.matches('button'))play();
+ else return;
+ e.preventDefault();
+});
+window.addEventListener('resize',buildPlot);
+function fail(){
+ $('error').hidden=false;put('error','未能打开录像。请保留复核页与原始行程的相对位置，用 Chrome 或 Edge 从本机打开。');
+}
+v.onerror=decoder.onerror=fail;
+v.onloadedmetadata=()=>{ready=true;select(events[0]||whole);update()};
+buildPlot();
+decoder.src=D.video;v.src=D.video;
+</script>
+</html>
