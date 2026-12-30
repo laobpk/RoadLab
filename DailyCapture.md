@@ -37,7 +37,7 @@
 
 ## 右侧并线观察
 
-完成 Daily 后，双击 [RoadLab-Watch.cmd](RoadLab-Watch.cmd) 打开[实录影子驾驶](RecordedShadow.md)，可以切换到多车交互预测或[右侧并线观察](MergeWatch.md)。它在电脑上读取已有车框和本地原片，独立筛选灯光和横移片段，不需要再接手机。日常导入不会等待这项实验完成。
+完成 Daily 后，双击 [RoadLab-Watch.cmd](RoadLab-Watch.cmd) 打开[连续跟车](RecordedShadow.md)，可以切换到实录影子驾驶、多车交互预测或[右侧并线观察](MergeWatch.md)。它在电脑上读取已有车框和本地原片，独立筛选灯光和横移片段，不需要再接手机。日常导入不会等待这项实验完成。
 
 ## 数据和重跑
 

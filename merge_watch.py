@@ -294,7 +294,9 @@ def main():
     parser.add_argument('--since',default='20261229')
     parser.add_argument('--open',action='store_true')
     parser.add_argument('--interaction',action='store_true',help='补齐局部原帧，生成多车交互预测对照')
-    parser.add_argument('--shadow',action='store_true',help='生成多车交互并优先打开实录影子驾驶')
+    view=parser.add_mutually_exclusive_group()
+    view.add_argument('--shadow',action='store_true',help='生成多车交互并优先打开实录影子驾驶')
+    view.add_argument('--follow',action='store_true',help='逐帧复核右车靠近后何时恢复跟车')
     args=parser.parse_args()
     if not re.fullmatch('[0-9]{8}',args.since):
         parser.error('日期格式应为 YYYYMMDD')
@@ -308,10 +310,10 @@ def main():
         raise SystemExit('找不到已完成且保留原片的 Daily 记录。')
     lab=None
     issue=None
-    if args.interaction or args.shadow:
+    if args.interaction or args.shadow or args.follow:
         try:
             from interaction_report import publish
-            lab=publish(trips)
+            lab=publish(trips,follow=args.follow)
         except (RuntimeError,ValueError,ImportError,OSError) as exc:
             issue=exc
     raw=json.dumps(dict(trips=trips,interaction=bool(lab)),separators=(',',':'),ensure_ascii=False,allow_nan=False)

@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self' file:; connect-src 'none'">
+<title>RoadLab · 连续跟车</title>
+<style>
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{color-scheme:dark;--ink:#eff5f9;--dim:#9bb0c0;--bg:#081218;--card:#10202a;--edge:#263b48;--mint:#63ebcb;--sun:#ffba66;--ice:#98beff;--state:var(--mint)}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1510px;margin:auto;padding:0 clamp(12px,2.8vw,44px) 26px}
+h1,h2,h3,figure,p,dl,dd{margin:0} h1{font-size:19px}h2{font-size:17px}small,footer,.hint{font-size:12px;color:var(--dim)}
+header,.row,.tools,.inline,nav,.grid,.markers,.track,dl div{display:flex;align-items:center;gap:10px}
+header,.row,.tools,dl div{justify-content:space-between;flex-wrap:wrap}
+header{min-height:68px;padding:11px 0;border-bottom:1px solid var(--edge)}
+header b{font-size:23px;color:var(--mint);letter-spacing:-1px;margin-right:10px}
+header h1{display:flex;align-items:center;gap:6px}
+button,a{font:inherit;color:inherit;text-decoration:none;cursor:pointer;border-radius:8px;border:1px solid #314854;background:#142731;padding:7px 12px;white-space:nowrap}
+button:disabled{opacity:.45;cursor:default}button:enabled:hover,a:hover{border-color:var(--mint)}button[aria-pressed=true],button[aria-current=true]{color:var(--mint);background:#103733;border-color:#40ae99}
+#play{color:#08261e;background:var(--mint);font-weight:700;border-color:var(--mint);min-width:85px}
+nav,.filters,.tools button,.meters{font-size:13px}nav,.tools,.inline{flex-wrap:wrap}
+.filters{margin:13px 0 10px}.filters button{padding:5px 13px}
+#cases{display:flex;gap:7px;overflow:auto;scrollbar-width:thin;padding-bottom:5px;margin-bottom:9px}
+#cases button{flex:1 0 auto;text-align:left;min-width:155px;padding:6px 13px}
+#cases small{display:block;font-size:11px}time,.mono{font:600 14px Consolas,monospace}time{margin-right:9px;font-size:16px}
+.grid{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(364px,1fr);align-items:stretch;gap:14px}
+figure,aside,section{min-width:0;border:1px solid var(--edge);background:var(--card);border-radius:13px;overflow:hidden}
+figure{display:flex;flex-direction:column}figcaption,.tools{padding:10px 14px}
+figcaption{font-size:13px}.tools{margin-top:auto}#stage{position:relative;aspect-ratio:16/9;background:#050a0e}
+#stage>*{position:absolute;width:100%;height:100%;inset:0}canvas{display:block;background:#050a0e}
+#msg{background:#0c1921;display:grid;place-items:center;padding:12px;color:var(--dim);text-align:center}
+.amber{color:var(--sun)}.mint{color:var(--mint)}.ice{color:var(--ice)}
+aside{display:flex;flex-direction:column;padding:16px 19px;gap:12px}
+#state{font-size:clamp(25px,2vw,33px);color:var(--state);line-height:1.3;margin:5px 0}
+#why{min-height:40px;color:#d1dee5;font-size:13px}
+#meter,.readouts,.footnote{border-radius:10px;background:#0b1821;padding:12px 14px}
+#bar{height:5px;border-radius:5px;margin:9px 0;background:#263f4e;overflow:hidden}
+#bar i{display:block;height:100%;background:var(--state)}
+#evidence{font-size:12px;color:#afc3d1;line-height:1.7}
+.readouts{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0;background:none}
+.readouts div{background:#162c38;padding:10px 12px;border-radius:9px;border:1px solid #263f4e}
+.readouts b{display:block;font-weight:600;font-size:19px;margin:3px 0}
+.readouts small{display:block}.readouts .owner{border-color:var(--mint)}
+dl{font-size:13px;margin-top:auto}dl div{padding:5px 0;border-bottom:1px solid var(--edge)}dl dt{color:var(--dim)}dd{font-weight:600}
+section{padding:15px 18px;margin-top:13px}
+.markers{margin:12px 0 14px;gap:8px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.markers button{text-align:left;display:flex;gap:8px;align-items:center;justify-content:space-between;min-width:0;padding:8px 12px;font-size:13px}
+.markers b{font:600 15px Consolas,monospace}
+#tracks{position:relative;margin:4px 0 2px 76px}
+.track{position:relative;display:block;height:21px;margin:6px 0;background:#0a1318;border-radius:4px}
+.track span{position:absolute;right:calc(100% + 12px);font-size:12px;color:#c5d5df;white-space:nowrap}
+.track i{position:absolute;top:0;height:100%}
+#cursor{position:absolute;top:-4px;bottom:-4px;width:2px;background:white;pointer-events:none;box-shadow:0 0 6px #000}
+#seek{position:absolute;inset:-4px 0;width:100%;height:calc(100% + 8px);margin:0;opacity:0;cursor:ew-resize}
+#tracks:focus-within{outline:1px solid var(--ice);outline-offset:5px}
+#gpsGraph{display:block;width:100%;height:110px;margin-top:9px}
+#axis{display:flex;align-items:center;justify-content:space-between;margin:4px 0 8px 76px;font:12px Consolas,monospace;color:var(--dim)}
+#key{font-size:12px;gap:8px 16px}#key b{font-weight:500}
+#gpsNote{margin:10px 0 0 76px;font-size:13px;color:#c0d2de}
+#fault{padding:10px 12px;border-left:3px solid #baabff;background:#1d283c;color:#d6dcf5;border-radius:6px;margin:10px 0 12px;font-size:13px}
+#fault button{background:#23324b;border-color:#485677;padding:5px 10px}
+#fault b{color:#d0baff}
+#faultState{display:block;margin-top:4px}
+footer{line-height:1.85;margin-top:14px}
+@media(max-width:1100px){.grid{grid-template-columns:1fr}aside{display:grid;grid-template-columns:1fr 1fr;align-items:start}#why{min-height:0}dl{margin:0}.markers button{flex-wrap:wrap}.tools{margin:0}}
+@media(max-width:680px){main{padding:0 10px 20px}header b{font-size:20px}header h1{font-size:17px}nav{gap:6px}button,a,.filters button{padding:6px 9px;font-size:12px}
+#cases button{padding:7px 10px;min-width:132px}aside{display:flex;align-items:stretch;padding:13px}
+.tools,figcaption{padding:9px 10px}.inline,.tools{gap:6px}section{padding:12px}
+.markers{grid-template-columns:1fr 1fr;margin:8px 0 14px}.markers button{font-size:12px;padding:7px 8px;gap:2px}
+#tracks,#axis{margin-left:61px}.track span{font-size:11px;right:calc(100% + 6px)}#gpsNote{margin-left:0}#key{gap:6px 10px}.grid{gap:9px}}
+</style>
+<main>
+<header>
+<h1><b>RoadLab</b>连续跟车</h1>
+<nav><a href="interaction.html#shadow">实录影子驾驶</a><a href="interaction.html">多车交互</a><a href="index.html">并线观察</a></nav>
+</header>
+<div class="filters row"><div class="inline"><button id="picked">入选片段</button><button id="all">全部靠近</button></div><small id="scope"></small></div>
+<div id="cases" aria-label="片段选择"></div>
+<p id="empty" hidden>本组没有可用的右车靠近片段。</p>
+<div id="experiment">
+<div class="grid">
+<figure>
+ <figcaption class="row"><b id="stamp" class="mono"></b><div class="inline"><span class="amber">□ 初始右车</span><span class="ice">□ 原前车</span><span class="mint">▰ 当前跟随</span></div></figcaption>
+ <div id="stage"><video id="video" muted playsinline preload="auto" aria-hidden="true"></video><canvas id="view" width="1280" height="720" aria-label="对齐原片的双车身份和跟随对象"></canvas><div id="msg">核对原始帧时间…</div></div>
+ <div class="tools">
+  <div class="inline"><button id="play">▶ 播放</button><button id="prev" aria-label="上一帧">←</button><button id="next" aria-label="下一帧">→</button><button id="rate">1×</button></div>
+  <small id="elapsed"></small>
+ </div>
+</figure>
+<aside>
+ <div>
+  <div class="row"><small>连续影子决策 · 仅离线</small><small id="frame"></small></div>
+  <h2 id="state"></h2><p id="why"></p>
+ </div>
+ <div id="meter">
+  <div class="row"><b id="stageName"></b><span class="mono" id="dwell"></span></div>
+  <div id="bar"><i></i></div>
+  <div id="evidence"></div>
+ </div>
+ <div class="readouts">
+  <div id="sideBox"><small class="amber">初始右车 · 框宽变化</small><b id="sideGrowth"></b><small id="sideDrop"></small></div>
+  <div id="leadBox"><small class="ice">原前车 · 框宽变化</small><b id="leadGrowth"></b><small id="leadDrop"></small></div>
+ </div>
+ <dl>
+  <div><dt>当前跟随对象</dt><dd id="role"></dd></div>
+  <div><dt>右车横移 · 车道宽度 / 秒</dt><dd id="lateral"></dd></div>
+  <div><dt>车道线证据</dt><dd id="lanes"></dd></div>
+  <div><dt>同一时刻的单帧策略</dt><dd id="raw"></dd></div>
+ </dl>
+</aside>
+</div>
+<section>
+ <div class="row"><h2>从收油到恢复跟车</h2><div class="inline"><button id="faultToggle" aria-pressed="false" hidden>试验 · 少一帧检测</button><button id="gpsToggle" aria-pressed="false">对照 GPS 车速</button></div></div>
+ <div class="markers" id="marks"></div>
+ <div class="row" id="fault" hidden>
+  <div><b id="faultText"></b><span id="faultState"></span></div>
+  <div class="inline"><button id="jumpMiss">漏检帧</button><button id="jumpLater">重新确认</button></div>
+ </div>
+ <div id="tracks">
+  <div id="baseline" class="track"><span>单帧判断</span></div>
+  <div id="policy" class="track"><span>连续判断</span></div>
+  <div id="perturbed" class="track" hidden><span>少一帧</span></div>
+  <svg id="gpsGraph" hidden aria-label="同一时间轴上的实测 GPS 速度"></svg>
+  <div id="cursor"></div>
+  <input id="seek" type="range" min="0" step="1" aria-label="拖动到任意观测帧">
+ </div>
+ <div id="axis"></div>
+ <div class="inline" id="key"></div>
+ <div id="gpsNote" hidden></div>
+</section>
+<footer>每段从右车首次靠近开始。单帧判断沿用当时的短期视觉趋势，连续判断还记住了前面发生的事。两条色带间的空隙若出现代表缺帧。右车和原前车的颜色始终不变，绿色标注当前跟随对象。<br>
+恢复跟车仅表示结束本次额外收油假设。横向位置相对于估计车道，向右为正。车框变大和底边下移可能受机位与路况影响。所有选择均为离线实验，未使用 GPS 生成动作，未接入实车。</footer>
+</div>
+</main>
+<script>
+const D=/*REPORT*/null;
+const $=id=>document.getElementById(id),text=(id,v)=>$(id).textContent=v;
+const video=$('video'),ctx=$('view').getContext('2d'),slider=$('seek');
+const palette={watch:'#5ba7d2',coast:'#ffae57',brake:'#ff6f83',ease:'#ebd577',verify:'#baabff',follow:'#50e5ba',unknown:'#526878'};
+const rawLabel={coast:'收油观察',hold:'保持观察',brake:'制动候选',unknown:'证据不足'};
+const cases=D.trips.flatMap(trip=>trip.cases.map(c=>({...c,session:trip.session,video:trip.video})));
+const picked=cases.filter(c=>c.selected!=null);
+let item,index=0,playing=false,slow=false,reveal=false,fault=false,shown=-1,wanted=-1,source='',ticket=0;
+const snapshot=document.createElement('canvas');
+snapshot.width=1280;snapshot.height=720;
+function clock(t){
+ const cs=Math.round(t*100),pad=n=>String(n).padStart(2,'0');
+ return pad(Math.floor(cs/6000))+':'+pad(Math.floor(cs/100)%60)+'.'+pad(cs%100);
+}
+function signed(v,d=1){return (v>0?'+':'')+v.toFixed(d)}
+function append(parent,tag,value){
+ const e=document.createElement(tag);e.textContent=value;parent.append(e);return e;
+}
+function at(i){return item.frames[i]}
+function length(){return item.frames.length}
+function duration(){return at(length()-1).time-item.time}
+function fraction(t){return Math.min(1,Math.max(0,(t-item.time)/(duration()||1)))}
+function button(id,on){$(id).setAttribute('aria-pressed',on)}
+function drawBox(box,color,name,owner){
+ if(!box)return;
+ const [l,t,r,b]=box;
+ ctx.lineWidth=1.3;ctx.strokeStyle=color;ctx.strokeRect(l,t,r-l,b-t);
+ const x=Math.max(0,Math.min(600,(l+r)/2-18)),y=Math.max(0,t-18);
+ ctx.fillStyle='#06141af0';ctx.fillRect(x,y,37,15);ctx.fillStyle=color;
+ ctx.font='bold 10px "Microsoft YaHei"';ctx.fillText(name,x+4,y+11);
+ if(owner){
+  ctx.fillStyle='#50e5ba';ctx.fillRect(l,b+2,r-l,2);
+  ctx.beginPath();ctx.moveTo((l+r)/2-4,b+11);ctx.lineTo((l+r)/2,b+6);ctx.lineTo((l+r)/2+4,b+11);ctx.fill();
+ }
+}
+function draw(f){
+ ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(snapshot,0,0);ctx.scale(2,2);
+ if(f.lines){
+  ctx.lineWidth=1.1;ctx.strokeStyle=f.both?'#c9ecffb5':'#8499aa9c';ctx.setLineDash([5,4]);
+  for(const line of f.lines){
+   if(!line)continue;
+   ctx.beginPath();for(const y of [185,268])ctx.lineTo(line[0]+(y-212)*line[1],y);ctx.stroke();
+  }
+  ctx.setLineDash([]);
+ }
+ drawBox(f.lead,'#98beff','原前车',f.role==='lead');
+ drawBox(f.target,'#ffba66','右车',f.role==='target');
+}
+function render(i){
+ index=i;const f=at(i);
+ document.documentElement.style.setProperty('--state',palette[f.state]);
+ text('stamp',clock(f.time));text('frame',(index+1)+' / '+length()+' 帧');
+ text('elapsed','+'+(f.time-item.time).toFixed(2)+' / '+duration().toFixed(2)+' s');
+ text('state',D.labels[f.state]);text('why',f.reason);
+ const restored=f.state==='follow',checking=f.state==='verify';
+ text('stageName',restored?'已结束额外收油':checking?'连续稳定确认':f.active?'尚未确认恢复':'观察中');
+ text('dwell',f.proof.toFixed(2)+' / '+D.confirm.toFixed(2)+' s');
+ $('bar').firstElementChild.style.width=(100*f.proof/D.confirm)+'%';
+ text('evidence',restored?'现在按前车关系观察。恢复跟车不代表给油。':
+  checking?'只有连续观测支持同一跟随对象才累计。变化或丢失会重新计时。':
+  !f.target?'右车身份缺失。超时和漏检都不能作为解除依据。':
+  f.role==='target'?'初始右车已接替原前车，继续核对它的横移和相对运动。':
+  f.active?'关注右车横移的同时，也要看本车道前车是否仍在逼近。':'车框变小、底边上移时，目标可能正在拉开距离。');
+ for(const key of ['side','lead']){
+  const m=f[key+'Motion'];
+  $(key+'Box').classList.toggle('owner',f.role===(key==='side'?'target':'lead'));
+  text(key+'Growth',m?signed(m.growth)+' %/s':'—');
+  text(key+'Drop',m?'底边 '+signed(m.drop)+' px/s':f[key==='side'?'target':'lead']?'轨迹积累中':'无连续观测');
+ }
+ text('role',f.role==='target'?'初始右车 · 已接替':f.role==='lead'?'原前车':'暂未确认');
+ text('lateral',f.lateral==null?'—':signed(f.lateral,3));
+ text('lanes',f.both?'双侧有支持':f.lines?'双侧支持不足':'边界中断');
+ text('raw',rawLabel[f.raw]);
+ $('prev').disabled=i===0;$('next').disabled=i===length()-1;
+ $('cursor').style.left='calc('+100*fraction(f.time)+'% - 1px)';
+ slider.value=i;slider.setAttribute('aria-valuetext',clock(f.time)+' '+D.labels[f.state]);
+ for(const b of $('marks').children)b.setAttribute('aria-current',b.dataset.index===String(i));
+ if(reveal)gpsCaption();
+ if(fault)faultCaption();
+}
+function bars(id,key){
+ const root=$(id);root.replaceChildren(root.firstElementChild);
+ const frames=key==='altered'?item.frames.map((f,i)=>({time:f.time,altered:item.dropout.states[i]})):item.frames;
+ let start=0;
+ for(let i=1;i<=frames.length;i++){
+  if(i<frames.length && frames[i][key]===frames[start][key] && frames[i].time-frames[i-1].time<=.14)continue;
+  const prev=frames[i-1].time,t=frames[start].time;
+  const end=i<frames.length?Math.min(prev+.1,frames[i].time):prev;
+  const bar=append(root,'i',''),kind=frames[start][key];
+  bar.style.background=palette[kind==='hold'?'watch':kind];
+  bar.style.left=100*fraction(t)+'%';
+  bar.style.width='max(1px,'+(100*(fraction(end)-fraction(t)))+'%)';
+  start=i;
+ }
+}
+function timeline(){
+ slider.max=length()-1;
+ bars('baseline','raw');bars('policy','state');
+ $('axis').replaceChildren();
+ for(let i=0;i<=4;i++)append($('axis'),'span','+'+(duration()*i/4).toFixed(1)+' s');
+ $('marks').replaceChildren();
+ for(const [key,label] of [['entry','开始收油'],['ease','减弱收油'],['handover','前车接替'],['release','恢复跟车']]){
+  const n=item.markers[key],braking=key==='entry'&&n!=null&&at(n).state==='brake';
+  const b=append($('marks'),'button',braking?'制动候选':label);
+  b.id=key;b.disabled=n==null;b.dataset.index=n;
+  const stamp=append(b,'b',n==null?'—':clock(at(n).time));
+  if(n!=null){stamp.style.color=key==='handover'?'#98beff':palette[at(n).state];b.onclick=()=>seek(n)}
+ }
+}
+function faultCaption(){
+ const x=item.dropout;
+ text('faultState','当前对照　原始 '+D.labels[at(index).state]+'　/　少一帧 '+D.labels[x.states[index]]+
+  '　·　稳定计时 '+x.proof[index].toFixed(2)+' s。画面与上方读数始终保留原始结果。');
+}
+function experiment(){
+ const x=item.dropout;
+ $('faultToggle').hidden=!x;button('faultToggle',fault);
+ $('perturbed').hidden=$('fault').hidden=!fault;
+ if(!fault)return;
+ const outcome=x.release==null?'片段内未再次确认':'恢复推迟 '+(at(x.release).time-at(item.markers.release).time).toFixed(2)+' 秒';
+ text('faultText','只移除 '+clock(at(x.tick).time)+' 的'+(x.role==='target'?'新前车':'原前车')+'检测框，再从头计算。'+outcome+'。');
+ $('jumpLater').disabled=x.release==null;
+ bars('perturbed','altered');faultCaption();
+}
+function gpsCaption(){
+ const points=item.gps,t=at(index).time;
+ const last=points.filter(p=>p[0]<=t).at(-1);
+ const v=last&&t-last[0]<=1.25?last[1].toFixed(1)+' km/h（此前 '+(t-last[0]).toFixed(2)+' 秒）':'暂无临近采样';
+ text('gpsNote','GPS 车速　'+v+'　·　只用于事后对照。超过 1.25 秒的间隔断开，不推断踏板动作。');
+}
+function graph(){
+ const svg=$('gpsGraph'),pts=item.gps;
+ svg.toggleAttribute('hidden',!reveal);$('gpsNote').hidden=!reveal;
+ button('gpsToggle',reveal);text('gpsToggle',reveal?'隐藏 GPS 车速':'对照 GPS 车速');
+ svg.replaceChildren();if(!reveal)return;
+ gpsCaption();if(!pts.length)return;
+ const w=svg.clientWidth;
+ function el(tag,attrs,value=''){
+  const node=document.createElementNS(svg.namespaceURI,tag);
+  for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);
+  node.textContent=value;svg.append(node);
+ }
+ const speeds=pts.map(p=>p[1]),min=Math.min(...speeds),max=Math.max(...speeds),range=Math.max(max-min,6);
+ const x=t=>fraction(t)*w,y=v=>54-64*(v-(min+max)/2)/range;
+ for(const [i,[t,v]] of pts.entries()){
+  if(i && t-pts[i-1][0]<=1.25){
+   const [a,b]=pts[i-1];el('line',{x1:x(a),x2:x(t),y1:y(b),y2:y(v),stroke:'#63ebcb','stroke-width':2});
+  }
+  el('circle',{cx:x(t),cy:y(v),r:3,fill:'#63ebcb'});
+  if(i===0||i===pts.length-1||w>800||i%3===0)
+   el('text',{x:Math.min(w-16,Math.max(16,x(t))),y:y(v)-9,fill:'#c8dce4','font-size':11,'text-anchor':'middle'},v.toFixed(1));
+ }
+}
+function message(s){text('msg',s);$('msg').hidden=false}
+function stop(){
+ playing=false;video.pause();text('play','▶ 播放');
+}
+function sync(){
+ if(playing||!item||wanted<0||video.readyState<1||video.seeking||video.currentSrc!==source)return;
+ if(Math.abs(video.currentTime-wanted)>.002)video.currentTime=wanted+.001;
+}
+function decoded(_,meta){
+ video.requestVideoFrameCallback(decoded);
+ if(!item||video.currentSrc!==source||wanted<0)return;
+ const t=meta.mediaTime;
+ let i=index;
+ if(playing){
+  if(t<at(i).time-.002)return;
+  if(t>at(length()-1).time+.002){seek(length()-1);return}
+  while(i+1<length()&&at(i+1).time<=t+.002)i++;
+  if(Math.abs(at(i).time-t)>.002){message('当前帧没有匹配检测，等待下一帧');return}
+  wanted=at(i).time;render(i);
+ }else if(Math.abs(t-wanted)>.002)return;
+ snapshot.getContext('2d').drawImage(video,0,0,1280,720);
+ draw(at(i));shown=wanted;$('msg').hidden=true;$('play').disabled=false;
+ if(playing&&i===length()-1)stop();
+}
+function seek(i){
+ stop();const id=++ticket;
+ render(Math.max(0,Math.min(length()-1,i)));
+ wanted=at(index).time;
+ if(!video.requestVideoFrameCallback){message('当前浏览器不能核对帧，请使用新版 Chrome 或 Edge');return}
+ const url=new URL(item.video,location.href).href;
+ if(url!==source){source=url;shown=-1;video.src=url}
+ if(shown!==wanted){message('核对原始帧时间…');$('play').disabled=true}
+ else{$('msg').hidden=true;$('play').disabled=false;draw(at(index))}
+ sync();
+ setTimeout(()=>{if(ticket===id&&shown!==wanted&&!playing&&!video.error)message('帧时间无法对齐，标记已隐藏。可选择相邻一帧。')},3000);
+}
+function toggle(){
+ if(playing){seek(index);return}
+ if(index===length()-1){seek(0);return}
+ if(shown!==wanted||$('play').disabled)return;
+ const id=++ticket;
+ playing=true;text('play','Ⅱ 暂停');video.playbackRate=slow?.5:1;
+ video.play().catch(()=>{if(id===ticket){stop();message('播放失败，请检查原片')}})
+}
+if(video.requestVideoFrameCallback)video.requestVideoFrameCallback(decoded);
+video.onerror=()=>{stop();message('原片不可用，请检查本机采集目录')};
+video.onended=stop;video.onloadedmetadata=video.onseeked=sync;
+$('prev').onclick=()=>seek(index-1);$('next').onclick=()=>seek(index+1);
+$('play').onclick=toggle;
+$('rate').onclick=()=>{slow=!slow;video.playbackRate=slow?.5:1;text('rate',slow?'0.5×':'1×')};
+$('gpsToggle').onclick=()=>{reveal=!reveal;graph()};
+$('faultToggle').onclick=()=>{fault=!fault;experiment();if(fault)seek(item.dropout.tick)};
+$('jumpMiss').onclick=()=>seek(item.dropout.tick);
+$('jumpLater').onclick=()=>seek(item.dropout.release);
+window.addEventListener('resize',()=>{if(reveal)graph()});
+slider.oninput=()=>seek(Number(slider.value));
+window.onkeydown=e=>{
+ if(!item||e.altKey||e.ctrlKey||e.metaKey)return;
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();seek(index+(e.key==='ArrowLeft'?-1:1))}
+ if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();toggle()}
+};
+function select(c,b){
+ item=c;reveal=false;fault=false;experiment();
+ for(const k of $('cases').children)k.setAttribute('aria-current',k===b);
+ const bar=$('cases');
+ if(bar.scrollWidth>bar.clientWidth)bar.scrollLeft+=b.getBoundingClientRect().left-bar.getBoundingClientRect().left-(bar.clientWidth-b.clientWidth)/2;
+ timeline();graph();seek(c.markers.entry??0);
+}
+function group(selected){
+ stop();item=null;wanted=-1;ticket++;
+ const list=selected?picked:cases;
+ button('picked',selected);button('all',!selected);
+ $('cases').replaceChildren();$('experiment').hidden=!list.length;$('empty').hidden=!!list.length;
+ const started=list.filter(c=>c.markers.entry!=null).length,done=list.filter(c=>c.markers.release!=null).length;
+ text('scope','每段至多 '+D.seconds+' 秒　·　'+started+' 段触发减速意图　·　'+done+' 段确认恢复　·　'+(started-done)+' 段未确认');
+ for(const c of list){
+  const b=append($('cases'),'button',''),s=c.session;
+  append(b,'small',s.slice(4,6)+'/'+s.slice(6,8)+'　'+s.slice(9,11)+':'+s.slice(11,13)+' 出发');
+  append(b,'time',clock(selected?c.selected:c.time).slice(0,5));b.append(selected?(c.mode==='joint'?'灯光与横移':'横移靠线'):'首次靠近');
+  b.onclick=()=>select(c,b);
+ }
+ if(list.length)select(list[0],$('cases').firstElementChild);
+}
+for(const [k,color] of Object.entries(palette))append($('key'),'b','━ '+D.labels[k]).style.color=k==='unknown'?'#9bb0c0':color;
+$('picked').append(' · '+picked.length);$('all').append(' · '+cases.length);
+$('picked').onclick=()=>group(true);$('all').onclick=()=>group(false);
+group(!!picked.length);
+</script>
+</html>

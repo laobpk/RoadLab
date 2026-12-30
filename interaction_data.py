@@ -9,6 +9,8 @@ from merge_signal import extract
 from trip_context import missing_frames
 
 PAST, FUTURE = 2.2, 2.15
+# Every first approach gets the same review length, even without a later trigger.
+FOLLOW_SECONDS = 14
 
 
 @lru_cache(maxsize=1)
@@ -21,7 +23,7 @@ def detector():
 def anchors(tracks):
     """A frame for every approach, plus the later first trigger when present."""
     result=[]
-    for tr in tracks:
+    for index,tr in enumerate(tracks):
         if tr.approach is None:
             continue
         times=[t for t in (tr.motion,tr.decision) if t is not None]
@@ -30,7 +32,7 @@ def anchors(tracks):
             # The model sees only the past identity seed. No future track or driver notes.
             seed=next(row[:5] for row in reversed(tr.samples) if row[0]<=t)
             journey=[r[:5] for r in tr.samples if tr.approach<=r[0]<t and t-tr.approach<=12]
-            result.append(dict(time=t,seed=seed,early=t==tr.approach,journey=journey,
+            result.append(dict(time=t,seed=seed,early=t==tr.approach,journey=journey,track=index,
                                mode=('joint' if t==tr.decision else 'motion') if t==trigger else 'approach'))
     return sorted(result,key=lambda e:e['time'])
 
@@ -39,7 +41,8 @@ def windows(events, duration):
     merged=[]
     for e in sorted(events,key=lambda x:x['journey'][0][0] if x['journey'] else x['time']):
         start=max(0,(e['journey'][0][0] if e['journey'] else e['time'])-PAST)
-        end=min(e['time']+FUTURE,duration)
+        ahead=FOLLOW_SECONDS+.01 if e['early'] else FUTURE
+        end=min(e['time']+ahead,duration)
         if merged and start<=merged[-1][1]:
             merged[-1][1]=max(end,merged[-1][1])
         else:

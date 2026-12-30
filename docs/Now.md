@@ -4,7 +4,7 @@
 
 ## 我现在最想弄明白的事
 
-**同样是右车靠近，什么时候值得收油，又该什么时候结束观察、恢复跟车？** 目前一次会做一个冻结时刻的判断。下一步我想沿同一辆车连续跟踪，把「更早发现」「不过度反应」「及时解除」放在同一个实验里。尤其要找出原本已在降速、右车从更远处并入、相机起伏造成假逼近的反例。先用这些反例挑战策略，再拿没参与开发的新行程做对照。看到更值得做的问题也可以换方向。
+**一次漏检，应该忘掉多少历史？** 现在能连续跟踪右车，区分收油、减弱、跟随对象接替和恢复。只删去恢复前一帧的目标框，3 个开发片段都重新积累了证据，恢复推迟约 1.80 至 2.73 秒。我想做一组短暂漏检和真实遮挡的对照，看看能否保留部分历史，同时避免在丢失身份、第三辆车插入或突然逼近时提前解除。另一个值得做的题目是分清本车变道与邻车横移。新行程尽量在未调参时先留一次基线。题目可以随发现改变。
 
 ## 可以直接接着用的成果
 
@@ -12,7 +12,8 @@
 | --- | --- | --- |
 | [日常录制](../DailyCapture.md) | Z Flip5 日常模式 START / STOP，回家接 USB 后运行 RoadLab-Daily.cmd | 手机采集，电脑 4070 复核。录像时序、GPS、IMU 可用，定位会有空档。独立 OBD 版还没实车验证 |
 | [右车与前车](../MergeWatch.md) | RoadLab-Watch.cmd 里切换「多车交互预测」 | 先看车道、右车和本车道前车。近远关系靠图像线索。1 秒预测有时输给匀速直推，遮挡时核对也会失效 |
-| [实录影子驾驶](../RecordedShadow.md) | RoadLab-Watch.cmd 里点「首次收油」，再看随后车速 | 3 趟开发行程，16 个首次靠近时刻有 8 保持、2 收油、6 证据不足。5 个入选时刻有 4 收油、1 保持。两组重叠。制动候选仅合成样例覆盖 |
+| [连续跟车](../RecordedShadow.md) | RoadLab-Watch.cmd 直接打开，点时间轴、GPS 或「少一帧检测」 | 3 趟开发行程共 16 段，10 段触发收油，3 段确认恢复，7 段未确认。重点 5 段是子集，4 段收油，3 段确认恢复。每段最多 14 秒，跟丢不等于一直收油 |
+| [实录影子驾驶](../RecordedShadow.md) | 从连续跟车右上切回单帧判断，再点「首次收油」 | 单帧策略与连续策略的采样时刻和证据要求不同。制动候选仅合成样例覆盖，目前没有真实踏板信号 |
 | [模拟驾驶](../README.md) | RoadLab.cmd，方向盘用 RoadLab-T300.cmd | 已有道路、导航、仿真、盲区、变道和主动超车。影子决策尚未反馈进控制器 |
 | [其他会话](Handoff.md) | 赛车与手机采集各读自己的 AGENT.md | 最近整理时赛车基线 7a9d14d、采集基线 6bd9503。接口变动看实际分支，未提交实验在原地 |
 
@@ -24,15 +25,16 @@
 
 ## 验证记录
 
-功能提交 `b3450b4` 和 `a811625`。运行所需快照 228 个文件回验通过，三份 Daily 缓存键不变。早期加塞实验通过新路径重跑，输出 92 帧。86 项 Python 测试、36 项主线 JS、52 项赛车 JS 通过。Chrome 离线核对 21 次选段、两种预测时长与 51 次影子步骤切换。单独截掉未来帧复算 49 次决策结果相同，去重后 46 个时刻。上述结果只代表当前样本。OBD 联测使用合成回包。
+当前连续跟车在 3,376 个原始帧时刻重放。102 项 Python 测试通过，Chrome 离线覆盖 21 次选段、两个速度与 6 次漏检对照入口。抽查 82 处截掉未来画面重算，已有判断相同。结果仅代表开发样本。早期快照和单帧版本为 `b3450b4`、`a811625`，迁移时已验证 228 个依赖、36 项主线 JS、52 项赛车 JS 和合成 OBD 联测。
 
 ```powershell
 python -B -X utf8 recorder_snapshot.py
 python -B -X utf8 probe.py --out build/workspace-probe
-python -B -X utf8 -m unittest test_gpu_replay test_pull_recorder test_obd_review test_recorder_paths test_drive_vision test_coast_evidence test_stop_pairs test_trip_context test_merge_watch test_interaction test_interaction_check test_recorder_snapshot test_shadow_policy test_shadow_review
+python -B -X utf8 -m unittest test_gpu_replay test_pull_recorder test_obd_review test_recorder_paths test_drive_vision test_coast_evidence test_stop_pairs test_trip_context test_merge_watch test_interaction test_interaction_check test_recorder_snapshot test_shadow_policy test_shadow_review test_follow_replay test_follow_report
 node --test test_drive_dynamics.mjs test_drive_controls.mjs test_drive_brake100.mjs test_drive_shadow.mjs
 python -B -X utf8 check_obd_bridge.py
-python -B -X utf8 merge_watch.py --shadow
+python -B -X utf8 merge_watch.py --follow
+python -B -X utf8 test_follow_ui.py build/merge-watch/follow.html
 python -B -X utf8 test_interaction_ui.py build/merge-watch/interaction.html
 ```
 

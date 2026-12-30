@@ -4,6 +4,7 @@ from statistics import mean
 
 from gpu_replay import ROOT, SESSIONS, atomic, read_speed
 import shadow_review
+import follow_report
 from interaction import HORIZONS, predict, cx, rank
 from interaction_data import DEST, load
 from interaction_check import group_follow
@@ -58,12 +59,16 @@ def stats(cases,index):
                 hold=round(mean(r['hold'] for r in pairs),2) if pairs else None)
 
 
-def build(trips):
+def build(trips,continuous=None):
     prepared=[]
     for trip in trips:
         anchors,rows=load(trip['session'])
         cases=[make_case(rows,a) for a in anchors]
-        shadow_review.review(cases,read_speed(SESSIONS/trip['session']))
+        gps=read_speed(SESSIONS/trip['session'])
+        shadow_review.review(cases,gps)
+        if continuous is not None:
+            continuous.append(dict(session=trip['session'],video=trip['video'],
+                                   cases=follow_report.encounters(anchors,rows,gps)))
         prepared.append(dict(session=trip['session'],video=trip['video'],cases=cases))
     all_cases=[c for trip in prepared for c in trip['cases']]
     groups={'first':[c for c in all_cases if c['early']],
@@ -73,8 +78,9 @@ def build(trips):
                 shadow={k:shadow_review.counts(v) for k,v in groups.items()})
 
 
-def publish(trips):
-    data=build(trips)
+def publish(trips,follow=False):
+    continuous=[]
+    data=build(trips,continuous)
     text=json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(',',':'))
     template=(ROOT/'interaction.html').read_text(encoding='utf8')
     if template.count('/*REPORT*/null')!=1:
@@ -83,4 +89,5 @@ def publish(trips):
     page=DEST/'interaction.html'
     atomic(page,template.replace('/*REPORT*/null',text.replace('<','\\u003c')))
     print('多车交互报告',page)
-    return page
+    review=follow_report.publish(continuous)
+    return review if follow else page

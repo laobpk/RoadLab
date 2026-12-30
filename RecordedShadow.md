@@ -1,8 +1,21 @@
 # 实录影子驾驶
 
-双击 [RoadLab-Watch.cmd](RoadLab-Watch.cmd) 打开「实录影子驾驶」。先完成一次 [Daily](DailyCapture.md)。页面上方可以在多车交互预测和影子驾驶之间切换，保留所选片段与时刻。[山路影子对照](Shadow.md) 继续用于模拟驾驶。
+先完成一次 [Daily](DailyCapture.md)。双击 [RoadLab-Watch.cmd](RoadLab-Watch.cmd) 打开「连续跟车」。右上可进入原来的「实录影子驾驶」和「多车交互」。两者之间切换保留所选片段与时刻。[山路影子对照](Shadow.md) 继续用于模拟驾驶。
 
-## 体验一次
+## 连续跟车
+
+每次右车首次靠近后，最多观察 14 秒。入选片段是全部靠近中的一部分。片段按钮在入选组显示触发时刻，在全部组显示首次靠近时刻，两组都从首次靠近起算。在下方点动作时刻、拖色带或按左右键逐帧查看。播放可切换半速。橙色与蓝色框代表最初两辆车的身份，绿色标志跟随对象。车道线变化可能来自本车运动，接替不证明是哪辆车变道。
+
+- **单帧判断**沿用旧策略，针对当时的短期轨迹独立判断。**连续判断**从同一右车出发，记住之前发生的事。跟踪器遇到长中断或身份歧义会放弃关联。灰色是证据不足，不计作恢复跟车。
+- **收油观察**通常需要持续 0.20 秒的接近线索，制动候选可立即触发。若右车持续缩小、底边上移、原前车平稳，允许减弱收油，继续留意横移。仍有接近迹象时不会仅因右车横移结束就恢复。
+- **接替**要核对初始右车确实有过位于两车之间的视觉证据，后来它的框进入估计的车道内，且持续约 0.40 秒为当前最近的候选。此后继续跟踪它自己的纵向变化。原前车被挡住不再自动使这条路径失效。
+- **恢复跟车**需要同一跟随对象连续 0.80 秒满足条件。接替后检查居中、横移是否趋稳和车框有无继续逼近。如果原前车仍在，核对右车是否更远或退开。证据中断重新计时。恢复表示解除本次额外收油假设，未发出油门或刹车指令。再次接近可重新触发观察。
+- **少一帧检测**仅在出现恢复时可选。复制观测序列，移除第一次恢复前一帧的跟随对象框，保留原片、标线、其他车辆和时间戳，再从头算一次。第三条色带和紫色说明显示对照结果，上方仍是原始判断。干预位置事后选择，只用于观察算法敏感性。未再次确认时不推算延迟。
+- **对照 GPS 车速**默认隐藏。点代表真实采样，超过 1.25 秒不连线。曲线不进入动作判断。下方旧页面的六秒规则只适用于单帧核对。
+
+[follow_replay.py](follow_replay.py) 的阈值仅针对本机位的开发实验。近远靠框宽、底边和车道投影估计。帧间匹配可能受遮挡、漏检、道路起伏、切换车道影响。跟丢时保留未决记录，不能按未决时长推算持续制动或收油时长。全程处理延迟和真实车辆动作均未验证。
+
+## 单帧影子驾驶
 
 1. 选一个有时间轴的片段，点「逐步回看」。青色框为本车道原前车，橙色框为右车。虚线是按这台手机的固定机位估计的右侧车道线。按钮底部的颜色表示虚拟动作。
 2. 在动作变化处暂停，或点「首次收油」跳转到片段内第一次选择收油的时刻。看看是右车靠近，还是本车道原前车的车框持续放大。也可以回到「多车交互预测」核对两车的后续位置。
@@ -28,9 +41,10 @@
 ## 重跑
 
 ```powershell
-python -B -X utf8 -m unittest test_shadow_policy test_shadow_review test_interaction test_interaction_check
-python -B -X utf8 merge_watch.py --shadow
+python -B -X utf8 -m unittest test_shadow_policy test_shadow_review test_interaction test_interaction_check test_follow_replay test_follow_report
+python -B -X utf8 merge_watch.py --follow
+python -B -X utf8 test_follow_ui.py build/merge-watch/follow.html
 python -B -X utf8 test_interaction_ui.py build/merge-watch/interaction.html
 ```
 
-第一行可用合成样例。后两行需要本机 Daily 行程、原片和对应环境。结果与多车交互共用本地 interaction.json 和 interaction.html。在页面地址末尾加 `#shadow` 直接切换，命令行加 `--open` 自动打开。
+第一行可用合成样例。后续命令需要本机 Daily 行程、原片和对应环境。初次会补算局部原帧，重复运行复用缓存。连续结果在本机 `build/merge-watch/follow.json` 和 `follow.html`，单帧与多车交互共用 `interaction.json` 和 `interaction.html`。命令行加 `--open` 自动打开。

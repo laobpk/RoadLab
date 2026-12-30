@@ -8,7 +8,7 @@
 python -B -X utf8 merge_watch.py --since 20261229 --interaction --open
 ```
 
-去掉 `--interaction` 可单独运行原来的并线观察。上面的命令打开 `build/merge-watch/interaction.html`。双击启动器使用 `--shadow`，先打开同一页面里的[实录影子驾驶](RecordedShadow.md)。左上切换预测和虚拟动作，右上切到原来的片段回放。
+去掉 `--interaction` 可单独运行原来的并线观察。上面的命令打开 `build/merge-watch/interaction.html`。换用 `--shadow` 可直接进入单帧影子驾驶。双击启动器使用 `--follow`，先打开[连续跟车](RecordedShadow.md)，右上可以返回原有页面。
 
 ## 多车交互预测
 
