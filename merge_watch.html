@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self' file:; connect-src 'none'">
+<title>RoadLab · 右侧并线观察</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--line:#29404d;--ink:#eaf5f8;--mute:#a2b7c5;--mint:#66e5c6;--amber:#ffc27c;--blue:#9ccafa;--panel:#10202a}
+body{margin:0;background:#08131b;color:var(--ink);font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1460px;margin:auto;padding:22px clamp(14px,3vw,42px)}
+header,.line,nav,.controls,#cues,.legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.line{justify-content:space-between}
+h1,h2,p,figure{margin:0}h1{font-size:17px}h1 span{color:var(--mint);font-size:21px;letter-spacing:.5px;margin-right:16px}h2{font-size:15px}
+small,footer,.legend{color:var(--mute);font-size:12px}
+button,select{background:#152733;color:#d4e3ea;border:1px solid #344d5b;border-radius:8px;cursor:pointer;font:inherit;font-size:13px;padding:7px 12px}
+button:hover,select:hover{border-color:var(--mint);color:white}
+button:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+button[aria-current=true]{background:#10332f;color:var(--mint);border-color:var(--mint)}
+button:disabled{opacity:.4;cursor:default}
+time,#clock{font-family:Consolas,monospace}
+nav{margin-top:13px}
+#trips button{display:flex;align-items:center;gap:12px}
+#trips span{font-size:12px;color:var(--mute)}
+#metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:16px 0}
+#metrics div{background:var(--panel);padding:11px 16px}
+#metrics strong{display:block;font-size:23px}
+#metrics div:last-child{color:var(--mint);background:#12302f}
+#events{max-height:142px;overflow-y:auto;margin-bottom:14px}
+#events time{margin-right:8px}
+#summary{color:#c3d4df;font-size:13px}
+.grid{display:grid;grid-template-columns:1.55fr minmax(390px,1fr);gap:14px;align-items:start}
+figure,aside,#empty{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:0}
+figcaption,.controls{padding:10px 14px}
+video{display:block;width:100%;aspect-ratio:16/9;background:#02080b}
+#play{background:var(--mint);color:#052426;border-color:var(--mint);min-width:74px;font-weight:700}
+#clock{margin-left:auto;font-size:13px}
+input{width:100%;accent-color:var(--mint);margin:0;cursor:pointer}
+aside,#empty{padding:14px 16px}
+#decision{margin:5px 0 12px;color:#c7dae5;font-size:13px}
+#cues{gap:6px}
+#cues button{display:flex;flex-direction:column;align-items:flex-start;font-size:12px;padding:5px 9px;background:#0c1922}
+#cues time{font-size:13px}
+#cues [aria-current=true]{background:#15322f}
+.amber,#error{color:var(--amber)}.mint{color:var(--mint)}.blue{color:var(--blue)}
+.rule{border-top:1px solid var(--line);margin:15px 0 9px}
+.legend{gap:12px;margin-top:3px}
+canvas{display:block;width:100%;height:149px;cursor:crosshair;touch-action:pan-y}
+#note{margin-top:12px;border-left:2px solid var(--blue);padding:2px 10px;color:#d3e3ed;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+#error{padding:8px 14px;font-size:13px}
+footer{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+[hidden]{display:none!important}
+@media(max-width:930px){.grid{grid-template-columns:1fr}main{max-width:740px}#metrics div{padding:9px}#metrics strong{font-size:18px}}
+@media(max-width:560px){#metrics{grid-template-columns:repeat(3,1fr)}#metrics div:first-child{grid-column:span 2}#trips button{padding:6px 8px}h1{font-size:15px}header{gap:4px}main{padding-top:12px}.controls button,.controls select{padding:6px 9px}#clock{margin:0;width:100%}}
+</style>
+<main>
+<header><h1><span>RoadLab</span>右侧并线观察</h1><small>离线回放 · 仅供复核</small></header>
+<nav id="trips" aria-label="选择行程"></nav>
+<div id="metrics"></div>
+<p id="summary" aria-live="polite"></p>
+<nav id="events" aria-label="候选与对照"></nav>
+<p id="empty" hidden>没有可回看的候选或对照片段。</p>
+<div class="grid" id="review" hidden>
+ <figure>
+  <figcaption class="line"><b>原始录像</b><small id="window"></small></figcaption>
+  <video id="video" muted playsinline preload="auto" aria-label="行程原片"></video>
+  <p id="error" role="alert" hidden>无法读取原片。请核对文件位置，用本机 Chrome 或 Edge 打开报告。</p>
+  <div class="controls">
+   <input id="scrub" type="range" step="0.001" aria-label="片段进度">
+   <button id="play">播放</button><button id="replay">从头回放</button>
+   <select id="rate" aria-label="回放速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+   <output id="clock"></output>
+  </div>
+ </figure>
+ <aside>
+  <div class="line"><h2 id="title"></h2><small>点击时间定位</small></div>
+  <p id="decision"></p>
+  <div id="cues"></div>
+  <div class="rule"></div>
+  <div class="line"><h2>相对车道线的位置</h2><small>单位 · 车框宽度</small></div>
+  <div class="legend"><span class="mint">━ 横向偏移</span><span class="amber">┊ 琥珀光</span><span class="blue" id="triggerLegend">┊ 入选</span></div>
+  <canvas id="plot" tabindex="0" aria-label="横向偏移曲线。点按定位，左右键步进半秒"></canvas>
+  <small>以右侧车道线为零，正值表示车框中心在线右侧。曲线空缺处缺少可靠样本。画面透视和本车转向也会影响偏移。</small>
+  <p id="note" hidden></p>
+ </aside>
+</div>
+<footer>原片逐帧检查右前方车辆附近的琥珀色光斑，约每半秒更新一次车框和车道线。颜色线索可能来自反光或其他光源。轨迹可能因遮挡而断开，同一辆车可能被计入多次。片段按触发时间入选，对照取自未入选轨迹。计数不能代表准确率。图中时刻为原片时间，未计在线运算延迟。</footer>
+</main>
+<script>
+const D=/*REPORT*/null;
+const $=id=>document.getElementById(id),v=$('video'),plot=$('plot'),slider=$('scrub');
+const finite=Number.isFinite;
+function clock(s,d=0){
+ const base=10**d,t=Math.round(s*base);
+ return String(Math.floor(t/(60*base))).padStart(2,'0')+':'+((t%(60*base))/base).toFixed(d).padStart(d?3+d:2,'0');
+}
+function label(session){
+ const match=/^(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)$/.exec(session);
+ return match?match[1]+'-'+match[2]+'-'+match[3]+'　'+match[4]+':'+match[5]+':'+match[6]:session;
+}
+function add(parent,tag,txt){
+ const el=document.createElement(tag);el.textContent=txt;parent.append(el);return el;
+}
+function activate(parent,current){
+ for(const b of parent.children)b.setAttribute('aria-current',b===current);
+}
+let trip=null,eventData=null,control=false,start=0,end=0,desired=0,anim=0;
+function controls(on){
+ for(const id of ['play','replay','scrub','rate'])$(id).disabled=!on;
+}
+function selectTrip(t,b){
+ v.pause();eventData=null;trip=t;activate($('trips'),b);
+ $('events').replaceChildren();$('metrics').replaceChildren();$('error').hidden=true;
+ const metrics=[['时长 / 解码帧数',clock(t.duration)+' · '+t.frames.toLocaleString()],['满足观察条件的轨迹',t.eligible],['向界线靠近',t.approaches??t.first],['灯光与横移同时出现',t.first],['入选复核',t.events.length]];
+ for(const [key,value] of metrics){
+  const cell=add($('metrics'),'div','');add(cell,'small',key);add(cell,'strong',value.toLocaleString());
+ }
+ $('summary').textContent=t.events.length?'选择片段，查看灯光和横移的先后顺序，并判断两车之间是否还隔着一辆车。':'本段行程没有满足筛选条件的目标。未识别到的情况仍需结合原片核查。';
+ for(const [i,e] of [...t.events,...(t.control?[t.control]:[])].entries()){
+  const isControl=i===t.events.length,button=add($('events'),'button','');
+  add(button,'time',clock(e.time,1));button.append(isControl?'邻车对照':e.kind==='motion'?'横移靠线':'灯光与横移');
+  button.onclick=()=>selectEvent(e,isControl,button);
+ }
+ const hasClip=!!$('events').firstChild;
+ $('empty').hidden=hasClip;$('review').hidden=!hasClip;
+ controls(false);
+ if(!hasClip){v.removeAttribute('src');v.load();return}
+ v.src=t.video;
+ $('events').firstChild.click();
+}
+function selectEvent(e,sample,b){
+ v.pause();eventData=e;control=sample;
+ activate($('events'),b);
+ const points=[e.start,e.time,e.watch,...(e.flashes||[]),e.reference,e.end].filter(finite);
+ start=Math.max(0,Math.min(...points));end=Math.min(trip.duration,Math.max(...points));
+ slider.min=start;slider.max=end;
+ $('window').textContent=clock(start,1)+' – '+clock(end,1);
+ $('title').textContent=sample?'邻车对照':e.kind==='motion'?'横移靠线':'灯光与横移';
+ $('triggerLegend').hidden=sample;
+ $('decision').textContent=sample?'这段轨迹一度靠近界线，尚未满足入选条件。':e.kind==='motion'?'车框中心靠近界线，入选时未获得稳定的重复灯光证据。':'同一轨迹上发现间隔重复的琥珀光，且车辆向界线靠近。';
+ if(!sample)$('decision').textContent+=e.context==='lead'?' 画面中另有疑似更近的前车，需同时看前方车流。':' 无法确认中间是否还有更近的前车。';
+ if(!sample&&finite(e.reference)&&e.reference>=e.time){
+  $('decision').textContent+=' 入选比已见跨线的参考帧早 '+(e.reference-e.time).toFixed(2)+' 秒。';
+ }
+ $('note').hidden=!e.note;$('note').textContent=e.note?'离线注记 · '+e.note:'';
+ $('cues').replaceChildren();
+ const marks=(e.flashes||[]).map((t,i)=>[t,'光斑 '+(i+1),'amber']);
+ if(finite(e.watch))marks.push([e.watch,'首次关注','mint']);
+ marks.push([e.time,sample?'对照时刻':'入选复核','blue']);
+ if(finite(e.reference))marks.push([e.reference,'已见跨线','']);
+ for(const [t,name,style] of marks.sort((a,b)=>a[0]-b[0])){
+  const button=add($('cues'),'button',name);button.className=style;button.at=t;
+  add(button,'time',clock(t,2));button.onclick=()=>seek(t);
+ }
+ seek(e.time);
+}
+function seek(t){
+ v.pause();desired=Math.max(start,Math.min(end,t));
+ if(v.readyState>=1)v.currentTime=desired+.001;
+ update(desired);
+}
+function update(t){
+ slider.value=t;slider.setAttribute('aria-valuetext',clock(t,2));
+ $('clock').textContent=clock(t,2)+' / '+clock(end,2);
+ for(const b of $('cues').children)b.setAttribute('aria-current',Math.abs(t-b.at)<.03);
+ draw(t);
+}
+function draw(t){
+ if(!eventData||!plot.clientWidth)return;
+ const samples=eventData.samples||[],w=plot.clientWidth,h=plot.clientHeight,k=Math.min(2,devicePixelRatio||1);
+ if(plot.width!==Math.round(w*k)||plot.height!==Math.round(h*k)){
+  plot.width=Math.round(w*k);plot.height=Math.round(h*k);
+ }
+ const c=plot.getContext('2d');c.setTransform(k,0,0,k,0,0);c.clearRect(0,0,w,h);
+ const valid=r=>finite(r[5])&&finite(r[6])&&r[0]>=start&&r[0]<=end;
+ const gaps=samples.filter(valid).map(r=>r[6]);
+ const low=Math.floor(2*Math.min(0,...gaps))/2,high=Math.ceil(2*Math.max(.5,...gaps))/2;
+ const x=s=>36+(w-62)*(s-start)/Math.max(end-start,.001),y=g=>11+(h-37)*(high-g)/(high-low);
+ c.font='11px Consolas, monospace';c.textAlign='right';
+ const levels=[low,high];if(low<0&&high>0)levels.push(0);
+ for(const a of levels){
+  c.fillStyle='#a2b7c5';c.fillText(a.toFixed(1),30,y(a)+4);
+  c.fillStyle=a===0?'#8196a2':'#304551';c.fillRect(36,y(a),w-62,1);
+ }
+ c.textAlign='center';const ticks=w<360?2:4;
+ for(let i=0;i<=ticks;i++){
+  const s=start+i*(end-start)/ticks;c.fillStyle='#a2b7c5';c.fillText(clock(s),x(s),h-5);
+ }
+ function marker(s,col){
+  if(!finite(s)||s<start||s>end)return;
+  c.strokeStyle=col;c.beginPath();c.moveTo(x(s),7);c.lineTo(x(s),h-23);c.stroke();
+ }
+ c.lineWidth=1.3;c.setLineDash([4,4]);
+ for(const s of eventData.flashes||[])marker(s,'#ffc27c');
+ if(!control)marker(eventData.time,'#9ccafa');
+ c.setLineDash([]);c.strokeStyle='#66e5c6';c.lineWidth=2;
+ c.beginPath();let last=null;
+ for(const r of samples){
+  if(!valid(r)){last=null;continue}
+  if(last===null||r[0]-last>.75)c.moveTo(x(r[0]),y(r[6]));
+  else c.lineTo(x(r[0]),y(r[6]));
+  last=r[0];
+ }
+ c.stroke();c.fillStyle='#66e5c6';
+ for(const r of samples)if(valid(r)){
+  c.beginPath();c.arc(x(r[0]),y(r[6]),2.4,0,Math.PI*2);c.fill();
+ }
+ c.lineWidth=1;marker(t,'#f5f8ff');
+ if(!gaps.length){c.fillStyle='#cfe1ed';c.fillText('未取得有效车道线',w/2,h/2)}
+}
+function tick(){
+ if(!eventData||v.paused)return;
+ if(v.currentTime>=end){seek(end);return}
+ update(v.currentTime);anim=requestAnimationFrame(tick);
+}
+function play(){
+ if(v.currentTime>=end-.015)seek(start);
+ v.play().catch(()=>{if(v.error)$('error').hidden=false});
+}
+v.onloadedmetadata=()=>{if(eventData){controls(true);v.playbackRate=Number($('rate').value);seek(desired)}};
+v.onplay=()=>{$('play').textContent='暂停';cancelAnimationFrame(anim);tick()};
+v.onpause=()=>{$('play').textContent='播放';cancelAnimationFrame(anim);if(eventData)update(v.currentTime)};
+v.onseeked=()=>{if(eventData)update(v.currentTime)};
+v.onerror=()=>{if(eventData){$('error').hidden=false;controls(false)}};
+$('play').onclick=()=>v.paused?play():v.pause();
+$('replay').onclick=()=>{seek(start);play()};
+$('rate').onchange=()=>v.playbackRate=Number($('rate').value);
+slider.oninput=()=>seek(Number(slider.value));
+plot.onclick=e=>seek(start+(e.offsetX-36)/(plot.clientWidth-62)*(end-start));
+plot.onkeydown=e=>{
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+  e.preventDefault();seek(v.currentTime+(e.key==='ArrowLeft'?-.5:.5));
+ }
+};
+window.addEventListener('resize',()=>draw(v.readyState?v.currentTime:desired));
+for(const t of D.trips){
+ const b=add($('trips'),'button',label(t.session));
+ add(b,'span',t.events.length+' 个候选');
+ b.onclick=()=>selectTrip(t,b);
+}
+const first=Math.max(0,D.trips.findIndex(t=>t.events.length));
+if(D.trips.length)$('trips').children[first].click();
+else{$('empty').hidden=false;$('empty').textContent='没有可复核的行程。'}
+</script>
+</html>
