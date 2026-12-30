@@ -293,6 +293,7 @@ def main():
     parser=argparse.ArgumentParser(description='基于已有 Daily 结果，离线观察右前方并入线索')
     parser.add_argument('--since',default='20261229')
     parser.add_argument('--open',action='store_true')
+    parser.add_argument('--interaction',action='store_true',help='补齐局部原帧，生成多车交互预测对照')
     args=parser.parse_args()
     if not re.fullmatch('[0-9]{8}',args.since):
         parser.error('日期格式应为 YYYYMMDD')
@@ -304,7 +305,15 @@ def main():
             trips.append(review(p))
     if not trips:
         raise SystemExit('找不到已完成且保留原片的 Daily 记录。')
-    raw=json.dumps(dict(trips=trips),separators=(',',':'),ensure_ascii=False,allow_nan=False)
+    lab=None
+    issue=None
+    if args.interaction:
+        try:
+            from interaction_report import publish
+            lab=publish(trips)
+        except (RuntimeError,ValueError,ImportError,OSError) as exc:
+            issue=exc
+    raw=json.dumps(dict(trips=trips,interaction=bool(lab)),separators=(',',':'),ensure_ascii=False,allow_nan=False)
     html=(ROOT/'merge_watch.html').read_text(encoding='utf8')
     if html.count('/*REPORT*/null')!=1:
         raise ValueError('模板缺少数据入口')
@@ -313,7 +322,9 @@ def main():
     atomic(page,html.replace('/*REPORT*/null',raw.replace('<','\\u003c')))
     print('并线观察报告',page)
     if args.open:
-        webbrowser.open(page.as_uri())
+        webbrowser.open((lab or page).as_uri())
+    if issue:
+        raise SystemExit(f'基础并线观察已保留。多车交互未完成，原因是 {issue}')
 
 
 if __name__=='__main__':

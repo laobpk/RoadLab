@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self' file:; connect-src 'none'">
+<title>RoadLab · 多车交互预测</title>
+<style>
+*{box-sizing:border-box} :root{color-scheme:dark;--bg:#09141b;--panel:#101f29;--edge:#273b47;--dim:#a6b8c4;--text:#eff6fc;--a:#68ebce;--b:#ffc16e;--grey:#99a8b6}
+body{margin:0;background:var(--bg);font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;color:var(--text);font-variant-numeric:tabular-nums}
+main{max-width:1510px;margin:auto;padding:16px clamp(14px,3vw,48px) 28px}h1,h2,p,figure{margin:0}h1{font-size:19px}h2{font-size:16px}button,select,a{color:inherit;font:inherit;border:1px solid #324856;background:#142733;cursor:pointer;border-radius:8px;padding:7px 13px;white-space:nowrap;text-decoration:none}button:hover,select:hover,a:hover{border-color:var(--a)}button:disabled{opacity:.4;cursor:auto}button[aria-pressed=true],button[aria-current=true]{border-color:#52b5a4;color:var(--a);background:#123b3b}
+a{font-size:13px;color:var(--dim)}.line,.strip,.tools,.route,header{display:flex;align-items:center;gap:10px}.line,header{justify-content:space-between;flex-wrap:wrap}
+header{padding-bottom:14px;border-bottom:1px solid var(--edge);margin-bottom:14px}
+.logo{color:var(--a);font-weight:700;font-size:22px;margin-right:16px;letter-spacing:-.7px}
+small,.hint,.caption,footer{font-size:12px;color:var(--dim)}
+small{display:block}.strip{gap:6px;overflow-x:auto;scrollbar-width:thin}.caseRow{margin:10px 0 14px}
+.caseRow button{flex:auto;text-align:left;min-width:122px;padding:8px 12px;font-size:14px}
+.caseRow small{font-size:11px;color:#b2c8d5}
+time,.mono{font-family:Consolas,monospace}time{font-size:15px;letter-spacing:.2px;font-weight:bold;margin-right:9px}
+.teal{color:var(--a)}.amber{color:var(--b)}
+#groups button{padding:6px 14px;font-size:13px}
+.layout{display:grid;gap:14px;grid-template-columns:minmax(0,1.76fr) minmax(355px,1fr)}
+figure,aside,section{border:1px solid var(--edge);background:var(--panel);border-radius:14px;overflow:hidden;min-width:0}
+figcaption,.tools{padding:11px 15px}.tools{justify-content:space-between;flex-wrap:wrap}
+#show{background:var(--a);color:#0c2928;border-color:var(--a);font-weight:700}
+#stage{position:relative;aspect-ratio:16/9;background:#060d13}
+video,#view{position:absolute;width:100%;height:100%;inset:0;object-fit:contain}
+#view{background:#050a0d;pointer-events:none}
+#msg{position:absolute;inset:0;display:grid;place-items:center;background:#09141bf2;color:var(--dim);text-align:center;padding:10px}
+aside{display:flex;flex-direction:column;padding:18px 20px}
+#badge{color:var(--a);font-weight:bold;letter-spacing:1px;font-size:12px}
+#answer{font-size:clamp(21px,1.7vw,29px);margin:8px 0 5px;line-height:1.36}
+#why{color:#c1d2dd;font-size:13px;min-height:42px}
+.route{background:#0a1720;padding:14px 9px;border-radius:10px;gap:6px;justify-content:space-evenly;margin:15px 0}
+.route span{font-size:12px;color:#7492a3}.car{font-size:14px;display:flex;flex-direction:column;text-align:center;align-items:center;gap:5px}
+.car svg{display:block;width:61px;height:27px}.route.unknown{color:var(--dim);font-size:13px;min-height:80px}
+#evidence{padding:11px 0;border-top:1px solid var(--edge)}
+#evidence p{display:flex;gap:10px;justify-content:space-between;color:var(--dim);font-size:13px;line-height:2.1}
+#evidence b{color:#dbe6f0;font-weight:500;text-align:right}
+#status{margin-top:auto;border:1px solid #34495c;border-radius:9px;padding:10px 12px;background:#142936;line-height:1.65;color:#d7e5f0;font-size:13px}
+#status b{display:block;color:#abd4ff}
+section{margin-top:14px;padding:13px 18px}#steps{display:flex;gap:5px;margin:11px 0 9px}
+#steps button{position:relative;border:1px solid transparent;background:#192e3a;flex:1;padding:8px 0 10px;min-width:0;overflow:hidden;font:13px Consolas,monospace}
+#steps button::after{position:absolute;content:"";bottom:0;left:0;right:0;background:var(--band);height:5px}
+#steps button:hover,#steps button[aria-current=true]{border-color:var(--band);color:white;background:#315264}
+#steps button[aria-current=true]{box-shadow:inset 0 0 0 1px var(--band)}
+#timeline .strip button{padding:4px 11px;font-size:12px}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:12px 0 10px}
+.stats div{padding:7px 14px;background:#0a1821;border-radius:8px}
+.stats b{display:block;font-size:20px}.caption{line-height:1.7}footer{margin-top:16px;line-height:1.8}
+[hidden]{display:none!important}
+@media(max-width:1050px){.layout{grid-template-columns:1fr}#why{min-height:0}aside{padding:14px}.stats{grid-template-columns:repeat(3,1fr)}#steps button{font-size:11px}}
+@media(max-width:640px){.logo{font-size:18px;margin-right:8px}h1{font-size:16px}a,button{font-size:12px;padding:6px 9px}#groups button{padding:6px 9px}#steps{overflow-x:auto;padding-bottom:5px}#steps button{min-width:54px}section{padding:12px}#evidence p{font-size:12px}.stats{grid-template-columns:repeat(2,1fr)}#stage{min-height:0}.tools{padding:10px}figcaption{padding:9px 12px}}
+</style>
+<main>
+<header>
+<h1><span class="logo">RoadLab</span>多车交互预测</h1>
+<div class="strip"><small>原片回放 · 只读分析</small><a href="index.html">右侧并线观察 ↗</a></div>
+</header>
+<div class="line">
+ <div class="strip" id="groups"><button id="selected">入选片段</button><button id="first">首次靠近</button></div>
+ <small id="scope"></small>
+</div>
+<nav class="strip caseRow" id="cases" aria-label="选择时刻"></nav>
+<div id="empty" hidden>本次没有符合观察条件的目标。</div>
+<div id="experiment">
+<div class="layout">
+ <figure>
+  <figcaption class="line"><b id="frameTitle"></b><span class="hint"><span class="amber">□ 右车</span>　<span class="teal">□ 原前车</span>　<span id="key">线迹为过去的观测</span></span></figcaption>
+  <div id="stage"><video muted playsinline preload="auto" id="video" aria-hidden="true"></video><canvas id="view" width="1280" height="720" aria-label="时间戳已对齐的录像帧和检测框"></canvas><div id="msg">读取原片</div></div>
+  <div class="tools">
+   <div class="strip"><button id="one">预测 1 秒后</button><button id="two">预测 2 秒后</button></div>
+   <button id="show">核对后帧 →</button>
+  </div>
+ </figure>
+ <aside>
+  <div class="line"><div id="badge">如果右车继续并入</div><small id="stamp"></small></div>
+  <h2 id="answer"></h2>
+  <p id="why"></p>
+  <div class="route" id="order"></div>
+  <div id="evidence"></div>
+  <div id="status" aria-live="polite"></div>
+ </aside>
+</div>
+<section id="timeline">
+ <div class="line">
+  <h2>前后顺序的变化</h2>
+  <div class="strip"><button id="back" aria-label="上一步">←</button><button id="auto">逐步回看</button><button id="next" aria-label="下一步">→</button></div>
+ </div>
+ <div id="steps" aria-label="选择预测时刻"></div>
+ <div class="line"><span class="hint"><span class="amber">━ 右车在中间</span>　<span style="color:#a2b6c8">━ 暂不判断</span>　<span class="teal">━ 右车在更前方</span></span><small id="flow"></small></div>
+</section>
+<section>
+ <div class="line"><h2 id="scoreTitle"></h2><small>横向误差按 640 × 360 画面中的右车框中心计算，越小越好</small></div>
+ <div id="scores" class="stats"></div>
+ <p class="caption" id="rates"></p>
+</section>
+<footer>仅根据冻结时刻及之前的画面，按车框大小、底边位置和短期运动估计相对顺序。示意图不表示真实车距。后帧使用同一模型的检测结果独立关联，可能存在遮挡、漏检或跟错车。顺序相符不能证明右车最终并入。<br>样本来自已参与开发的录像。未模拟在线运算延时，结果仅用于离线复核。</footer>
+</div>
+</main>
+<script>
+const D=/*REPORT*/null;
+const $=id=>document.getElementById(id);
+const txt=(id,t)=>$(id).textContent=t;
+const video=$('video'),g=$('view').getContext('2d');
+const colors={target:'#ffc16e',lead:'#68ebce',unknown:'#9cadbb'};
+const orderColor={between:colors.target,beyond:colors.lead,unknown:colors.unknown};
+const label={between:'右车可能排在两车之间',beyond:'右车可能排到前车前方',unknown:'暂时无法判定落位'};
+const name={joint:'灯光与横移',motion:'横移靠线',approach:'首次靠近'};
+function clock(t,detail=false){
+ const ms=Math.round(t*1000),m=Math.floor(ms/60000),s=Math.floor(ms/1000)%60;
+ return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')+(detail?'.'+String(ms%1000).padStart(3,'0'):'');
+}
+function element(parent,tag,value){const el=document.createElement(tag);el.textContent=value;parent.append(el);return el}
+const all=D.trips.flatMap(trip=>trip.cases.map(c=>({...c,trip})));
+let group=D.metrics.selected[0].count?'selected':'first',list=[],current,step,h=0,revealed=false,timer=0;
+let wanted=-1,shown=-1,source='',runId=0;
+const frozen=document.createElement('canvas');frozen.width=1280;frozen.height=720;
+function message(s){txt('msg',s);$('msg').hidden=false}
+function mark(box,color,legend,dash=false){
+ if(!box)return;
+ const [a,b,c,d]=box;
+ g.strokeStyle=color;g.lineWidth=dash?1.4:1.2;g.setLineDash(dash?[4,3]:[]);g.strokeRect(a,b,c-a,d-b);g.setLineDash([]);
+ if(!legend)return;
+ const x=Math.max(0,Math.min(608,(a+c)/2-15)),y=Math.max(0,b-18);
+ g.fillStyle='#06121eea';g.fillRect(x,y,31,15);g.fillStyle=color;g.font='bold 10px "Microsoft YaHei"';g.fillText(legend,x+5,y+11);
+}
+function draw(){
+ if(shown!==wanted||!current)return;
+ const state=current.steps[step],next=state.forecasts[h],observed=current.checks[step][h];
+ g.setTransform(1,0,0,1,0,0);g.drawImage(frozen,0,0);g.scale(2,2);
+ for(const who of ['lead','target']){
+  const color=colors[who];
+  if(!revealed){
+   g.lineWidth=1.6;g.strokeStyle=color;g.beginPath();
+   for(const [,x,,r,b] of state[who+'Trail'])g.lineTo((x+r)/2,b);
+   g.stroke();
+  }else mark(next[who],color,'',true);
+  mark((revealed?observed:state)[who],color,who==='target'?'右车':'前车');
+ }
+ $('msg').hidden=true;
+}
+function match(){
+ if(!current||wanted<0||video.readyState<1||video.seeking)return;
+ if(shown===wanted){draw();return}
+ if(Math.abs(video.currentTime-wanted)>.002)video.currentTime=wanted+.001;
+}
+function decoded(_,m){
+ video.requestVideoFrameCallback(decoded);
+ if(!current||Math.abs(wanted-m.mediaTime)>.002||video.currentSrc!==source)return;
+ frozen.getContext('2d').drawImage(video,0,0,1280,720);
+ shown=wanted;draw();
+}
+if(video.requestVideoFrameCallback)video.requestVideoFrameCallback(decoded);
+video.onloadedmetadata=video.onseeked=match;
+video.onerror=()=>message('本机原片不可用，请检查录像路径。');
+function frame(t,available){
+ const id=++runId;
+ if(!available){wanted=-1;message('该时刻没有可对齐的原帧');return}
+ if(!video.requestVideoFrameCallback){message('请用新版 Chrome 或 Edge 核对原始时间戳');return}
+ const src=new URL(current.trip.video,location.href).href;
+ wanted=t;
+ if(source!==src){source=src;shown=-1;video.src=src}
+ if(wanted!==shown)message('正在核对帧时间…');
+ match();
+ setTimeout(()=>{if(id===runId&&shown!==wanted&&!video.error)message('时间戳不匹配，已隐藏画面和标记。')},2600);
+}
+function order(slot){
+ const row=$('order');row.replaceChildren();row.classList.toggle('unknown',slot==='unknown');
+ if(slot==='unknown'){row.textContent='前后关系不足以支持排序';return}
+ const units=[['本车','#c1dafe'],['右车',colors.target],['原前车',colors.lead]];
+ for(const i of (slot==='between'?[0,1,2]:[0,2,1])){
+  if(i)element(row,'span','→');
+  const unit=element(row,'div','');unit.className='car';unit.style.color=units[i][1];
+  unit.innerHTML='<svg viewBox="0 0 65 30" fill="none" aria-hidden="true"><path d="M3 10L14 8 22 3H42L52 10 60 12Q64 13 63 22H2Z" stroke="currentColor" stroke-width="1.5" fill="currentColor" fill-opacity=".17"/><path d="M15 10H48L41 5H23Z" fill="currentColor" opacity=".8"/><path d="M32 4V11" stroke="#0a1720" stroke-width="2"/><g stroke="currentColor" stroke-width="2" fill="#0a1720"><circle cx="14" cy="22" r="5"/><circle cx="52" cy="22" r="5"/></g></svg>';
+  element(unit,'b',units[i][0]);
+ }
+}
+function evidence(key,value){
+ const p=element($('evidence'),'p','');element(p,'span',key);element(p,'b',value);
+}
+function scores(){
+ const v=D.metrics[group][h],n=x=>x==null?'—':x.toFixed(2)+' px';
+ txt('scoreTitle',(group==='first'?'首次靠近':'入选片段')+' · '+(h+1)+' 秒后对照');
+ $('scores').replaceChildren();
+ for(const [a,b] of [['可比较横向误差',v.paired+' / '+v.count],['保持原位',n(v.hold)],['匀速直推',n(v.linear)],['考虑透视与速度衰减',n(v.error)],['顺序相符 / 可核对',v.same+' / '+v.compared]]){
+  const item=element($('scores'),'div','');element(item,'small',a);element(item,'b',b);
+ }
+ txt('rates','共 '+v.count+' 个时刻，给出顺序预测 '+v.inferred+' 个。'+(v.count-v.inferred)+' 个保留未知，另有 '+(v.inferred-v.compared)+' 个在后帧无法核对。三种横向误差在相同样本上取平均。入选片段与首次靠近部分重合。');
+}
+function activate(id,on){$(id).setAttribute('aria-pressed',on)}
+function render(){
+ const p=current.steps[step],f=p.forecasts[h],actual=current.checks[step][h];
+ const t=revealed?actual.time:p.time;
+ txt('frameTitle',(revealed?'后帧核对  ':'冻结原帧  ')+clock(t,true));
+ txt('key',revealed?'实线为后帧检测 · 虚线为预测':'线迹为过去的观测');
+ txt('stamp',clock(p.time,true)+'  + '+(h+1)+' s');
+ txt('answer',label[f.slot]);
+ txt('why',p.reason|| (f.slot==='unknown'?'向前推算后，两车的相对位置不够稳定。':f.slot==='between'?'右车的框更宽，底边也更低。若两车保持目前趋势，右车更可能进入本车与原前车之间。':'原前车的框更宽，底边也更低。若两车保持目前趋势，原前车仍可能位于本车与右车之间。'));
+ order(f.slot);
+ if(f.slot==='unknown'&&f.hint!=='unknown'){
+  txt('order',f.hint==='beyond'?'运动趋势提示 · 右车可能移至前车前方，暂不定序':'运动趋势提示 · 右车可能移到两车之间，暂不定序');
+ }
+ $('evidence').replaceChildren();
+ evidence('共同跟踪',p.support+' 帧');
+ if(p.target&&p.lead){
+  evidence('框宽 · 右车 / 原前车',Math.round(p.target[2]-p.target[0])+' / '+Math.round(p.lead[2]-p.lead[0])+' px');
+  const diff=p.target[3]-p.lead[3];
+  evidence('右车框底相对前车', (diff>0?'低 ':'高 ')+Math.abs(diff).toFixed(1)+' px');
+ }
+ const gap=f.gap;
+ evidence('预测右车中心与当前界线',gap==null?'无法估计':(gap>=0?'线外 ':'线内 ')+Math.abs(gap).toFixed(2)+' 个车宽');
+ const summary=$('status');summary.replaceChildren();
+ if(revealed){
+  const why=[actual.targetReason?'右车 · '+actual.targetReason:'',actual.leadReason?'前车 · '+actual.leadReason:''].filter(Boolean);
+  element(summary,'b',actual.compared?(actual.same?'前后顺序与后帧相符':'前后顺序与后帧不符'):'前后顺序无法核对');
+  summary.append(why.join('，')||(f.slot==='unknown'?'预测时证据不足，本次未给出顺序。':actual.order==='unknown'?'后帧的两车框不足以区分前后。':'两车都能在后帧中继续关联。'));
+  if(actual.error!=null)summary.append(' 右车横向误差 '+actual.error.toFixed(1)+' px，匀速直推 '+actual.linear.toFixed(1)+' px。');
+ }else{
+  element(summary,'b','后续画面已隐藏');
+  summary.append('判断的是并入后的相对顺序。右车是否真的并入，仍要看后续运动。');
+ }
+ txt('show',revealed?'← 回到预测帧':'核对 '+(h+1)+' 秒后 →');
+ activate('one',h===0);activate('two',h===1);
+ $('back').disabled=step===0;$('next').disabled=step+1===current.steps.length;
+ const groupButtons=[...$('steps').children];
+ for(const [j,b] of groupButtons.entries()){
+  b.style.setProperty('--band',orderColor[current.steps[j].forecasts[h].slot]);
+  b.setAttribute('aria-current',step===j);
+ }
+ if(groupButtons[step]){
+  const row=$('steps'),cell=groupButtons[step];
+  if(row.scrollWidth>row.clientWidth)row.scrollLeft+=cell.getBoundingClientRect().left-row.getBoundingClientRect().left-(row.clientWidth-cell.clientWidth)/2;
+ }
+ scores();frame(t,!revealed||actual.available);
+}
+function stop(){clearInterval(timer);timer=0;txt('auto','逐步回看')}
+function jump(i){step=i;revealed=false;render()}
+function selectCase(item){
+ stop();current=item;
+ for(const [i,b] of [...$('cases').children].entries())b.setAttribute('aria-current',item===list[i]);
+ const tab=$('cases').querySelector('[aria-current=true]'),bar=$('cases');
+ if(tab&&bar.scrollWidth>bar.clientWidth)bar.scrollLeft+=tab.getBoundingClientRect().left-bar.getBoundingClientRect().left-(bar.clientWidth-tab.clientWidth)/2;
+ $('steps').replaceChildren();
+ const explore=group==='selected'&&item.steps.length>1;
+ $('timeline').hidden=!explore;
+ if(explore){
+  txt('flow',item.connected?'两辆车均可从首帧关联至入选帧 · 点时间切换':'跨时段身份未能确认，逐帧独立查看');
+  for(const [i,p] of item.steps.entries()){
+   const b=element($('steps'),'button',clock(p.time,true).slice(0,-2));
+   b.onclick=()=>{stop();jump(i)};
+  }
+ }
+ jump(item.steps.length-1);
+}
+function selectGroup(k){
+ stop();group=k;list=all.filter(c=>k==='selected'?c.mode!=='approach':c.early);
+ for(const key of ['first','selected'])activate(key,key===k);
+ $('cases').replaceChildren();$('empty').hidden=!!list.length;$('experiment').hidden=!list.length;
+ txt('scope',k==='selected'?'靠近时刻与入选时刻可分步比较':'每段符合条件的轨迹只取首次靠近的一帧');
+ for(const c of list){
+  const b=element($('cases'),'button',''),s=c.trip.session;
+  element(b,'small',s.slice(4,6)+'/'+s.slice(6,8)+'　'+s.slice(9,11)+':'+s.slice(11,13)+' 出发');
+  element(b,'time',clock(c.time));b.append(name[c.mode]);
+  b.onclick=()=>selectCase(c);
+ }
+ if(list.length)selectCase(list.find(c=>c.reversal)||list[0]);
+}
+for(const id of ['first','selected']){
+ $(id).append(' · '+D.metrics[id][0].count);
+ $(id).onclick=()=>selectGroup(id);
+}
+$('back').onclick=()=>{stop();if(step>0)jump(step-1)};
+$('next').onclick=()=>{stop();if(step+1<current.steps.length)jump(step+1)};
+$('auto').onclick=()=>{
+ if(timer){stop();return}
+ jump(0);txt('auto','暂停');
+ timer=setInterval(()=>{
+  if(shown!==wanted){if(!$('msg').hidden&&$('msg').textContent!=='正在核对帧时间…')stop();return}
+  if(step+1<current.steps.length)jump(step+1);
+  if(step+1===current.steps.length)stop();
+ },570);
+};
+$('show').onclick=()=>{stop();revealed=!revealed;render()};
+for(const [i,id] of ['one','two'].entries())$(id).onclick=()=>{stop();h=i;render()};
+selectGroup(group);
+</script>
+</html>

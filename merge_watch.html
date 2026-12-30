@@ -55,7 +55,7 @@ footer{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
 @media(max-width:560px){#metrics{grid-template-columns:repeat(3,1fr)}#metrics div:first-child{grid-column:span 2}#trips button{padding:6px 8px}h1{font-size:15px}header{gap:4px}main{padding-top:12px}.controls button,.controls select{padding:6px 9px}#clock{margin:0;width:100%}}
 </style>
 <main>
-<header><h1><span>RoadLab</span>右侧并线观察</h1><small>离线回放 · 仅供复核</small></header>
+<header><h1><span>RoadLab</span>右侧并线观察</h1><a id="lab" hidden class="mint" href="interaction.html">多车交互预测 ↗</a><small>离线回放 · 仅供复核</small></header>
 <nav id="trips" aria-label="选择行程"></nav>
 <div id="metrics"></div>
 <p id="summary" aria-live="polite"></p>
@@ -89,6 +89,7 @@ footer{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
 </main>
 <script>
 const D=/*REPORT*/null;
+document.getElementById('lab').hidden=!D.interaction;
 const $=id=>document.getElementById(id),v=$('video'),plot=$('plot'),slider=$('scrub');
 const finite=Number.isFinite;
 function clock(s,d=0){
