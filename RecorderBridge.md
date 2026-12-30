@@ -7,9 +7,9 @@
 | 手机上的相机、GPS、IMU、蓝牙、时间戳和导出 | [ADAS Recorder](https://github.com/laobpk/adas_recorder) 的 Android 工程 | 一次行程一个目录或 ZIP |
 | 仿真、智驾、驾驶风格、实录分析 | RoadLab | 只读行程，输出放在 `build/` |
 | 真实录像和轨迹 | 两个 Git 仓库外的私人目录 | 保留原文件，按行程 ID 归档，另行备份 |
-| 历史视觉模型和报告 | [本机配置](RecorderPaths.md)中的 `replay`、`reports` | 保留已验证的版本，需要时独立迁移 |
+| 历史视觉模型和报告 | [本机配置](RecorderPaths.md)中的 `replay`、`reports` | 本机已将所用文件冻结到 `private/runtime`，可独立校验 |
 
-两个项目各自提交和发布。避免在旧副本上重复开发。换电脑时先恢复两个仓库和私人数据，再设置 `recorder.local.json`。可以在 VS Code 中把两个源码根目录保存为一个本机多根工作区 `RoadLab-Recorder.local.code-workspace`。该工作区及路径配置均由 Git 忽略。Git 备份只覆盖已提交的内容，视频、模型和本地配置应另存。
+两个项目各自提交和发布。换电脑时先恢复两个仓库、工作树和私人数据，再设置 `recorder.local.json`。本机的 VS Code 多根工作区 `RoadLab-Recorder.local.code-workspace` 同时打开智驾、手机采集和赛车。该工作区及路径配置均由 Git 忽略。Git 备份只覆盖已提交的内容，视频、模型和本地配置应另存。另见[多会话交接](docs/Handoff.md)。
 
 ## 平时开车
 

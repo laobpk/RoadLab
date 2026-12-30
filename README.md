@@ -1,5 +1,9 @@
 # RoadLab 1.20
 
+[当前进度](docs/Now.md) · [协作偏好](AGENT.md) · [新会话交接](docs/Handoff.md) · [实录影子驾驶](RecordedShadow.md)
+
+已有 Daily 行程时双击 `RoadLab-Watch.cmd`，逐步看右侧并入时系统为什么保持、收油或暂不判断，再揭晓随后约 6 秒的 GPS 速度。
+
 [日常行程复核](DailyCapture.md)　Z Flip5 点 START 录制，STOP 保存。手机接回电脑后双击 `RoadLab-Daily.cmd`，导入新行程，用 RTX 4070 分析并打开最近的报告。
 
 [手机采集与 OBD 复核](RecorderBridge.md) · [本机路径配置](RecorderPaths.md)　双击 `RoadLab-OBD.cmd` 选择 ADAS Recorder 导出的 ZIP。采集、数据和仿真分开管理。

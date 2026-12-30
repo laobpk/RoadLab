@@ -209,11 +209,11 @@
 
 ### 在当前 Windows 工作区复跑
 
-Python 环境需提供 OpenCV、NumPy、Pillow，系统需提供 FFmpeg、微软雅黑字体及相邻的 ADAS Recorder 源码。运行以下命令会把结果写入新的 rerun 目录，同名输出会更新。
+Python 环境需提供 OpenCV、NumPy、Pillow，系统需提供 FFmpeg、微软雅黑字体及[本机回放模块](RecorderPaths.md)。默认读取配置的 replay，也兼容显式传入含 tools/replay 的历史工程路径。结果写入 rerun 目录，同名输出会更新。
 
 ```powershell
 cd RoadLab
-python -B probe.py '../../New project 2/adas-recorder' --out rerun
+python -B -X utf8 probe.py --out rerun
 ```
 
 ## 仿真平台建议

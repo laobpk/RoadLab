@@ -6,10 +6,16 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT=Path(__file__).resolve().parent
 opt=argparse.ArgumentParser()
-opt.add_argument('recorder',type=Path,help='local adas-recorder directory')
+opt.add_argument('recorder',type=Path,nargs='?',help='optional legacy adas-recorder directory')
 opt.add_argument('--out',type=Path,default=ROOT/'out')
 args=opt.parse_args()
-lib=args.recorder.resolve()/'tools/replay'
+if args.recorder:
+    lib=args.recorder.resolve()/'tools/replay'
+else:
+    from recorder_paths import REPLAY
+    lib=REPLAY
+if not all((lib/name).is_file() for name in ('lane_relation.py','export_scene.py')):
+    opt.error('缺少场景回放模块，请核对 recorder.local.json 中的 replay 目录')
 sys.path.insert(0,str(lib))
 import lane_relation as lr
 import export_scene as es
