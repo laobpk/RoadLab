@@ -23,6 +23,8 @@ export function createKit(tune, base) {
     rearStiffness: (kit.rearStiffness ?? 50800) * (1 + .18 * r),
     dryLateralGrip: tune.mu,
     contact: Object.freeze({
+      // Dynamic tyres recompute pressure effects from this uncorrected pair.
+      stiffness: pair(kit.frontStiffness ?? 54400, kit.rearStiffness ?? 50800),
       // Pressure-only sensitivity about the fitted road load. Use static
       // axle shares, not the friction coefficient or instantaneous hop.
       rollingScale: frontShare * (1 + f)**-.35 + (1 - frontShare) * (1 + r)**-.35,

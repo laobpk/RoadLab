@@ -6,6 +6,7 @@ import {createControls, steeringProfile} from './web/race/controls.js';
 import {dialPoint} from './web/race/gmeter.js';
 import {LENGTH, sample} from './web/race/track.js';
 import {Hotlap} from './web/race/timing.js';
+import {keysFor, preset, sabineInput, wheel} from './race_test_inputs.mjs';
 
 const dt = 1 / 60;
 const straight = () => ({width: 10, heading: 0, curvature: 0, grade: 0});
@@ -129,9 +130,6 @@ test('track brakes build and release sooner, and service brakes work with ESP di
     assert.ok(Math.abs(d.bodyDistance - 30.27) < .02);
   }
 });
-
-const preset = {mode: 't300', rotation: 1080, range: 1080, curve: 1, gain: 1, steer: {dz: .012}};
-const wheel = degrees => Math.sign(degrees) * steeringProfile(preset).magnitude(Math.abs(degrees) / 540);
 
 test('stock T300 responds progressively near centre and retains the original cornering ratio', () => {
   assert.equal(wheel(1), 0);
@@ -261,14 +259,8 @@ test('racing ESC still arrests a high-speed slide through a steering reversal', 
 
 function sabine(kmh, scale, setup) {
   const car = createCar(190, kmh / 3.6, setup);
-  // Left handwheel degrees every 10 m. Only the throttle reacts to speed.
-  const angles = [0, 0, 30, 74, 96, 98, 104, 103, 86, 39, 19, 11, 12, 10];
   for (let tick = 0; tick < 600 && car.s < 312; tick++) {
-    const p = (car.s - 190) / 10, i = Math.floor(p);
-    const hand = scale * (angles[i] + (angles[i + 1] - angles[i]) * (p - i));
-    const steer = wheel(-hand);
-    const throttle = Math.min(1, Math.max(0, .275 + .65 * (kmh + 1 - car.speed * 3.6)));
-    const invalid = stepCar(car, dt, {steer, handwheelDeg: -hand, throttle}, sample);
+    const invalid = stepCar(car, dt, sabineInput(car, kmh, scale), sample);
     if (invalid) return invalid;
     const d = car.dynamics;
     if (kmh === 60) {
@@ -323,26 +315,6 @@ test('T13 rolling start gives time to react before the first steering input', ()
   const c = run(createCar(), 240, {throttle: 1, digital: true}, sample);
   assert.ok(c.s > 60 && Math.abs(c.offset) < 2);
 });
-
-// Test-only driver. At 10 Hz it chooses keys or a continuous wheel input.
-// All motion, including grade, tyre forces and the heading at the wrap,
-// must come from stepCar. No teleporting or writing back a desired pose.
-function keysFor(c, digital = true) {
-  let target = 46;
-  for (let m = 0; m <= 280; m += 7.5) {
-    const k = Math.abs(sample(c.s + m).curvature);
-    target = Math.min(target, Math.sqrt(4 / k + (digital ? 8 : 5) * Math.max(m - 15, 0)));
-  }
-  const look = Math.max(7, .8 * c.speed);
-  const a = sample(c.s + look).heading - sample(c.s).heading;
-  const turn = Math.atan2(Math.sin(a), Math.cos(a));
-  const error = c.angle + c.offset / look + c.dynamics.slipRatio + .5 * turn;
-  return {
-    digital, steer: digital ? (Math.abs(error) > .025 ? -Math.sign(error) : 0)
-      : -error * (5.46 / look + .003 * c.speed) / .62,
-    throttle: Number(c.speed < target), brake: Number(c.speed > target + 1)
-  };
-}
 
 for (const tuning of [null, {camberF:-1.5, toeR:.08, pressureF:235, tempC:12}]) {
  test('binary inputs complete the circuit and produce a replayable PB ' + (tuning?'(lab)':'(stock)'), () => {

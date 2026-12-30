@@ -270,13 +270,17 @@ function brush(tangent,stiffness,limit){
 // Simulation controller. The yaw reference is a lagged, friction-limited
 // single-track response. It knows nothing about the road, route or lane.
 // Brake pressure and torque reduction are the only actuator requests.
-function stability(c,dt,grip,normal,drive,frontStiffness,rearStiffness){
+function stability(c,dt,grip,normal,drive,frontStiffness,rearStiffness,tyres){
  const u=c.v,r=c.yawRate,beta=c.slipRatio,fast=ramp((u-6)/5);
  const race=c.raceHandling===true;
  const K=m/wb*(-x[2]/(2*frontStiffness)-x[0]/(2*rearStiffness));
- const limit=.92*grip*normal*g/max(4,u);
+ const limit=.92*grip*(tyres?.meanGrip??1)*normal*g/max(4,u);
+ // With a very hot rear axle K can become negative. Beyond critical
+ // speed the steady-state solution has the wrong sign. Bound only the
+ // controller's reference to neutral steer, never the actual yaw rate.
+ const referenceK=tyres?max(0,K):K;
  // Fade the intervention at low speed, not the expected yaw of a normal turn.
- const goal=clip(u*tan(c.steer)/(wb+K*u*u),-limit,limit)*(race?1:fast);
+ const goal=clip(u*tan(c.steer)/(wb+referenceK*u*u),-limit,limit)*(race?1:fast);
  c.yawTarget+=min(1,dt/.115)*(goal-c.yawTarget);
  const err=c.yawTarget-r;
  // Axle slip and yaw error must agree. This avoids treating the first
@@ -290,8 +294,8 @@ function stability(c,dt,grip,normal,drive,frontStiffness,rearStiffness){
  // At static load, C*tan(alpha)/Fmax = 1.3..2.1 gives ~82..97% lateral use.
  let drift=max(0,abs(beta)-.035),push=ramp((front-.050)/.070);
  if(race){
-  const frontDemand=frontStiffness*tan(front)/(grip*staticLoad[0]);
-  const rearDemand=rearStiffness*tan(rear)/(grip*staticLoad[2]);
+  const frontDemand=frontStiffness*tan(front)/(grip*(tyres?.frontGrip??1)*staticLoad[0]);
+  const rearDemand=rearStiffness*tan(rear)/(grip*(tyres?.rearGrip??1)*staticLoad[2]);
   // Ease off the outside front brake as yaw recovers. Retain the full
   // sideslip guard at 2 m/s of lateral motion, even during reversals.
   const rearSlide=ramp((rearDemand-1.3)/.8)*ramp((excess+.05)/.13);
@@ -351,7 +355,7 @@ const stopSpec=Object.freeze({dryLong:1.31155,request:15,rise:120,release:105});
 // the original 0.62 low-grip trials, including all older replay fixtures.
 const dryGrip=.96,filmLong={30:.972075,35:.932174};
 function rolling(c){
- const scale=c?.raceHandling===true?c.raceKit?.contact?.rollingScale??1:1;
+ const scale=c?.raceHandling===true?c.tyres?.rollingScale??c.raceKit?.contact?.rollingScale??1:1;
  return chassisSpec.id==='2025'?roadSpec.rollingMps2*scale:.19;
 }
 function aero(v,c){return (chassisSpec.id==='2025'?(c.dragFactor??dragPerV2)/m:.00049)*v*v}
@@ -380,7 +384,7 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
  // Express longitudinal force in lateral units for the friction ellipse.
  // Only a lab compound change scales the dry longitudinal calibration.
  // The grass and water budgets remain independent of the dry compound.
- const contact=config.contact,grip=c.friction;
+ const contact=config.contact,grip=c.friction,tyres=contact&&c.tyres;
  const compound=contact&&baseGrip===dryGrip?contact.longScale:1;
  const longScale=baseGrip/grip*compound;
  // Allow a sliding car to rotate through broadside without deleting its
@@ -402,8 +406,8 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
  c.overrunN=0;
  const drive=request*c.gear>0&&(u*c.gear>=0||!c.braking);
  // Use the same tyre stiffness for the ESC reference and the contact model.
- const {frontStiffness=54400,rearStiffness=50800}=config;
- stability(c,dt,grip,normal,drive,frontStiffness,rearStiffness);
+ const {frontStiffness=54400,rearStiffness=50800}=tyres??config;
+ stability(c,dt,grip,normal,drive,frontStiffness,rearStiffness,tyres);
  if(dct){
   c.wheelTorque=0;c.engineTorque=0;
   if(drive){
@@ -432,7 +436,7 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
   const s=base+dir*(x[i]+cgForward);
   const patch=road&&c.roadS!=null&&kind!=='flat'?deckProfile(road,s):0;
   c.wheelRoad[i]=roadProfile(s,(c.roadR??0)+dir*y[i],kind)+patch;
-  const rate=contact?tireK*contact.verticalScale[i>>1]:tireK;
+  const rate=tyres?tireK*tyres.verticalScale[i]:contact?tireK*contact.verticalScale[i>>1]:tireK;
   const tire=rate*(c.wheelRoad[i]-c.wheelHeight[i])-96*c.wheelRate[i];
   c.wheelLoad[i]=max(0,staticLoad[i]*normal+tire);
   sum+=c.wheelLoad[i];
@@ -459,19 +463,21 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
    // Compensating roll helps the loaded outer tyre laterally on asphalt.
    const roll=.6*clip(c.roll,-.12,.12);
    const gain=min(baseGrip===dryGrip?1.05:1,1-10*camber*(camber-2*roll));
-   budget*=contact.pressureGrip[i>>1]*gain;
+   budget*=(tyres?tyres.gripScale[i]:contact.pressureGrip[i>>1])*gain;
    stretch/=max(1,gain); // no straight-line bonus for roll compensation
   }
   const cs=cos(delta),sn=sin(delta),a=u-r*y[i],b=vy+x[i]*r;
   const along=a*cs+b*sn,across=b*cs-a*sn;
   const geometric=-across/max(3.5,abs(along));
-  c.slipAngle[i]=atan(geometric)*dynamic;
+  const angle=atan(geometric);
+  c.slipAngle[i]=angle*dynamic;
+  const relaxed=tyres?tyres.relax(i,dt,angle,hypot(along,across),fz/staticLoad[i],dynamic):geometric;
   // Camber thrust is assumed to have 8% of cornering stiffness. Apply it
   // inside the brush so it shares the same friction ellipse as steering.
-  const slip=camber?geometric+.08*camber:geometric;
+  const slip=camber?relaxed+.08*camber:relaxed;
   // Front drive on the 2025 car, four-wheel service braking on both.
   // The low-speed lateral approximation still uses both axles.
-  const stiffness=(i<2?frontStiffness:rearStiffness)*ratio**.80;
+  const stiffness=(tyres?tyres.stiffness[i]:i<2?frontStiffness:rearStiffness)*ratio**.80;
   const share=dct&&drive?(i<2?.5:0):weight;
   // Propulsion shares a saturated contact patch with cornering. Project
   // the combined demand onto the ellipse instead of making lateral grip
@@ -495,6 +501,11 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
   const cap=sqrt(max(0,budget*budget-(fx/stretch)**2));
   const rolling=clip(lateralRequest,-cap,cap);
   const fy=mix(rolling,brush(slip,stiffness,cap),dynamic);
+  if(tyres&&fz>0){
+   // Only actual force generates slip work. Share the existing rolling loss
+   // among loaded wheels, without introducing another longitudinal force.
+   tyres.accumulate(i,dt,along,across*dynamic,fx,fy,longBudget,dt*speed*c.rollingN*fz/sum);
+  }
   const use=budget>1?hypot(fx/stretch,fy)/budget:0;
   c.wheelGrip[i]=budget;c.wheelLongGrip[i]=longBudget;
   c.wheelDemand[i]=budget>1?hypot((thrust-brake)/stretch,mix(lateralRequest,stiffness*slip,dynamic))/budget:0;
@@ -613,6 +624,7 @@ export function advanceVehicle(c,dt,steer,gas,brake,autoCmd,wet=false,setup='roa
   const force=manualForce!=null&&release?m*(demand((j+.5)*h)+gravity+resistance):manualForce;
   plane(c,h,desired,normal,gravity,baseGrip,config,terrain,startDistance,driveLimit,road,retardN,force,wetLong);
  }
+ if(config.contact&&c.tyres)c.tyres.advance(dt,c.v,c.raceEngine.air.kpa);
  if(dct){
   const wheel=wheelRpm(c.v);
   c.rpm=max(c.launchRpm,wheel*c.transferRatio);

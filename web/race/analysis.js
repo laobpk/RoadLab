@@ -1,6 +1,6 @@
 import {LENGTH,SECTIONS,sample} from './track.js';
 import {atDistance,csv} from './timing.js';
-import {groups} from './instruments.js';
+import {groups,dynamicGroups} from './instruments.js';
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const place=s=>SECTIONS.findLastIndex(section=>section.s<=s);
@@ -53,7 +53,7 @@ const channels=[
 
 function graph({name,unit,get,range:[lo,hi],color},i,rows,reference,start,end){
  const line=path(rows,get,start,end,lo,hi);
- const base=100-100*(Math.max(0,lo)-lo)/(hi-lo);
+ const base=100-100*(clamp(0,lo,hi)-lo)/(hi-lo);
  return `<div class="ra-channel" style="--line:${color}">
   <div class="ra-read"><span>${name}</span><b data-val="${i}"></b><small>${unit}</small>
    ${reference?`<em data-ref="${i}"></em>`:''}</div>
@@ -78,7 +78,28 @@ function clipped(lap,start,end){
  return rows;
 }
 
+// A single lap can consume only a small fraction of a tyre. Share one
+// scale across all wheels and both laps for the selected distance window.
+const tyreStep={'胎面温度':5,'胎体温度':5,'热态胎压':5,'轮胎磨损':.1,'有效侧偏角':2,'抓地倍率':1};
+function tyreRange(metrics,step,current,reference){
+ let min=Infinity,max=-Infinity;
+ for(const rows of [current,reference])if(rows){
+  for(const row of rows)for(const metric of metrics){
+   const value=metric.get(row);
+   min=Math.min(min,value);max=Math.max(max,value);
+  }
+ }
+ const bound=value=>+(Math.ceil(value/step+.05)*step).toFixed(1);
+ if(metrics[0].signed){
+  const abs=bound(Math.max(Math.abs(min),Math.abs(max)));
+  return [-abs,abs];
+ }
+ const low=metrics[0].range[0]<0?-Infinity:0;
+ return [Math.max(low,-bound(-min)),bound(max)];
+}
+
 export function showAnalysis(root,hotlap,session=true){
+ const available=hotlap.setup.dynamicTyres?dynamicGroups:groups;
  const {route,xy,path:mapPath,height,slope}=terrain();
  const live=hotlap.snapshot(),last=hotlap.last,best=hotlap.best;
  const tabs=[
@@ -104,7 +125,7 @@ export function showAnalysis(root,hotlap,session=true){
    <div class="ra-panel ra-plots">
     <div class="ra-engineering" hidden>
      <select aria-label="工程遥测通道"><option>驾驶输入</option>
-      ${Object.keys(groups).map(name=>`<option>${name}</option>`).join('')}
+      ${Object.keys(available).map(name=>`<option>${name}</option>`).join('')}
      </select>
      <span></span>
     </div>
@@ -140,21 +161,34 @@ export function showAnalysis(root,hotlap,session=true){
  $('.ra-origin').setAttribute('transform',transform(route[0]));
  let lap,ref,metrics,limit,pos,focus=false,start,end;
  const engineering=$('.ra-engineering'), group=$('.ra-engineering select');
- function chooseChannels(){
+ function chooseChannels(current,previous){
   engineering.hidden=!lap?.rows[0]?.lab;
-  metrics=lap?(engineering.hidden?channels:groups[group.value]??channels):profile;
+  metrics=lap?(engineering.hidden?channels:available[group.value]??channels):profile;
   if(engineering.hidden)return;
-  $('.ra-engineering span').textContent=({
+  const note=$('.ra-engineering span');
+  note.textContent=({
    '过弯响应':'利用率取左右轮较高值，包含制动和驱动。横向向右为正，侧倾向左为正。',
    'ESP 干预':'正横摆向右。目标为控制器参考。单轮制动取最大干预请求，不含脚刹。',
    '轮胎侧偏角':'车轮指向与实际行进方向之差，向右为正。',
    '车轮转角':'包含阿克曼和单轮束角，向右为正。',
    '垂向轮荷':'轮胎受到的地面支持力，离地时为零。',
    '悬架行程':'相对静态平衡位置，压缩为正。',
-   '进气与动力':'增压为表压，动力倍率相对同转速、同负荷下的基准稳态。'
+   '进气与动力':'增压为表压，动力倍率相对同转速、同负荷下的基准稳态。',
+   '胎面温度':'轮胎接地表层的估算温度。转弯滑移和制动会使胎面升温。',
+   '胎体温度':'轮胎内部的估算温度，变化比胎面慢，影响热态胎压。',
+   '热态胎压':'各轮相对当地大气压的实时表压。设置中填写的是冷胎表压。',
+   '轮胎磨损':'从发车起累计的磨损百分比，0% 为新胎，100% 为完全磨损。',
+   '有效侧偏角':'考虑轮胎松弛后的等效角度，可与同一里程的轮胎侧偏角对照。向右为正。',
+   '抓地倍率':'温度、胎压和磨损共同作用下的峰值倍率。100% 为标称值，未计入轮荷和外倾。'
   })[group.value]??'转向向右为正。导出包含全部工程通道和发车参数。';
+  const step=tyreStep[group.value];
+  if(step){
+   const range=tyreRange(metrics,step,current,previous);
+   metrics=metrics.map(m=>({...m,range}));
+   note.textContent+='　四轮共用纵轴 '+range.join(' 至 ')+' '+metrics[0].unit;
+  }
  }
- group.onchange=()=>{chooseChannels();plots()};
+ group.onchange=plots;
  const cuts=[0,...hotlap.sectors,LENGTH];
  function move(s){
   pos=clamp(s,start,end);
@@ -190,6 +224,7 @@ export function showAnalysis(root,hotlap,session=true){
   zoom.textContent=focus?'查看全程':'放大当前路段';
   const current=lap?clipped(lap,start,end):[{...sample(start),s:start},...route.filter(p=>p.s>start&&p.s<end),{...sample(end),s:end}];
   const previous=ref?clipped(ref,start,end):null;
+  chooseChannels(current,previous);
   $('.ra-channels').innerHTML=metrics.map((m,i)=>graph(m,i,current,previous,start,end)).join('')+
     `<input class="ra-range" type="range" min="${start}" max="${end}" step="any" aria-label="查看里程点">`;
   const slider=$('.ra-range');
@@ -214,7 +249,6 @@ export function showAnalysis(root,hotlap,session=true){
  function jump(s){pos=clamp(s,0,limit);if(focus)plots();else move(pos)}
  function show(i){
   lap=tabs[i][1];ref=lap?.reference??null;
-  chooseChannels();
   limit=lap?lap.rows.reduce((n,r)=>Math.max(n,r.s),0):LENGTH;
   pos=i===1?limit:0;focus=false;
   select.replaceChildren(...SECTIONS.map((p,n)=>new Option(p.name,n)));

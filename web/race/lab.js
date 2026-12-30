@@ -49,8 +49,12 @@ export function mountLab(root, onChange) {
         <div class="lab-groups" role="group" aria-label="调校类别">
           ${groups.map(group => `<button data-group="${group}">${group}</button>`).join('')}
         </div>
+        <button id="dynamic-tyres" aria-pressed="false" aria-describedby="tyre-hint">
+          动态轮胎<span class="toggle"></span>
+        </button>
         <button id="lab-reset">全部复位</button>
       </div>
+      <p id="tyre-hint"></p>
       <div class="lab-guidance">
         <p id="lab-tip"></p>
         <div id="lab-suspension" title="按单轮簧上质量估算，忽略轮胎变形和防倾杆耦合">
@@ -63,16 +67,18 @@ export function mountLab(root, onChange) {
     </div>`;
   const toggle = find('#lab-toggle'), reset = find('#lab-reset');
   const buttons = root.querySelectorAll('[data-group]');
-  let chassis, enabled, tune, baseline;
-  toggle.onclick = () => onChange(!enabled, tune);
-  reset.onclick = () => onChange(true, baseline);
+  const tyreButton = find('#dynamic-tyres');
+  let chassis, enabled, tune, baseline, dynamic;
+  toggle.onclick = () => onChange(!enabled, tune, dynamic);
+  tyreButton.onclick = () => onChange(true, tune, !dynamic);
+  reset.onclick = () => onChange(true, baseline, dynamic);
 
   // Build the controls only once so preference updates preserve pointer capture.
   const controls = fields.map(({key, group, step}) => {
     const number = find('#lab-' + key), range = find('#lab-' + key + '-range');
     const row = number.closest('.lab-control'), restore = row.querySelector('button');
     const precision = Math.max(0, Math.ceil(-Math.log10(step)));
-    const change = value => onChange(true, normalizeTune(chassis, {...tune, [key]: value}));
+    const change = value => onChange(true, normalizeTune(chassis, {...tune, [key]: value}), dynamic);
     restore.onclick = () => change(baseline[key]);
     range.oninput = () => change(range.valueAsNumber);
     number.onchange = () => {
@@ -94,9 +100,10 @@ export function mountLab(root, onChange) {
   for (const b of buttons) b.onclick = () => select(b.dataset.group);
   select(groups[0]);
 
-  return function render(kit, active, values) {
+  return function render(kit, active, values, dynamicTyres) {
     chassis = kit;
     enabled = active;
+    dynamic = dynamicTyres;
     tune = values;
     baseline = normalizeTune(kit);
     const changed = fields.filter(({key}) => tune[key] !== baseline[key]);
@@ -109,6 +116,10 @@ export function mountLab(root, onChange) {
       groups.join(' · ');
     find('#lab-body').hidden = !active;
     if (!active) return;
+    tyreButton.setAttribute('aria-pressed', String(dynamic));
+    find('#tyre-hint').textContent = dynamic ?
+      '冷胎发车，胎温、热压和磨损随驾驶变化。过线后延续，重新发车换新胎。' :
+      '沿用固定胎压和即时侧向力。开启动态轮胎可体验暖胎过程，成绩单独记录。';
     reset.disabled = !changed.length;
     const unsprung = kit === 'track' ? trackKit.unsprung : 41;
     find('#lab-front').textContent = suspension(tune, 'F', unsprung);

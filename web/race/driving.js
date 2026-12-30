@@ -4,6 +4,7 @@ import {advanceVehicle, resetDynamics, selectChassis, vehicleSpecs} from '../dri
 import {raceSetup, trackKit} from './setup.js';
 import {createKit} from './contact.js';
 import {createEngine, updateEngine} from './powertrain.js';
+import {Tyres} from './tyres.js';
 
 const spec = vehicleSpecs['2025'];
 const lock = .62; // Front wheel radians at full input in drive_dynamics.
@@ -31,6 +32,7 @@ export function createCar(s, speed = 55 / 3.6, options) {
   });
   if (setup.tuning) {
     dynamics.raceEngine = createEngine(setup.tuning);
+    if (setup.dynamicTyres) dynamics.tyres = new Tyres(setup, kit);
     // Three.js positive roll tilts the top left. Negative camber leans in.
     dynamics.wheelTilt = kit.contact.camber.map(v => -v);
     dynamics.wheelSteer = kit.contact.toe.slice();

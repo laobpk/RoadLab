@@ -9,6 +9,7 @@ import {normalizeTune} from './tuning.js';
 import {mountLab} from './lab.js';
 import {createControls} from './controls.js';
 import {createGMeter} from './gmeter.js';
+import {createTyreDisplay} from './tyre-display.js';
 import {createRaceView} from './view.js';
 import {showAnalysis} from './analysis.js';
 
@@ -23,7 +24,7 @@ function time(seconds){
 }
 function preferences(){
  const prefs={paint:6,ghost:true,mode:'chase',quality:1,volume:55,bends:true,chassis:'stock',esp:true,
-  lab:false,tunes:{stock:normalizeTune('stock'),track:normalizeTune('track')}};
+  lab:false,dynamicTyres:true,tunes:{stock:normalizeTune('stock'),track:normalizeTune('track')}};
  try{
   const o=JSON.parse(localStorage.getItem('roadlab.racing.settings')||'{}');
   if(Number.isInteger(o.paint)&&paints[o.paint])prefs.paint=o.paint;
@@ -32,6 +33,8 @@ function preferences(){
   if(o.chassis==='track')prefs.chassis=o.chassis;
   if(o.esp===false)prefs.esp=false;
   prefs.lab=o.lab===true;
+  // Keep a pre-existing engineering session on its original PB and tyres.
+  prefs.dynamicTyres=typeof o.dynamicTyres==='boolean'?o.dynamicTyres:!prefs.lab;
   for(const kit of ['stock','track'])prefs.tunes[kit]=normalizeTune(kit,o.tunes?.[kit]);
   if(views.includes(o.mode))prefs.mode=o.mode;
   if([1,.75,.55].includes(o.quality))prefs.quality=o.quality;
@@ -55,7 +58,7 @@ function map(){
 
 export function boot(){
  const prefs=preferences(),timers=new Map(),locate=map();
- const selection=()=>raceSetup({chassis:prefs.chassis,esp:prefs.esp,
+ const selection=()=>raceSetup({chassis:prefs.chassis,esp:prefs.esp,dynamicTyres:prefs.dynamicTyres,
   tuning:prefs.lab?prefs.tunes[prefs.chassis]:null});
  function selectedTimer(){
   const setup=selection();
@@ -75,7 +78,9 @@ export function boot(){
  let screen='home',session=false,bus,startingAudio=false,lastVolume=55,noticeId;
  const controls=createControls(),view=createRaceView(el('race-canvas'));
  const meter=createGMeter(el('g-meter'));
- const renderLab=mountLab(el('lab'),(enabled,tune)=>{
+ const drawTyres=createTyreDisplay(el('tyre-display'));
+ const renderLab=mountLab(el('lab'),(enabled,tune,dynamicTyres)=>{
+  prefs.dynamicTyres=dynamicTyres;
   prefs.lab=enabled;prefs.tunes[prefs.chassis]=normalizeTune(prefs.chassis,tune);
   showSetup();save();
  });
@@ -164,7 +169,7 @@ export function boot(){
   // Changes made while paused belong to the next start. Continuing keeps
   // the current car, PB reference, ghost, and elapsed time together.
   const pending=session&&car.setup.id!==selection().id;
-  renderLab(prefs.chassis,prefs.lab,prefs.tunes[prefs.chassis]);
+  renderLab(prefs.chassis,prefs.lab,prefs.tunes[prefs.chassis],prefs.dynamicTyres);
   for(const radio of document.querySelectorAll('[name=chassis]'))radio.checked=radio.value===prefs.chassis;
   el('esp').setAttribute('aria-pressed',String(prefs.esp));
   text('esp-value',prefs.esp?'ESP ON':'ESP OFF');
@@ -234,6 +239,7 @@ export function boot(){
   el('gas').style.transform='scaleX('+car.throttle+')';
   el('brake').style.transform='scaleX('+car.brake+')';
   const d=car.dynamics,angle=d.steer*180/Math.PI;
+  drawTyres(d.tyres);
   if(d.raceEngine){
    text('boost',d.raceEngine.boostBar.toFixed(2));
    text('charge',String(Math.round(d.raceEngine.chargeC)));

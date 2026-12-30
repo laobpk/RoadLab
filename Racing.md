@@ -22,6 +22,10 @@
 
 在「驾驶设置」打开「工程调校」。可以直接用基准参数发车，先体验沿北环海拔变化的空气密度、增压响应和四轮遥测。原厂与赛道套件各记一份调校，关闭开关即可回到常规模式。每套参数、底盘和 ESP 状态单独计时。即使只改一个数，也要重新发车才会生效。
 
+打开 **动态轮胎** 后重新发车。冷胎从环境温度开始，过线继续累积胎温和磨损，暂停时冻结，按 R 换新胎重新开始。首次开启工程调校时预选动态轮胎。旧版已开启工程调校的存档保留固定胎压，需要手动打开。两套轮胎模型的成绩与幽灵分开保存。
+
+计时牌下方按车轮位置显示胎面温度和当前表压，前轮在上。蓝色表示偏冷，绿色为参考温度上下 15 °C，黄色表示偏热，红色表示高出 30 °C 以上。可用高度不足时自动隐藏，按 **T** 仍可查看四轮曲线。想比较暖胎效果，连续跑过两次 Sabine，中途别按 R，在第二圈对照首圈有效成绩，留意入弯速度和转向轨迹的差异。
+
 想排查打了方向仍转不进去，过弯后按 **T**，选「本圈」，放大对应路段。先看「车轮转角」有没有跟上输入，再看「过弯响应」的前轮利用率，最后切到「ESP 干预」看同一位置的目标和实际横摆速率。详见[工程调校与试验记录](RacingEngineering.md)。
 
 ### 四向 G 值球
@@ -45,7 +49,7 @@
 | 干地全刹纵向附着系数 | 1.31155 | 1.36 |
 | 全刹建立 / 释放速率，m/s³ | 120 / 105 | 155 / 142 |
 
-轻量轮毂通过簧下质量影响路面跟随性，比较时将整车测试质量固定在 1560 kg，滚动半径不变。制动改动影响压力响应和干地全刹抓地。未模拟轮毂转动惯量变化、胎温、磨损或制动热衰减。草地附着上限和 T300 力反馈保护保持原值。
+轻量轮毂通过簧下质量影响路面跟随性，比较时将整车测试质量固定在 1560 kg，滚动半径不变。制动改动影响压力响应和干地全刹抓地。胎温和磨损只在动态轮胎开启时生效。未模拟轮毂转动惯量变化或制动热衰减。草地基础附着上限和 T300 力反馈保护保持原值。
 
 ### 怎样比较
 
@@ -109,14 +113,14 @@ Sabine 对照从 190 m 处以 70 km/h 入弯，沿里程最多左打约 126°，
 - [车辆](web/race/driving.js) 使用 [drive_dynamics.js](web/drive_dynamics.js) 的 2025 冠军版 2.0TD、前驱、7DCT 与运动悬架。前轮转向和四轮接地力由原有求解器计算。路外降低摩擦，护栏用简化接触响应。车体、幽灵、驾驶舱和引擎声分别复用 `drive_vehicle.js`、`drive_cockpit.js`、`drive_audio.js`。
 - [计时](web/race/timing.js) 复用 `drive_shadow.js` 的 `shadowTrial` 计算同里程差异，使用独立存档结构。原主线的上坡挑战数据不会导入赛车。
 - [外设](web/race/controls.js) 复用 `drive_input.js` 与 `drive_wheel.py`。原生输出不依赖赛车代码。共享提交 `d5a07a4` 可在后续 ADAS 集成时单独挑取，按 [FFB.md](feedback/FFB.md) 接入宿主的本机路由与人工驾驶生命周期。本次未合入 ADAS。
-- 后续可在动力学接触层增加轮胎温度、磨损与组合滑移模型，在独立车辆状态上建立对手 AI。现有测试中的自动输入仅用于验证整圈可驾性。
+- [动态轮胎](web/race/tyres.js)由赛车工程模式按车创建，接触求解器按轮调用。后续可用悬架行程推算动态外倾与束角。现有自动输入用于重复试验，赛道对手 AI 仍待开发。
 
 ## 验证
 
 在本工作树根目录执行。浏览器测试依赖 Python Playwright 和本机 Edge。原生测试使用 Visual Studio C++ 及 Windows SDK。
 
 ```powershell
-node --test test_race_track.mjs test_race_driving.mjs test_race_timing.mjs test_race_contact.mjs test_race_powertrain.mjs
+node --test test_race_track.mjs test_race_driving.mjs test_race_timing.mjs test_race_contact.mjs test_race_powertrain.mjs test_race_tyres.mjs test_race_stint.mjs
 python -B -X utf8 test_drive_vehicle.py
 python -B -X utf8 test_race_ui.py
 python -B -X utf8 test_race_t300.py

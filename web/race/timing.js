@@ -4,11 +4,13 @@ import {shadowTrial} from '../drive_shadow.js';
 import {wrap} from '../drive_net.js';
 import {raceSetup} from './setup.js';
 import {fields as tuningFields} from './tuning.js';
-import {captureLab,instruments} from './instruments.js';
+import {captureLab,instruments,dynamicInstruments} from './instruments.js';
 
 const KEY='roadlab.racing.nordschleife.2025.v1';
 const FIELDS=['t','s','offset','angle','speed','rpm','gear','steer','throttle','brake'];
 const HZ=10, MAX_SECONDS=1800, MAX_RATE=110;
+const schemaOf=setup=>setup.dynamicTyres?3:setup.tuning?2:1;
+const columnsOf=schema=>schema===3?dynamicInstruments:schema===2?instruments:[];
 const round=(x,d=4)=>+x.toFixed(d);
 const fields=(p)=>FIELDS.map(k=>p[k]);
 const finite=p=>FIELDS.every(k=>Number.isFinite(p[k]))&&(!p.lab||p.lab.every(Number.isFinite));
@@ -26,7 +28,7 @@ function between(a,b,u){
  if(a.lab&&b.lab)row.lab=a.lab.map((v,i)=>v+(b.lab[i]-v)*u);
  return row;
 }
-function lookup(rows,key,value){
+function lookup(rows,key,value,interpolate=between){
  if(!Number.isFinite(value)||!rows?.length||value<rows[0][key]||value>rows.at(-1)[key])return null;
  let lo=0,hi=rows.length-1;
  while(lo<hi){
@@ -35,7 +37,7 @@ function lookup(rows,key,value){
   else hi=mid;
  }
  const a=rows[lo-1],b=rows[lo];
- return b[key]===value?b:between(a,b,(value-a[key])/(b[key]-a[key]));
+ return b[key]===value?b:interpolate(a,b,(value-a[key])/(b[key]-a[key]));
 }
 
 // A spin can cause repeat visits on an invalid lap. Use first passages on the
@@ -58,10 +60,11 @@ export function csv(lap,setup){
  const lab=lap?.rows?.[0]?.lab;
  const header=['time_s','distance_m','offset_m','heading_error_rad','speed_m_s','rpm','gear','steer','throttle','brake','speed_km_h'];
  const config=[];
- if(lab)header.push(...instruments.map(m=>m.key));
+ if(lab)header.push(...dynamicInstruments.slice(0,lab.length).map(m=>m.key));
  if(lab&&setup?.tuning){
   header.push('chassis','esp',...tuningFields.map(f=>'set_'+f.key));
   config.push(setup.chassis,Number(setup.esp),...tuningFields.map(f=>setup.tuning[f.key]));
+  if(setup.dynamicTyres){header.push('set_dynamicTyres');config.push(1)}
  }
  const lines=[header.join(',')];
  for(const p of lap?.rows??[]){
@@ -72,28 +75,44 @@ export function csv(lap,setup){
  return lines.join('\r\n')+'\r\n';
 }
 
-function encode(lap,sectors){
+function lapEncoder(schema){
  // Keep exact times at all gates. Limit precision of analog channels for storage.
- const schema=lap.rows[0].lab?2:1;
- const rows=lap.rows.map(p=>{
+ const columns=columnsOf(schema),packed=[];
+ // Schema 3 stores deltas of the rounded readings. Slowly changing tyre
+ // channels then use few digits, without accumulating quantization drift.
+ const previous=columns.map(()=>0);
+ function append(p){
   const row=[p.t,round(p.s,4),round(p.offset),round(p.angle,6),round(p.speed),
    Math.round(p.rpm),p.gear,round(p.steer),round(p.throttle),round(p.brake)];
-  if(schema===2)row.push(...p.lab.map((x,i)=>Math.round(x*instruments[i].scale)));
-  return row;
- });
- return JSON.stringify({schema,length:lap.distance,sectors,splits:lap.splits,rows});
+  for(let i=0;i<columns.length;i++){
+   const value=Math.round(p.lab[i]*columns[i].scale);
+   row.push(value-previous[i]);
+   if(schema===3)previous[i]=value;
+  }
+  packed.push(JSON.stringify(row));
+ }
+ // Spread packing over the lap at 10 Hz. The last sample is provisional
+ // until the next one arrives, since an exact timing gate can replace it.
+ function through(rows){
+  while(packed.length<rows.length)append(rows[packed.length]);
+ }
+ return {through,encode(lap,sectors){
+  through(lap.rows);
+  const meta=JSON.stringify({schema,length:lap.distance,sectors,splits:lap.splits});
+  return meta.slice(0,-1)+',"rows":['+packed.join(',')+']}';
+ }};
 }
-function decode(text,length,sectors,lab){
- if(!text||text.length>(lab?5000000:3500000))return null;
+function decode(text,length,sectors,schema){
+ if(!text||text.length>(schema>1?5000000:3500000))return null;
  let data;
  try{data=JSON.parse(text)}catch{return null}
- if(data?.schema!==(lab?2:1)||data.length!==length||JSON.stringify(data.sectors)!==JSON.stringify(sectors))return null;
+ if(data?.schema!==schema||data.length!==length||JSON.stringify(data.sectors)!==JSON.stringify(sectors))return null;
  const {splits,rows:packed}=data,gates=[...sectors,length];
  if(!Array.isArray(splits)||splits.length!==gates.length||!splits.every(t=>Number.isFinite(t)&&t>0)||
     !Array.isArray(packed)||packed.length<2||packed.length>MAX_SECONDS*HZ+gates.length+1)return null;
- const rows=[];
+ const rows=[],columns=columnsOf(schema),previous=columns.map(()=>0);
  for(const r of packed){
-  if(!Array.isArray(r)||r.length!==FIELDS.length+(lab?instruments.length:0)||!r.every(Number.isFinite))return null;
+  if(!Array.isArray(r)||r.length!==FIELDS.length+columns.length||!r.every(Number.isFinite))return null;
   const [t,s,offset,angle,speed,rpm,gear,steer,throttle,brake]=r;
   if(t>MAX_SECONDS||s>length+.0001||Math.abs(offset)>50||Math.abs(angle)>Math.PI+.001||
    speed<0||speed>MAX_RATE||rpm<0||rpm>20000||!Number.isInteger(gear)||gear<0||gear>7||
@@ -101,10 +120,17 @@ function decode(text,length,sectors,lab){
   const prev=rows.at(-1);
   if(!prev?(t!==0||s!==0):(t<=prev.t||t-prev.t>1/HZ+.001||s<prev.s||s-prev.s>MAX_RATE*(t-prev.t)+.001))return null;
   const row={t,s,offset,angle,speed,rpm,gear,steer,throttle,brake};
-  if(lab){
-   const values=r.slice(FIELDS.length);
-   if(!values.every(x=>Number.isInteger(x)&&Math.abs(x)<=1e6))return null;
-   row.lab=values.map((x,i)=>x/instruments[i].scale);
+  if(columns.length){
+   row.lab=[];
+   for(let i=0;i<columns.length;i++){
+    const raw=r[FIELDS.length+i];
+    const value=previous[i]+raw;
+    if(!Number.isInteger(raw)||Math.abs(value)>1e6)return null;
+    const reading=value/columns[i].scale;
+    if(i>=instruments.length&&(reading<columns[i].range[0]||reading>columns[i].range[1]))return null;
+    row.lab.push(reading);
+    if(schema===3)previous[i]=value;
+   }
   }
   rows.push(row);
  }
@@ -125,12 +151,17 @@ function decode(text,length,sectors,lab){
 function trial(lap){
  if(!lap)return null;
  const n=Math.ceil(lap.distance/5);
- const raw=Array.from({length:n+1},(_,i)=>atDistance(lap,i===n?lap.distance:lap.distance*i/n).speed);
+ // Valid PBs are monotone. Skip interpolation of all engineering channels
+ // for the 4,167 speed samples and each live delta lookup.
+ const probe=(a,b,u)=>({t:a.t+(b.t-a.t)*u,offset:a.offset+(b.offset-a.offset)*u,
+  speed:a.speed+(b.speed-a.speed)*u});
+ const read=s=>lookup(lap.rows,'s',s,probe);
+ const raw=Array.from({length:n+1},(_,i)=>read(i===n?lap.distance:lap.distance*i/n).speed);
  return shadowTrial({
   first:0,last:lap.distance,raw,
   at(s){
-   const p=atDistance(lap,Math.min(s,lap.distance));
-   return [p.t,p.s,p.offset,p.speed];
+   const distance=Math.min(s,lap.distance),p=read(distance);
+   return [p.t,distance,p.offset,p.speed];
   }
  },false,0);
 }
@@ -153,11 +184,20 @@ export class Hotlap{
   this.reset();
  }
  readBest(){
-  try{return decode(this.storage?.getItem(this.key),this.length,this.sectors,!!this.setup.tuning)}
+  try{
+   const raw=this.storage?.getItem(this.key);
+   // Recheck other tabs at the line without decoding an unchanged 52-channel
+   // lap on the same frame that has to deliver the next steering update.
+   if(this.saved&&raw===this.saved.raw)return this.saved.lap;
+   const lap=decode(raw,this.length,this.sectors,schemaOf(this.setup));
+   this.saved=lap?{raw,lap}:null;
+   return lap;
+  }
   catch{this.stored=false;return null}
  }
  reset(car){
   this.active=false;
+  this.encoder=null;
   this.elapsed=this.distance=0;
   this.invalid='';
   this.splits=[];
@@ -176,6 +216,7 @@ export class Hotlap{
   this.sampleIndex=1;
   this.head={...p,s:0,t:0};
   this.rows=[this.head];
+  this.encoder=this.storage?lapEncoder(schemaOf(this.setup)):null;
   this.reference=this.best;
   this.trial=trial(this.reference);
   this.measure();
@@ -198,6 +239,7 @@ export class Hotlap{
  capture(p){
   if(p.t>MAX_SECONDS)return;
   if(p.t-this.rows.at(-1).t<1e-9&&this.rows.length>1)this.rows.pop();
+  if(!this.invalid)this.encoder?.through(this.rows);
   this.rows.push(p);
  }
  advance(p){
@@ -236,7 +278,11 @@ export class Hotlap{
   const {reference,...best}=lap; // Never retain a chain of prior ghosts.
   this.best=best;
   try{
-   this.storage?.setItem(this.key,encode(best,this.sectors));
+   if(this.storage){
+    const raw=this.encoder.encode(best,this.sectors);
+    this.storage.setItem(this.key,raw);
+    this.saved={raw,lap:best};
+   }
    this.stored=!!this.storage;
   }catch{this.stored=false}
   return lap;
@@ -244,6 +290,8 @@ export class Hotlap{
  tick(dt,car,reason=''){
   const b=readCar(car),a=this.previous;
   if(!finite(b)||!Number.isFinite(dt)||dt<0){this.invalidate('采样中断');return null}
+  if(this.setup.tuning&&(b.lab?.length!==columnsOf(schemaOf(this.setup)).length||
+     a&&a.lab?.length!==b.lab.length)){this.invalidate('遥测配置不匹配');return null}
   if(!a){this.reset(car);return null}
   if(!dt)return null;
   this.previous=b;

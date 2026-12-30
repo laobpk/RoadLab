@@ -1,0 +1,53 @@
+#tyre-display {
+  left: 3vw;
+  top: calc(4vh + 187px);
+  width: 237px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  padding: 9px 11px 11px;
+  transform-origin: top left;
+  background: linear-gradient(120deg,#0d121aea,#0d121abe);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+#tyre-display .tyre-caption {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  padding-bottom: 7px;
+  border-bottom: 1px solid #ffffff30;
+  font-size: 12px;
+  color: #d4dbe6;
+}
+#tyre-display [data-wheel] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 5px;
+  border-left: 4px solid var(--heat);
+  color: #c5d0dd;
+  font-size: 13px;
+}
+#tyre-display [data-band=cold] { --heat: #7bceff }
+#tyre-display [data-band=ready] { --heat: #79efb2 }
+#tyre-display [data-band=warm] { --heat: #ffca68 }
+#tyre-display [data-band=hot] { --heat: #ff836b }
+#tyre-display .tyre-temp { color: var(--heat); font-size: 21px }
+#tyre-display .tyre-temp::after { content: '°' }
+#tyre-display .tyre-pressure { font-size: 16px; color: white }
+
+/* Reserve space for split times, the G meter and touch controls. */
+@media (max-width: 860px) {
+  #tyre-display { top: calc(4vh + 141px) }
+}
+@media (max-width: 860px), (max-height: 650px), (pointer: coarse) and (max-height: 720px) {
+  #tyre-display { transform: scale(.75) }
+}
+@media (max-width: 740px) and (orientation: portrait) {
+  #tyre-display { top: calc(4vh + 224px); transform: scale(.7) }
+}
+@media (max-height: 600px), (pointer: coarse) and (max-height: 665px),
+       (orientation: portrait) and (min-width: 416px) and (max-height: 710px) {
+  #tyre-display { display: none }
+}

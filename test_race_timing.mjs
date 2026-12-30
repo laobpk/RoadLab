@@ -4,7 +4,7 @@ import {Hotlap,atDistance,csv} from './web/race/timing.js';
 import {fields,normalizeTune} from './web/race/tuning.js';
 import {raceSetup} from './web/race/setup.js';
 import {createCar,stepCar} from './web/race/driving.js';
-import {instruments} from './web/race/instruments.js';
+import {instruments,dynamicGroups,dynamicInstruments} from './web/race/instruments.js';
 
 const storage=()=>{
  const map=new Map();
@@ -91,9 +91,71 @@ test('lab samples survive timing gates, ghost reload and CSV without leaking int
  assert.equal(first[header.indexOf('set_toeF')],'-0.08');
  assert.ok(+first[header.indexOf('fl_load_n')]>0);
  const saved=JSON.parse(db.getItem(h.key));
+ assert.equal(saved.schema,2);
+ assert.equal(saved.rows[0].length,10+28);
+ assert.equal(header.includes('fl_tread_c'),false);
  saved.rows[0].pop();
  db.setItem(h.key,JSON.stringify(saved));
  assert.equal(make(setup).best,null);
+});
+
+test('dynamic tyre samples interpolate all four corners, survive PB reload and stay out of lab1',()=>{
+ const db=storage(),setup={tuning:{},dynamicTyres:true};
+ const make=options=>new Hotlap({length:100,sectors:[13,65],storage:db,setup:options});
+ const clock=make(setup),c=createCar(-2,20,clock.setup);
+ // Known linear changes let us check sub-tick timing and units independently
+ // of thermal calibration, including a start, splits and finish inside ticks.
+ function reading(s){
+  c.s=s;
+  const all=f=>[0,1,2,3].map(f);
+  c.dynamics.tyres={
+   treadC:all(i=>20+i+s*.5),coreC:all(i=>20+i+s*.2),
+   pressureKpa:all(i=>230+i+s*.1),wear:all(i=>(s+2+i)/10000),
+   effectiveSlip:all(i=>(i-2+s*.01)*Math.PI/180),gripScale:all(i=>.9+i*.01+s*.001)
+  };
+  return c;
+ }
+ clock.reset(reading(-2));
+ clock.tick(.9,reading(16));
+ const lap=clock.tick(4.35,reading(103));
+ assert.ok(lap.pb&&clock.stored);
+ assert.ok(lap.rows.some(r=>r.s===13&&Math.abs(r.t-.65)<1e-8));
+ const reload=make(setup),legacy=make({tuning:{}});
+ assert.notEqual(legacy.key,reload.key);
+ assert.equal(legacy.best,null);
+ assert.equal(dynamicInstruments.length,52);
+ assert.equal(new Set(dynamicInstruments.map(m=>m.key)).size,52);
+ for(const s of [0,13,41.32,65,100]){
+  const sample=atDistance(reload.best,s);
+  const values=group=>dynamicGroups[group].map(m=>m.get(sample));
+  for(let i=0;i<4;i++){
+   close(values('胎面温度')[i],20+i+s*.5);
+   close(values('胎体温度')[i],20+i+s*.2);
+   close(values('热态胎压')[i],230+i+s*.1);
+   close(values('轮胎磨损')[i],(s+2+i)/100);
+   close(values('有效侧偏角')[i],i-2+s*.01);
+   close(values('抓地倍率')[i],90+i+s*.1);
+  }
+ }
+ reload.reset(reading(0));reload.tick(.316,reading(6.32));
+ close(dynamicGroups['热态胎压'][2].get(reload.ghost()),232.632);
+ const lines=csv(reload.best,reload.setup).trim().split('\r\n');
+ const header=lines[0].split(','),last=lines.at(-1).split(',');
+ assert.equal(header.length,last.length);
+ assert.equal(+last[header.indexOf('set_dynamicTyres')],1);
+ assert.equal(+last[header.indexOf('rr_tread_c')],73);
+ assert.equal(+last[header.indexOf('rl_pressure_kpa')],242);
+ assert.equal(+last[header.indexOf('fl_wear_pct')],1.02);
+ const raw=db.getItem(clock.key);
+ assert.equal(JSON.parse(raw).schema,3);
+ db.setItem(legacy.key,raw);
+ assert.equal(make({tuning:{}}).best,null);
+ const wearIndex=10+dynamicInstruments.findIndex(m=>m.key==='fl_wear_pct');
+ for(const mutate of [p=>p.schema=2,p=>p.rows[1].pop(),p=>p.rows[0][wearIndex]=.5,
+   p=>p.rows[1][wearIndex]=10000,p=>p.rows[0][wearIndex]=-1]){
+  const p=JSON.parse(raw);mutate(p);db.setItem(clock.key,JSON.stringify(p));
+  assert.equal(make(setup).best,null);
+ }
 });
 
 test('the flying lap crosses ordered gates inside ticks and carries excess time forward',()=>{
@@ -162,6 +224,7 @@ test('reverse, reset, contact, teleport and non-finite data cannot improve PB',(
 });
 test('storage is scoped and defensive, and a faster PB from a second tab survives',()=>{
  const db=storage(),slow=timer(db),fast=timer(db);
+ run(slow,8); // Seed this tab's cache before the other tab improves the PB.
  run(fast,14);run(slow,10);
  close(slow.best.time,100/14);
  close(timer(db).best.time,100/14);

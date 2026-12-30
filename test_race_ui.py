@@ -137,12 +137,17 @@ def run():
             page.click('#resume')
             assert page.text_content('#kit-name') == '原厂底盘'
             assert not page.is_visible('#esc.off')
+            # Inspect reset synchronously after the app's key handler. A
+            # moving start can already have advanced by the next UI query.
+            page.evaluate("""window.addEventListener('keydown', () => {
+              window.resetDial = [document.querySelector('#lateral-g').textContent,
+                                  document.querySelector('#g-vector').getAttribute('x2')];
+            }, {once:true})""")
             page.keyboard.press('r')
             page.wait_for_selector('#clock:text("0:00.000")')
             assert page.text_content('#kit-name') == '赛道套件'
             assert page.text_content('#esc.off') == 'ESP OFF'
-            assert page.text_content('#lateral-g') == '0.00'
-            assert float(page.get_attribute('#g-vector', 'x2')) == 0
+            assert page.evaluate('window.resetDial') == ['0.00', '0']
             page.evaluate("window.dispatchEvent(new Event('blur'))")
             page.wait_for_selector('#paused')
             page.evaluate("window.dispatchEvent(new Event('focus'))")
@@ -157,6 +162,15 @@ def run():
             page.click('#esp')
             page.select_option('#camera-mode', 'chase')
             page.select_option('#quality', '.55')
+            # Warm the newly reloaded WebGL scene with FFB disarmed. Shader
+            # compilation in software can exceed the 110 ms safety window.
+            page.click('nav [data-go=home]')
+            page.click('#start')
+            page.wait_for_selector('#validity:text("计时中")')
+            page.keyboard.press('Escape')
+            page.click('#exit')
+            assert not output.frames
+            page.click('#garage-setup')
             page.click('#wheel')
             page.click('[data-t-preset]')
             page.click('[data-save]')
@@ -175,7 +189,8 @@ def run():
             page.wait_for_selector('#kill', state='hidden')
             page.wait_for_timeout(200)
             assert output.frames[0] == {'op': 'arm'}, output.frames
-            assert output.frames[1] == {'op': 'frame', 'session': 'test-session', 'seq': 1, 'nm': 0}, output.frames
+            assert output.frames[1] == {'op': 'frame', 'session': 'test-session', 'seq': 1, 'nm': 0}, (
+                output.frames, page.text_content('#notice'))
             assert output.frames[-1] == {'op': 'stop'}, output.frames
             assert len(output.frames) > 3, output.frames
             page.keyboard.press('Escape')
@@ -190,6 +205,10 @@ def run():
             # A tuning change applies on restart and must not arm FFB.
             page.click('#garage-setup')
             page.click('#lab-toggle')
+            assert page.get_attribute('#dynamic-tyres', 'aria-pressed') == 'true'
+            # Pick the original engineering mode first. Its charts, PB keys
+            # and CSV columns must remain available after a page reload.
+            page.click('#dynamic-tyres')
             assert 'Hz' in page.text_content('#lab-front')
             page.fill('#lab-springF', '51.2')
             page.press('#lab-springF', 'Enter')
@@ -211,6 +230,7 @@ def run():
             page.keyboard.down('w')
             page.wait_for_selector('#validity:text("计时中")')
             assert page.is_visible('#engine-live') and float(page.text_content('#boost')) > 0
+            assert page.is_hidden('#tyre-display')
             page.keyboard.up('w')
             page.keyboard.press('t')
             page.wait_for_selector('.ra-engineering:visible')
@@ -226,15 +246,43 @@ def run():
             sample = dict(zip(lines[0].split(','), lines[-1].split(','), strict=True))
             assert sample['set_camberF'] == '-2.1' and sample['set_springF'] == '51.2'
             assert float(sample['fl_load_n']) > 0 and float(sample['boost_bar']) > 0
+            assert 'fl_tread_c' not in sample
+            page.click('nav [data-go=setup]')
+            page.click('#dynamic-tyres')
+            assert '重新发车' in page.text_content('#setup-info')
+            page.click('nav [data-go=home]')
+            assert '动态胎' in page.text_content('#restart')
+            page.click('#restart')
+            page.wait_for_selector('#tyre-display:visible')
+            assert page.locator('#tyre-display [data-band="cold"]').count() == 4
+            assert page.text_content('#tyre-display [data-wheel="FL"] .tyre-pressure') == '230'
+            page.keyboard.down('w')
+            page.wait_for_selector('#validity:text("计时中")')
+            page.keyboard.up('w')
+            page.keyboard.press('t')
+            page.wait_for_selector('.ra-engineering:visible')
+            for label in ['胎面温度', '胎体温度', '热态胎压', '轮胎磨损', '有效侧偏角', '抓地倍率']:
+                page.select_option('.ra-engineering select', label=label)
+                values = page.locator('[data-val]').all_text_contents()
+                assert len(values) == 4 and all(math.isfinite(float(v)) for v in values)
+            with page.expect_download() as download:
+                page.click('.ra-export')
+            assert 'track-esp-on-lab2-' in download.value.suggested_filename
+            lines = Path(download.value.path()).read_text().splitlines()
+            hot = dict(zip(lines[0].split(','), lines[-1].split(','), strict=True))
+            assert hot['set_dynamicTyres'] == '1'
+            assert float(hot['fl_tread_c']) > 0 and float(hot['rr_core_c']) > 0
+            assert float(hot['fl_pressure_kpa']) > 230 and float(hot['fl_wear_pct']) > 0
             page.click('nav [data-go=setup]')
             page.click('#lab-reset')
             assert '重新发车' in page.text_content('#setup-info')
             page.click('#lab-toggle')
             page.click('nav [data-go=home]')
             page.click('#resume')
-            assert page.is_visible('#engine-live')
+            assert page.is_visible('#engine-live') and page.is_visible('#tyre-display')
             page.keyboard.press('r')
             page.wait_for_selector('#engine-live', state='hidden')
+            assert page.is_hidden('#tyre-display')
             assert page.text_content('#kit-name') == '赛道套件'
             page.keyboard.press('Escape')
             page.click('#exit')
@@ -253,7 +301,7 @@ def run():
         finally:
             server.shutdown()
             thread.join()
-    print('Racing UI, setup and ESP, lap, CSV, pause, T300, simulated FFB and loopback checks passed.')
+    print('Racing UI, setup and ESP, dynamic tyres, lap, CSV, pause, T300, simulated FFB and loopback checks passed.')
 
 
 if __name__ == '__main__':
