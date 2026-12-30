@@ -64,8 +64,37 @@ def verify(path):
         assert page.locator('#lab').is_visible()
         page.locator('#lab').click()
         aligned()
+        page.locator('#switchShadow').click()
+        page.locator('#switchShadow[aria-pressed=true]').wait_for()
+        steps=0
+        for group in ('selected','first'):
+            page.locator('#'+group).click()
+            for b in page.locator('#cases button').all():
+                b.click()
+                if page.locator('#onset').is_visible():
+                    page.locator('#onset').click()
+                    aligned()
+                    assert page.evaluate("step===current.shadow.findIndex(d=>d.action==='coast')")
+                for tick in page.locator('#steps button').all() or [None]:
+                    if tick:
+                        tick.click()
+                    aligned()
+                    assert page.evaluate("""shadow && wanted===current.steps[step].time &&
+                        !revealed && !$('speed') && $('answer').textContent===current.shadow[step].label""")
+                    page.locator('#show').click()
+                    assert page.evaluate("""revealed && wanted===current.steps[step].time &&
+                        (current.measured[step] ? $('speed').querySelectorAll('circle').length===
+                        current.measured[step].points.length : !$('speed'))""")
+                    steps+=1
+        for width in (1440,980,390):
+            page.set_viewport_size(dict(width=width,height=835))
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        page.locator('#forecast').click()
+        page.locator('#forecast[aria-pressed=true]').wait_for()
+        assert page.evaluate("!shadow && !revealed && !$('speed')")
+        assert not errors,errors
         browser.close()
-        print('Interaction replay passed:',n,'case selections and both horizons')
+        print('Interaction replay passed:',n,'case selections, both horizons,',steps,'shadow steps')
 
 
 if __name__=='__main__':

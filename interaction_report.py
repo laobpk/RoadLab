@@ -2,7 +2,8 @@
 import json
 from statistics import mean
 
-from gpu_replay import ROOT, atomic
+from gpu_replay import ROOT, SESSIONS, atomic, read_speed
+import shadow_review
 from interaction import HORIZONS, predict, cx, rank
 from interaction_data import DEST, load
 from interaction_check import group_follow
@@ -62,12 +63,14 @@ def build(trips):
     for trip in trips:
         anchors,rows=load(trip['session'])
         cases=[make_case(rows,a) for a in anchors]
+        shadow_review.review(cases,read_speed(SESSIONS/trip['session']))
         prepared.append(dict(session=trip['session'],video=trip['video'],cases=cases))
     all_cases=[c for trip in prepared for c in trip['cases']]
     groups={'first':[c for c in all_cases if c['early']],
             'selected':[c for c in all_cases if c['mode']!='approach']}
     metrics={k:[stats(v,i) for i in range(len(HORIZONS))] for k,v in groups.items()}
-    return dict(trips=prepared,metrics=metrics)
+    return dict(trips=prepared,metrics=metrics,
+                shadow={k:shadow_review.counts(v) for k,v in groups.items()})
 
 
 def publish(trips):

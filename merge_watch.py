@@ -294,6 +294,7 @@ def main():
     parser.add_argument('--since',default='20261229')
     parser.add_argument('--open',action='store_true')
     parser.add_argument('--interaction',action='store_true',help='补齐局部原帧，生成多车交互预测对照')
+    parser.add_argument('--shadow',action='store_true',help='生成多车交互并优先打开实录影子驾驶')
     args=parser.parse_args()
     if not re.fullmatch('[0-9]{8}',args.since):
         parser.error('日期格式应为 YYYYMMDD')
@@ -307,7 +308,7 @@ def main():
         raise SystemExit('找不到已完成且保留原片的 Daily 记录。')
     lab=None
     issue=None
-    if args.interaction:
+    if args.interaction or args.shadow:
         try:
             from interaction_report import publish
             lab=publish(trips)
@@ -322,7 +323,7 @@ def main():
     atomic(page,html.replace('/*REPORT*/null',raw.replace('<','\\u003c')))
     print('并线观察报告',page)
     if args.open:
-        webbrowser.open((lab or page).as_uri())
+        webbrowser.open((lab or page).as_uri()+('#shadow' if lab and args.shadow else ''))
     if issue:
         raise SystemExit(f'基础并线观察已保留。多车交互未完成，原因是 {issue}')
 

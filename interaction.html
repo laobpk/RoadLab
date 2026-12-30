@@ -49,12 +49,22 @@ section{margin-top:14px;padding:13px 18px}#steps{display:flex;gap:5px;margin:11p
 .stats div{padding:7px 14px;background:#0a1821;border-radius:8px}
 .stats b{display:block;font-size:20px}.caption{line-height:1.7}footer{margin-top:16px;line-height:1.8}
 [hidden]{display:none!important}
+#speed{display:block;width:100%;height:auto;max-height:146px;margin-top:4px}
+#modes{flex-wrap:wrap}#modes button{font-weight:600}
+#explain{font-size:13px;color:var(--dim)}
+#status .velocity{font-size:19px;color:var(--a);letter-spacing:.1px}
+.shadow #answer{font-size:clamp(24px,2vw,34px)}
+.shadow #evidence{margin-top:12px}.shadow #why{min-height:0}
+.shadow #order,.shadow #horizons,.shadow #oldLegend,.shadow #pixel,.shadow #oldFooter{display:none}
+body:not(.shadow) #explain,body:not(.shadow) #shadowLegend,body:not(.shadow) #shadowFooter{display:none}
+#shadowLegend{display:flex;gap:14px;flex-wrap:wrap}
+#stage{isolation:isolate}
 @media(max-width:1050px){.layout{grid-template-columns:1fr}#why{min-height:0}aside{padding:14px}.stats{grid-template-columns:repeat(3,1fr)}#steps button{font-size:11px}}
 @media(max-width:640px){.logo{font-size:18px;margin-right:8px}h1{font-size:16px}a,button{font-size:12px;padding:6px 9px}#groups button{padding:6px 9px}#steps{overflow-x:auto;padding-bottom:5px}#steps button{min-width:54px}section{padding:12px}#evidence p{font-size:12px}.stats{grid-template-columns:repeat(2,1fr)}#stage{min-height:0}.tools{padding:10px}figcaption{padding:9px 12px}}
 </style>
 <main>
 <header>
-<h1><span class="logo">RoadLab</span>多车交互预测</h1>
+<div id="modes" class="strip"><h1 class="logo">RoadLab</h1><button id="forecast">多车交互预测</button><button id="switchShadow">实录影子驾驶</button></div>
 <div class="strip"><small>原片回放 · 只读分析</small><a href="index.html">右侧并线观察 ↗</a></div>
 </header>
 <div class="line">
@@ -69,7 +79,8 @@ section{margin-top:14px;padding:13px 18px}#steps{display:flex;gap:5px;margin:11p
   <figcaption class="line"><b id="frameTitle"></b><span class="hint"><span class="amber">□ 右车</span>　<span class="teal">□ 原前车</span>　<span id="key">线迹为过去的观测</span></span></figcaption>
   <div id="stage"><video muted playsinline preload="auto" id="video" aria-hidden="true"></video><canvas id="view" width="1280" height="720" aria-label="时间戳已对齐的录像帧和检测框"></canvas><div id="msg">读取原片</div></div>
   <div class="tools">
-   <div class="strip"><button id="one">预测 1 秒后</button><button id="two">预测 2 秒后</button></div>
+   <div class="strip" id="horizons"><button id="one">预测 1 秒后</button><button id="two">预测 2 秒后</button></div>
+   <span id="explain">先看当时的画面，再揭晓车速变化。</span>
    <button id="show">核对后帧 →</button>
   </div>
  </figure>
@@ -84,18 +95,20 @@ section{margin-top:14px;padding:13px 18px}#steps{display:flex;gap:5px;margin:11p
 </div>
 <section id="timeline">
  <div class="line">
-  <h2>前后顺序的变化</h2>
-  <div class="strip"><button id="back" aria-label="上一步">←</button><button id="auto">逐步回看</button><button id="next" aria-label="下一步">→</button></div>
+  <h2 id="stepTitle">前后顺序的变化</h2>
+  <div class="strip"><button id="onset" hidden>首次收油</button><button id="back" aria-label="上一步">←</button><button id="auto">逐步回看</button><button id="next" aria-label="下一步">→</button></div>
  </div>
  <div id="steps" aria-label="选择预测时刻"></div>
- <div class="line"><span class="hint"><span class="amber">━ 右车在中间</span>　<span style="color:#a2b6c8">━ 暂不判断</span>　<span class="teal">━ 右车在更前方</span></span><small id="flow"></small></div>
+ <div class="line"><span class="hint" id="oldLegend"><span class="amber">━ 右车在中间</span>　<span style="color:#a2b6c8">━ 暂不判断</span>　<span class="teal">━ 右车在更前方</span></span>
+ <span class="hint" id="shadowLegend"><span class="teal">━ 保持</span><span class="amber">━ 收油</span><span style="color:#ff8794">━ 制动候选</span>━ 证据不足</span><small id="flow"></small></div>
 </section>
 <section>
- <div class="line"><h2 id="scoreTitle"></h2><small>横向误差按 640 × 360 画面中的右车框中心计算，越小越好</small></div>
+ <div class="line"><h2 id="scoreTitle"></h2><small id="pixel">横向误差按 640 × 360 画面中的右车框中心计算，越小越好</small></div>
  <div id="scores" class="stats"></div>
  <p class="caption" id="rates"></p>
 </section>
-<footer>仅根据冻结时刻及之前的画面，按车框大小、底边位置和短期运动估计相对顺序。示意图不表示真实车距。后帧使用同一模型的检测结果独立关联，可能存在遮挡、漏检或跟错车。顺序相符不能证明右车最终并入。<br>样本来自已参与开发的录像。未模拟在线运算延时，结果仅用于离线复核。</footer>
+<footer id="oldFooter">仅根据冻结时刻及之前的画面，按车框大小、底边位置和短期运动估计相对顺序。示意图不表示真实车距。后帧使用同一模型的检测结果独立关联，可能存在遮挡、漏检或跟错车。顺序相符不能证明右车最终并入。<br>样本来自已参与开发的录像。未模拟在线运算延时，结果仅用于离线复核。</footer>
+<footer id="shadowFooter">只用冻结帧之前及当时的车框和车道线做离线试验。虚拟动作不控制车辆，保持观察也不代表道路安全。框宽与底边的变化可能来自相机俯仰、道路起伏或识别误差。<br>只评估右车靠近的片段，尚未覆盖全程、红绿灯或其他驾驶意图。车速变化无法证明踏板动作或驾驶动机。</footer>
 </div>
 </main>
 <script>
@@ -114,6 +127,8 @@ function clock(t,detail=false){
 function element(parent,tag,value){const el=document.createElement(tag);el.textContent=value;parent.append(el);return el}
 const all=D.trips.flatMap(trip=>trip.cases.map(c=>({...c,trip})));
 let group=D.metrics.selected[0].count?'selected':'first',list=[],current,step,h=0,revealed=false,timer=0;
+let shadow=location.hash==='#shadow';
+const actionColor={hold:colors.lead,coast:colors.target,brake:'#ff8794',unknown:colors.unknown};
 let wanted=-1,shown=-1,source='',runId=0;
 const frozen=document.createElement('canvas');frozen.width=1280;frozen.height=720;
 function message(s){txt('msg',s);$('msg').hidden=false}
@@ -131,12 +146,18 @@ function draw(){
  g.setTransform(1,0,0,1,0,0);g.drawImage(frozen,0,0);g.scale(2,2);
  for(const who of ['lead','target']){
   const color=colors[who];
-  if(!revealed){
+  if(shadow||!revealed){
    g.lineWidth=1.6;g.strokeStyle=color;g.beginPath();
    for(const [,x,,r,b] of state[who+'Trail'])g.lineTo((x+r)/2,b);
    g.stroke();
   }else mark(next[who],color,'',true);
-  mark((revealed?observed:state)[who],color,who==='target'?'右车':'前车');
+  mark((!shadow&&revealed?observed:state)[who],color,who==='target'?'右车':'前车');
+ }
+ if(shadow&&state.lines){
+  const [base,slope]=state.lines[1];
+  g.strokeStyle='#b7ddff';g.lineWidth=1;g.setLineDash([5,4]);g.beginPath();
+  for(const y of [190,267])g.lineTo(base+slope*(y-212),y);
+  g.stroke();g.setLineDash([]);
  }
  $('msg').hidden=true;
 }
@@ -189,9 +210,76 @@ function scores(){
  txt('rates','共 '+v.count+' 个时刻，给出顺序预测 '+v.inferred+' 个。'+(v.count-v.inferred)+' 个保留未知，另有 '+(v.inferred-v.compared)+' 个在后帧无法核对。三种横向误差在相同样本上取平均。入选片段与首次靠近部分重合。');
 }
 function activate(id,on){$(id).setAttribute('aria-pressed',on)}
-function render(){
+function speedGraph(panel,m){
+ const {points,start,delta}=m,first=points[start],last=points.at(-1);
+ const values=points.map(p=>p[1]),hi=Math.max(...values),lo=Math.min(...values);
+ const span=Math.max(hi-lo,6),mid=(hi+lo)/2;
+ const x=t=>36+(t+4)/11.5*303,y=v=>50-(v-mid)/span*70;
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.id='speed';svg.setAttribute('viewBox','0 0 352 128');svg.setAttribute('role','img');
+ svg.setAttribute('aria-label','决策前后 GPS 速度，单位千米每小时');
+ const el=(tag,attrs,label='')=>{
+  const node=document.createElementNS(svg.namespaceURI,tag);
+  for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);
+  node.textContent=label;svg.append(node);
+ };
+ for(const v of [mid+span/2,mid,mid-span/2]){
+  el('line',{x1:36,x2:340,y1:y(v),y2:y(v),stroke:'#334c5a'});
+  el('text',{x:30,y:y(v)+4,fill:'#afc1cf','font-size':11,'text-anchor':'end'},v.toFixed(1));
+ }
+ el('line',{x1:x(0),x2:x(0),y1:4,y2:97,stroke:'#ffc16e','stroke-dasharray':'3 3'});
+ for(const t of [-3,0,3,6])el('text',{x:x(t),y:113,fill:t?'#afc1cf':'#ffc16e','font-size':11,'text-anchor':'middle'},t?(t>0?'+':'')+t+' s':'决策');
+ for(const [i,[t,v]] of points.entries()){
+  const stroke=i<start?'#96acbe':colors.lead;
+  if(i){
+   const [j,u]=points[i-1];
+   el('line',{x1:x(j),y1:y(u),x2:x(t),y2:y(v),stroke:i===start?'#96acbe':stroke,'stroke-width':2});
+  }
+  el('circle',{cx:x(t),cy:y(v),r:i===start||i===points.length-1?4:2.7,fill:stroke});
+ }
+ element(panel,'b',first[1].toFixed(1)+' → '+last[1].toFixed(1)+' km/h　'+(delta>0?'+':'')+delta.toFixed(1)).className='velocity';
+ panel.append(svg);
+ const prior=start>1?points[start-1][1]-points[0][1]:null;
+ const before=prior==null?'':'灰色段在决策前 '+(points[start-1][0]-points[0][0]).toFixed(1)+' 秒内变化 '+(prior>0?'+':'')+prior.toFixed(1)+' km/h。';
+ element(panel,'small','决策后 '+first[0].toFixed(2)+' 秒取得首点，随后观测 '+(last[0]-first[0]).toFixed(2)+' 秒。'+before);
+}
+function showDecision(){
+ const p=current.steps[step],d=current.shadow[step],panel=$('status');
+ const fmt=(v,unit='',digits=2)=>v==null?'—':v.toFixed(digits)+unit;
+ txt('frameTitle','冻结原帧  '+clock(p.time,true));
+ txt('key','虚线为估计的右侧车道线');
+ txt('stamp',clock(p.time,true));
+ txt('badge',d.source==='lead'?'主要线索 · 原前车':d.source==='side'?'主要线索 · 右车':'仅凭当前与过去画面');
+ txt('answer',d.label);$('answer').style.color=actionColor[d.action];
+ txt('why',d.reason);$('evidence').replaceChildren();
+ evidence('右车中心距线 · 现在 / 预估 1 秒后',fmt(d.gap)+' / '+fmt(d.projectedGap)+' 车宽');
+ evidence('前车框宽变化',fmt(d.leadGrowth,' %/s',1));
+ evidence('前车框底向下速度',fmt(d.leadDrop,' px/s',1));
+ evidence('连续观测 · 右车 / 前车',fmt(d.targetSeconds)+' / '+fmt(d.leadSeconds)+' s');
+ panel.replaceChildren();
+ if(revealed){
+  const m=current.measured[step];
+  if(m)speedGraph(panel,m);
+  else element(panel,'b','连续 GPS 不足，保留空缺');
+ }else{
+  element(panel,'b','真实车速已隐藏');
+  panel.append('可先逐帧查看系统的选择，再对照随后约 6 秒的 GPS。车速只用于事后复核。');
+ }
+ txt('show',revealed?'隐藏车速':'查看随后 6 秒车速 →');
+ txt('explain',revealed?'画面仍停在决策时刻。车速无法区分收油和刹车。':'距线为正表示右车中心在线外，负值表示在线内。');
+ const v=D.shadow[group],a=v.actions;
+ txt('scoreTitle',(group==='first'?'首次靠近':'入选片段')+' · '+list.length+' 个时刻');
+ $('scores').replaceChildren();
+ for(const [k,n] of [['保持观察',a.hold],['收油观察',a.coast],['制动候选',a.brake],['证据不足',a.unknown],['可对照车速',v.measured]]){
+  const item=element($('scores'),'div','');element(item,'small',k);element(item,'b',n);
+ }
+ txt('rates','每段只统计本组指定的那一帧。时间轴上的中间步骤不重复计入。两组有重叠，不能相加。');
+ frame(p.time,true);
+}
+function prediction(){
  const p=current.steps[step],f=p.forecasts[h],actual=current.checks[step][h];
  const t=revealed?actual.time:p.time;
+ txt('badge','如果右车继续并入');$('answer').style.color='';
  txt('frameTitle',(revealed?'后帧核对  ':'冻结原帧  ')+clock(t,true));
  txt('key',revealed?'实线为后帧检测 · 虚线为预测':'线迹为过去的观测');
  txt('stamp',clock(p.time,true)+'  + '+(h+1)+' s');
@@ -222,17 +310,22 @@ function render(){
  }
  txt('show',revealed?'← 回到预测帧':'核对 '+(h+1)+' 秒后 →');
  activate('one',h===0);activate('two',h===1);
+ scores();frame(t,!revealed||actual.available);
+}
+function render(){
+ if(shadow)showDecision();else prediction();
+ $('onset').hidden=!shadow||!current.shadow.some(d=>d.action==='coast');
  $('back').disabled=step===0;$('next').disabled=step+1===current.steps.length;
  const groupButtons=[...$('steps').children];
  for(const [j,b] of groupButtons.entries()){
-  b.style.setProperty('--band',orderColor[current.steps[j].forecasts[h].slot]);
+  const color=shadow?(j>step?'#364854':actionColor[current.shadow[j].action]):orderColor[current.steps[j].forecasts[h].slot];
+  b.style.setProperty('--band',color);
   b.setAttribute('aria-current',step===j);
  }
  if(groupButtons[step]){
   const row=$('steps'),cell=groupButtons[step];
   if(row.scrollWidth>row.clientWidth)row.scrollLeft+=cell.getBoundingClientRect().left-row.getBoundingClientRect().left-(row.clientWidth-cell.clientWidth)/2;
  }
- scores();frame(t,!revealed||actual.available);
 }
 function stop(){clearInterval(timer);timer=0;txt('auto','逐步回看')}
 function jump(i){step=i;revealed=false;render()}
@@ -264,13 +357,14 @@ function selectGroup(k){
   element(b,'time',clock(c.time));b.append(name[c.mode]);
   b.onclick=()=>selectCase(c);
  }
- if(list.length)selectCase(list.find(c=>c.reversal)||list[0]);
+ if(list.length)selectCase(shadow?list[0]:list.find(c=>c.reversal)||list[0]);
 }
 for(const id of ['first','selected']){
  $(id).append(' · '+D.metrics[id][0].count);
  $(id).onclick=()=>selectGroup(id);
 }
 $('back').onclick=()=>{stop();if(step>0)jump(step-1)};
+$('onset').onclick=()=>{stop();const i=current.shadow.findIndex(d=>d.action==='coast');if(i>=0)jump(i)};
 $('next').onclick=()=>{stop();if(step+1<current.steps.length)jump(step+1)};
 $('auto').onclick=()=>{
  if(timer){stop();return}
@@ -283,6 +377,17 @@ $('auto').onclick=()=>{
 };
 $('show').onclick=()=>{stop();revealed=!revealed;render()};
 for(const [i,id] of ['one','two'].entries())$(id).onclick=()=>{stop();h=i;render()};
-selectGroup(group);
+function setMode(){
+ stop();shadow=location.hash==='#shadow';
+ document.body.classList.toggle('shadow',shadow);
+ document.title='RoadLab · '+(shadow?'实录影子驾驶':'多车交互预测');
+ txt('stepTitle',shadow?'虚拟动作的变化':'前后顺序的变化');
+ activate('switchShadow',shadow);activate('forecast',!shadow);
+ if(current)jump(step);else selectGroup(group);
+}
+$('switchShadow').onclick=()=>{location.hash='shadow'};
+$('forecast').onclick=()=>{location.hash='forecast'};
+window.addEventListener('hashchange',setMode);
+setMode();
 </script>
 </html>
