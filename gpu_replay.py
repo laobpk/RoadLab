@@ -2,6 +2,7 @@
 import argparse
 import csv
 import hashlib
+import inspect
 import json
 import math
 import os
@@ -231,10 +232,12 @@ def process(folder,detector,focus):
 
 
 def key(folder,focus):
-    # File changes invalidate the analysis. Raw sessions are never written.
-    parts=[KNOWN_MODEL,NORMAL_HZ,DETAIL_HZ,THRESHOLD,focus]
+    # Edits to rendering or private notes must not trigger hours of new inference.
+    compute=[verify_profile,CudaDetector,read_speed,find_events,scheduled,iter_frames,process]
+    source=''.join(inspect.getsource(f) for f in compute if inspect.isclass(f) or inspect.isfunction(f))
+    parts=[KNOWN_MODEL,NORMAL_HZ,DETAIL_HZ,THRESHOLD,focus,source]
     for path in [folder/f for f in ('camera.mp4','gps.csv','camera_timestamps.csv','session.json')]+[
-            Path(__file__), REPLAY/'perception.py', REPLAY/'experiment_yolop_objects.py']:
+            REPLAY/'perception.py', REPLAY/'experiment_yolop_objects.py']:
         st=path.stat()
         parts.append([st.st_size,st.st_mtime_ns])
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
@@ -260,7 +263,15 @@ def render(data,folder,destination):
 
 
 def analyze(folders,focus,force=False):
+    import trip_context
     detector=None
+    def get_detector():
+        nonlocal detector
+        if detector is None:
+            if hashlib.sha256(MODEL.read_bytes()).hexdigest()!=KNOWN_MODEL:
+                raise ValueError('请核对本地 YOLOP 权重版本')
+            detector=CudaDetector()
+        return detector
     outputs=[]
     OUTPUT.mkdir(parents=True,exist_ok=True)
     for folder in folders:
@@ -287,21 +298,20 @@ def analyze(folders,focus,force=False):
                 data=prior
                 print('复用已完成的分析',folder.name,flush=True)
         if data is None:
-            if detector is None:
-                if hashlib.sha256(MODEL.read_bytes()).hexdigest()!=KNOWN_MODEL:
-                    raise ValueError('请核对本地 YOLOP 权重版本')
-                detector=CudaDetector()
             print('开始 GPU 复核',folder.name,flush=True)
-            data=process(folder,detector,focus)
+            data=process(folder,get_detector(),focus)
             if key(folder,focus)!=tag:
                 raise RuntimeError('原始行程在处理期间发生变化')
             data['key']=tag
             atomic(cache,json.dumps(data,ensure_ascii=False,separators=(',',':'),allow_nan=False))
             print(f"  完成 {len(data['rows'])} 帧分析，耗时 {data['seconds']} 秒",flush=True)
         page=base/'index.html'
-        if not page.exists() or page.stat().st_mtime_ns <= max(
-                cache.stat().st_mtime_ns,(ROOT/'gpu_trip.html').stat().st_mtime_ns):
-            render(data,folder,base)
+        revision=base/'report.sha256'
+        stamp=trip_context.report_stamp(folder,cache,focus)
+        if not page.exists() or not revision.is_file() or revision.read_text()!=stamp:
+            report=trip_context.decorate(data,folder,base,get_detector,focus,atomic)
+            render(report,folder,base)
+            atomic(revision,stamp)
         outputs.append(page)
     return outputs
 

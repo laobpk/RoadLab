@@ -44,6 +44,29 @@ def verify(report):
             buttons.nth(i).click()
             check()
             assert page.evaluate('Math.abs(v.currentTime-active.peak)<.01')
+            for bar in ['#cues','#stops']:
+                anchors=page.locator(bar+' button')
+                for j in range(anchors.count()):
+                    target=anchors.nth(j).evaluate('b=>b.at')
+                    anchors.nth(j).click()
+                    check()
+                    assert page.evaluate('t=>Math.abs(v.currentTime-t)<.01',target)
+                    if page.locator('#return').is_visible():
+                        page.locator('#return').click()
+                        check()
+            if page.evaluate('!!active.native'):
+                assert page.evaluate("""rows.filter(([t])=>active.start<=t&&t<active.end)
+                    .every(([t],i,part)=>!i||t>part[i-1][0])""")
+                assert page.locator('#sampling').inner_text().endswith('逐帧复核')
+            if page.evaluate('!!active.trace'):
+                assert page.locator('#local').is_visible()
+                page.locator('#strip').click()
+                check()
+                assert page.evaluate("!$('hair').hidden && Math.abs(v.currentTime-(active.trace.imu[0][0]+active.trace.imu.at(-1)[0])/2)<.2")
+            else:
+                assert not page.locator('#local').is_visible()
+            buttons.nth(i).click()
+            check()
         page.locator('#replay').click()
         until('!v.paused && v.currentTime>active.start+.6')
         page.locator('#play').click()
@@ -58,7 +81,7 @@ def verify(report):
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         page.set_viewport_size(dict(width=390,height=844))
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-        print(f'Checked {buttons.count()-1} windows, exact frames, playback, timeline and layout')
+        print(f'Checked {buttons.count()-1} windows, cue/stop links, frames, playback, timeline and layout')
         browser.close()
 
 

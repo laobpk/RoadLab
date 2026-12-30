@@ -14,6 +14,27 @@
 
 全片约 2 Hz，GPS 选出的明显减速、高速缓降、低速提速窗口约 10 Hz。没有连续定位或典型片段时抽检中段。速度变化不能证明收油或制动，窗口未覆盖所有可能的事件。候选框与车道供离线复核，不作为训练真值。
 
+## 看清一次动作的前后经过
+
+点击低速提速片段时，如果能从连续 GPS 找到此前的减速和至少 8 秒的近零速区间（≤ 1 km/h），页面提供减速、停车和起步的跳转按钮。即使之前的减速没有入选，仍可回看当时的原片。中途定位断开或出现另一次停车时不跨段配对。停车原因需要另外核对。
+
+驾驶员回忆、录像与传感器复核、待验证的仿真假设分开保存。情境标签不覆盖原运动标签，也不改变仿真参数。标记的时间可以在原选段以外，点「回到」按钮返回。含局部曲线的片段可以点按曲线回看原片。亮灯和已跨线时间来自原帧复核，不能当成系统在线识别时间或驾驶员反应时间。
+
+本机附注放在 `private/trip-notes/<行程ID>.json`，随行程单独备份。正常运行 Daily 就会更新报告。以下是虚构的格式示例。
+
+```json
+{
+  "session": "20260101_100000",
+  "sourceFrames": 900,
+  "items": [
+    {"peak": 10, "motion": "明显减速", "label": "排队", "driver": "准备右转", "marks": [[24,"进入弯道"]]},
+    {"peak": 30, "window": [27,35], "label": "并线", "native": true, "detail": "观察右侧来车", "observation": "可见灯光变化", "featured": true}
+  ]
+}
+```
+
+已有片段使用 `analysis.json` 中准确的 `peak` 秒数和原 `title` 对应的 `motion`。补充片段用独立的 `peak` 和最长 60 秒的 `window`。启用 `native` 后，GPU 只补算该时段缺少的原帧，结果放在 `extra-frames.json`。修改文字或时间标记不需要重算整段录像。原始日志保持不变。独立的 `--focus` 报告仍使用自行指定的选段。
+
 ## 数据和重跑
 
 - 原始行程存放在 [本机配置](RecorderPaths.md) 的 `sessions`。只读取一台已授权的 SM_F7310。只接收 STOPPED 且文件齐备的行程，临时目录逐文件比对手机端 SHA-256 后发布。跳过本地已存在的同名目录，不覆盖、不删除手机文件。留意手机剩余空间，清理前另行备份。
@@ -31,7 +52,7 @@ python -B -X utf8 gpu_replay.py --session "D:/capture/20261229_193325" --focus 9
 
 ```powershell
 python -m pip install --no-deps --target build/gpu-env onnxruntime-gpu==1.22.0
-python -B -X utf8 -m unittest test_pull_recorder test_gpu_replay
+python -B -X utf8 -m unittest test_pull_recorder test_gpu_replay test_stop_pairs test_trip_context
 python -B -X utf8 test_gpu_trip_ui.py "build/gpu-trips/20261229_193325/index.html"
 ```
 
