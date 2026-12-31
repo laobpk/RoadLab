@@ -340,6 +340,12 @@ def main():
         print('没有已完成的录像行程')
         return
     print('最近的复核报告',reports[-1],flush=True)
+    if not args.session:
+        try:
+            from flow_report import publish
+            publish()
+        except (OSError,ValueError,ImportError,RuntimeError) as exc:
+            print('行程复核已保留，全程通行暂未更新。',exc,flush=True)
     if args.open:
         webbrowser.open(reports[-1].as_uri())
 

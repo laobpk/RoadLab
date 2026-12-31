@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';media-src file: 'self';connect-src 'none'">
+<title>RoadLab · 全程通行</title>
+<style>
+:root{color-scheme:dark;--line:#29404d;--fg:#eff7fa;--muted:#9cb4c4;--mint:#6ce9c7;--blue:#8fbfff;--amber:#ffc17d;--deep:#08131b;--panel:#10212c}
+*{box-sizing:border-box}
+body{background:var(--deep);color:var(--fg);font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;margin:0;font-variant-numeric:tabular-nums}
+main{max-width:1480px;margin:auto;padding:17px clamp(12px,3vw,45px) 26px}
+header,.row,.tools,nav,footer,.legend,.lineup{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+header,.row,footer{justify-content:space-between}
+h1,h2,p{margin:0}h1{font-size:20px;letter-spacing:.6px}h1 span{font-size:15px;margin-left:14px;color:#d3e4ee;letter-spacing:2px}
+h2{font-size:16px;font-weight:600}a,.mint,h1{color:var(--mint)}a{text-decoration:none}.blue{color:var(--blue)}.amber{color:var(--amber)}
+small,.note,footer,.legend,summary,.sub{font-size:12px;color:var(--muted)}
+button,select{border:1px solid #324b5a;border-radius:7px;padding:7px 11px;background:#152a37;color:#d1e2ee;font:inherit;font-size:13px;cursor:pointer}
+button:hover,select:hover,button[aria-current=true]{border-color:var(--mint);color:var(--mint);background:#113832}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid var(--mint)}
+button.primary{color:#06261f;background:var(--mint);border-color:transparent;font-weight:700}
+header{margin-bottom:14px}#journeys{margin-left:auto}#trips{max-width:100%;font-size:14px}
+article,section{border:1px solid var(--line);border-radius:13px;background:var(--panel);min-width:0}
+.overview{padding:12px 17px 9px}
+.totals{display:flex;align-items:baseline;gap:6px 22px;flex-wrap:wrap}
+.totals b{font-size:20px;font-weight:600;margin-left:8px;color:#dbeef6}
+.totals small:first-child b{color:var(--mint)}
+canvas{display:block;width:100%;height:123px;cursor:crosshair;touch-action:manipulation}
+#mini{height:87px;margin:6px 0}
+.legend span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;background:currentColor;margin-right:6px}
+nav{padding:12px 0;gap:7px}
+#window{max-width:100%;flex:1;min-width:196px}
+#prev,#next{min-width:34px;padding:6px}
+#where{padding:0 6px}
+.columns{display:grid;grid-template-columns:minmax(0,1.28fr) minmax(405px,1fr);gap:13px;align-items:start}
+.media{overflow:hidden}
+.screen{position:relative;aspect-ratio:16/9;background:#02080b}
+video{width:100%;height:100%;display:block;object-fit:contain}
+#box{position:absolute;pointer-events:none;border:2px solid var(--mint);box-shadow:0 0 0 1px #0018}
+#clock{position:absolute;top:10px;left:10px;background:#08131bdb;padding:4px 10px;border-radius:6px;font:14px/1.6 Consolas,monospace;pointer-events:none}
+#clock b{color:var(--mint);margin-left:11px}#hint{margin-left:auto}
+.bar{padding:10px 13px;gap:6px}.bar button{padding:6px 10px}
+#problem{color:var(--amber);padding:8px 13px}
+.context{padding:13px 16px}.context h2{letter-spacing:.3px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px}
+.stats div{border-radius:7px;padding:8px 10px;background:#0a1822;min-width:0}
+.stats b{display:block;font-size:22px;font-weight:600}
+#marks{display:flex;gap:6px;flex-wrap:wrap;padding:8px 0}
+#marks button{font:13px/1.25 Consolas,monospace;padding:6px 8px}
+#marks button.left{color:var(--blue)}#marks button.right{color:var(--mint)}
+#pair{margin-top:9px;padding-top:10px;border-top:1px solid var(--line)}
+#pair p{margin-top:5px}
+.compare{display:grid;grid-template-columns:1.5fr repeat(3,1fr);align-items:center;gap:0 6px;text-align:right}
+.compare>*{padding:4px 0}.compare>:nth-child(4n+1){text-align:left}
+.compare button{padding:4px 7px;width:100%;font-size:12px;text-align:center}
+#road{margin-bottom:4px}
+#distance{border-top:1px solid var(--line);margin-top:9px;padding-top:8px}
+#offset{accent-color:var(--mint);width:100%;margin:5px 0;cursor:pointer}
+#gap{font-size:13px}#metres{color:var(--mint)}
+dialog{width:min(1380px,96vw);max-width:none;padding:16px;border:1px solid #3e6172;background:#0d202b;border-radius:14px;color:var(--fg)}
+dialog::backdrop{background:#030b10e8}
+.twins{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.twins figure{margin:0;min-width:0}.twins figcaption{padding:6px 2px}
+.still{position:relative;background:#030b10;aspect-ratio:16/9}
+.still span{position:absolute;inset:0;display:grid;place-items:center;background:#07111a;color:#b6ccda}
+#along{flex:1;min-width:85px;accent-color:var(--mint)}
+@media(max-width:740px){.twins{grid-template-columns:1fr}dialog{padding:10px}}
+#stamp{font:14px Consolas,monospace}
+footer{margin-top:13px}
+details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;font-size:13px;color:#b4ccd7}
+summary{cursor:pointer}details p{margin:7px 0}
+[hidden]{display:none!important}
+@media(max-width:960px){.columns{grid-template-columns:1fr}#journeys{margin-left:0}.totals{gap:0 13px}.stats div{padding:6px}.stats b{font-size:19px}}
+@media(max-width:540px){main{padding:12px 9px}.overview,.context{padding:10px}.tools{gap:6px}.totals b{font-size:16px}.stats div{padding:5px}.stats small{font-size:11px}#where{display:none}#window{flex-basis:100%}.stats{gap:4px}.legend{gap:4px 8px}.bar{padding:8px}#hint{width:100%}.compare{grid-template-columns:1.6fr repeat(3,1fr)}}
+</style>
+<main>
+<header>
+ <h1>RoadLab<span>全程通行</span></h1>
+ <div id="journeys" class="tools"><small id="journeyCount"></small><select id="trips" aria-label="选择行程"></select><a id="daily">行程复核 ↗</a></div>
+</header>
+<section class="overview">
+ <div class="row"><div class="totals" id="totals"></div><small>点击全程曲线跳转原片 · 定位缺失处留空</small></div>
+ <canvas id="graph" tabindex="0" aria-label="全程速度，左右键移动 5 秒"></canvas>
+ <div class="row"><div class="legend"><span class="mint">GPS 车速</span><span style="color:#6bafb4">双端 ≥ 80 km/h</span><span class="amber">原重点</span><span class="blue">左侧出画</span><span class="mint">右侧出画</span></div><small id="coverage"></small></div>
+</section>
+<nav>
+ <select id="filter" aria-label="片段类型"></select>
+ <button id="prev" aria-label="上一段">◀</button><button id="next" aria-label="下一段">▶</button>
+ <select id="window" aria-label="选择分钟"></select><span class="note" id="where"></span>
+</nav>
+<div class="columns">
+ <article class="media">
+  <div class="screen"><video muted playsinline preload="auto" id="film" controls></video><div id="box" hidden></div><div id="clock"><span id="stamp"></span><b id="speed"></b></div></div>
+  <div class="bar tools"><button id="play" class="primary">播放本段</button><button id="again">回到起点</button><button id="pass" disabled>回放出画</button><span id="hint" class="note">点右侧时刻查看检测框</span></div>
+  <div id="problem" hidden></div>
+ </article>
+ <section class="context">
+  <div class="row"><h2 id="headline"></h2><small id="kind"></small></div>
+  <div class="stats" id="stats"></div>
+  <canvas id="mini" tabindex="0" aria-label="当前路段速度，左右键移动 1 秒"></canvas>
+  <div class="row"><strong id="count"></strong><small id="visibility"></small></div>
+  <div id="marks"></div>
+  <div class="sub">点击时刻核对靠近过程。前视出画可能来自弯道或变道，无法确认已完成超车。</div>
+  <div id="pair"><div id="road" class="row"></div><div id="comparison"></div></div>
+  <div id="distance" hidden>
+   <div class="row"><b id="metres"></b><span id="gap"></span></div>
+   <input id="offset" type="range" aria-label="沿同向路段定位" min="0" step="1" value="0">
+   <div class="row sub"><button id="both">同位并看</button><span>拖动定位 · 切换日期</span><span id="elapsed"></span></div>
+  </div>
+ </section>
+</div>
+<footer><span>本机离线 · Z Flip5 前视 + GPS · 速度变化不能识别踏板动作</span><span>稳速只描述纵向速度变化，无法判定车距、安全性或乘坐舒适性。</span></footer>
+<details><summary>如何选段、比较同一路段和理解误差</summary>
+<p>全程取每半秒内首个识别结果，原重点的额外帧不重复计算。全程曲线按原时间绘制。高车速时长只加总相邻定位都达到 80 km/h 且间隔不超过 1.25 秒的部分，不能确定道路类型。</p>
+<p>沿连续定位每 5 秒取 60 秒，要求至少 95% 的常规视觉采样，速度重采样为每秒一点。稳速多车暂取均速 ≥ 80 km/h、标准差 ≤ 6、任意 3 秒降幅 ≤ 6、从先前高点到后来低点的最大回落 ≤ 16 km/h，至少 2 个出画候选。按候选数、回落和波动选互不重叠的一分钟。筛选时不看原重点。其余窗口可以重叠，不能相加。</p>
+<p>出画候选要求多次连续观测到车框接近、放大、向外移，触边后消失。按最后可见的采样时刻归段，回放可能跨段。可见框均值只作画面参考，视角、照明、漏检与对向车都会影响计数。前视以外的车辆不可见。</p>
+<p>只给选出的稳速多车片段找另一天的同向轨迹。以起终点的横截面估计用时，沿途约每 20 米核对位置。轨迹不连续或存在多个匹配时不配对。平行道路与上下层仍可能混淆。比较的是同一段距离，用时允许不同。车流、天气和信号灯都可能改变结果。</p>
+</details>
+</main>
+<dialog id="duo">
+ <div class="row"><h2>同向路段 · 双画面对照</h2><button id="close">返回复盘</button></div>
+ <div class="twins">
+  <figure><figcaption id="captionA"></figcaption><div class="still"><video muted playsinline id="frameA"></video><span id="waitA"></span></div></figure>
+  <figure><figcaption id="captionB"></figcaption><div class="still"><video muted playsinline id="frameB"></video><span id="waitB"></span></div></figure>
+ </div>
+ <div class="row"><b id="spot" class="mint"></b><span id="difference"></span></div>
+ <div class="tools"><button id="back">← 上一处</button><input type="range" id="along" min="0" step="1" aria-label="两趟车的相近位置"><button id="ahead">下一处 →</button></div>
+ <small>按两趟 GPS 轨迹各自经过的距离比例定位，画面为附近的原片帧。不同车道、定位漂移和帧间隔会带来偏差。</small>
+</dialog>
+<script>
+'use strict';
+const trips=/*REPORT*/null;
+const $=id=>document.getElementById(id), film=$('film'), mint='#6ce9c7', blue='#8fbfff';
+const clock=t=>Math.floor(Math.max(0,t)/60)+':'+String(Math.floor(Math.max(0,t)%60)).padStart(2,'0');
+const day=id=>id.slice(4,6)+'/'+id.slice(6,8)+' '+id.slice(9,11)+':'+id.slice(11,13);
+const fmt=t=>clock(t)+' – '+clock(t+60);
+const find=id=>trips.find(t=>t.id===id);
+const choice=(text,value)=>new Option(text,value);
+const put=(id,value)=>$(id).textContent=value;
+let base,trip,origin,order=[],position,selected,limit,seq=0,rangeStart=0,rangeEnd=0,pair,offset=0;
+let wanted=null,decodedTime=-1;
+function loadTrip(id,index){
+ base=find(id)||trips.at(-1);
+ $('trips').value=base.id;
+ const all=base.wins.map((_,i)=>i);
+ base.lists=[base.picks,all.filter(i=>base.wins[i].mean>=80),all];
+ const labels=['稳速多车','均速 ≥ 80','全部分钟'];
+ $('filter').replaceChildren(...labels.map((x,i)=>choice(x+' · '+base.lists[i].length,i)));
+ const mode=index!=null?base.lists.findIndex(a=>a.includes(index)):base.lists.findIndex(a=>a.length);
+ $('filter').value=mode<0?2:mode;
+ list(index);
+}
+function list(index){
+ order=base.lists[+$('filter').value];
+ $('window').replaceChildren(...order.map((i,j)=>{
+  const w=base.wins[i];
+  return choice(fmt(w.start)+'　'+w.count+' 次出画 · 回落 '+w.fall.toFixed(1)+' km/h'+(w.old?' · 含原重点':''),j);
+ }));
+ if(!order.length)$('window').add(choice('此类没有完整窗口，可点全程曲线',''));
+ choose(Math.max(0,order.indexOf(index)));
+}
+function choose(j){
+ position=j;
+ $('window').selectedIndex=j;
+ $('prev').disabled=!j;
+ $('next').disabled=j+1>=order.length;
+ put('where',order.length?(j+1)+' / '+order.length:'');
+ origin=base.wins[order[j]];
+ pair=origin?.pairs?.[0];offset=0;
+ show(base,origin);
+ history.replaceState(null,'','#'+base.id+(origin?'/'+order[j]:''));
+}
+function speedAt(t,source=trip){
+ const g=source.groups.find(g=>g[0][0]<=t && t<=g.at(-1)[0]);
+ if(!g)return 'GPS 空缺';
+ const i=g.findIndex(p=>p[0]>=t), [u,v]=g[i];
+ const [a,w]=g[Math.max(0,i-1)];
+ return (u===a?v:w+(v-w)*(t-a)/(u-a)).toFixed(1)+' km/h';
+}
+function summary(){
+ const pct=trip.fast?Math.round(100*trip.unseen/trip.fast)+'%':'—';
+ const items=[['全程',clock(trip.duration)],['高车速',clock(trip.fast)],['其中原重点外',pct],['稳速多车',trip.picks.length+' 段']];
+ $('totals').innerHTML=items.map(([k,v])=>'<small>'+k+'<b>'+v+'</b></small>').join('');
+ put('coverage',day(trip.id)+' · '+trip.frames.toLocaleString()+' 帧');
+ $('daily').hidden=!trip.daily;
+ $('daily').href=trip.id+'/index.html';
+}
+function show(t,w,time){
+ trip=t;selected=null;
+ $('pass').disabled=true;
+ film.pause();
+ const url=new URL(t.video,location.href).href;
+ if(film.src!==url){decodedTime=-1;film.src=url;film.load()}
+ summary();
+ rangeStart=w?w.start:time||0;
+ rangeEnd=w?rangeStart+(w.seconds||60):Math.min(t.duration,rangeStart+60);
+ put('headline',(t===base?'':'另日 · ')+clock(rangeStart)+' – '+clock(rangeEnd));
+ put('kind',!w?'自由回看':(w.steady?'稳速':'速度起伏')+' · '+(w.old?'含原重点':'原重点外')+' · km/h');
+ $('kind').className=w?.old?'amber':'mint';
+ $('stats').innerHTML=[['均速','mean'],['标准差','sd'],['最大回落','fall'],['3 秒降幅','drop']].map(([s,k])=>'<div><small>'+s+'</small><b>'+(w?w[k].toFixed(1):'—')+'</b></div>').join('');
+ const hits=w?t.hits.slice(w.first,w.first+w.count):t.hits.filter(h=>h.t>=rangeStart && h.t<rangeEnd);
+ put('count','出画候选 · '+hits.length+' 次');
+ put('visibility',w?.visible!=null?'每帧可见 '+w.visible.toFixed(1)+' 个车框':'');
+ $('marks').replaceChildren(...hits.map(h=>{
+  const b=document.createElement('button');
+  b.textContent=(h.side==='L'?'← ':'→ ')+clock(h.t);
+  b.className=h.side==='L'?'left':'right';
+  b.onclick=()=>inspect(h,b);
+  return b;
+ }));
+ put('hint',hits.length?'选中出画时刻可核对检测框':'本段未检出出画候选');
+ $('problem').hidden=true;
+ compare();
+ seek(time??rangeStart);
+}
+function compare(){
+ const pairs=origin?.pairs;
+ const dst=$('comparison');dst.replaceChildren();
+ $('distance').hidden=!pairs?.length;
+ if(!pairs?.length){
+  put('road',pairs?'未找到可靠的另日同向对照':'选择「稳速多车」查看另日对照');
+  return;
+ }
+ $('road').innerHTML='<strong>同向路段 · 约 '+(pair.road/1000).toFixed(2)+' km</strong><small>切换下方日期回看</small>';
+ dst.className='compare';
+ for(const label of ['行程','用时','最大回落','出画候选']){
+  const s=document.createElement('small');s.textContent=label;dst.append(s);
+ }
+ for(const p of [{id:base.id,window:origin},...pairs]){
+  const w=p.window,b=document.createElement('button');
+  b.textContent=day(p.id);
+  b.setAttribute('aria-current',p.id===trip.id);
+  b.onclick=()=>{
+   if(p.id!==base.id)pair=p;
+   const row=pair.profile[Math.round(offset*(pair.profile.length-1))];
+   show(find(p.id),w,w.start+row[p.id===base.id?1:2]);
+  };
+  dst.append(b);
+  for(const v of [(w.seconds||60).toFixed(1)+' s',w.fall.toFixed(1),w.count+' 次']){
+   const s=document.createElement('span');s.textContent=v;dst.append(s);
+  }
+ }
+ align();
+}
+function align(){
+ const last=pair.profile.length-1,index=Math.round(offset*last);
+ $('offset').max=last;$('offset').value=index;
+ const [m,a,b]=pair.profile[index];
+ put('metres','距起点 '+m+' m');
+ put('gap',day(pair.id).slice(0,5)+' 较 '+day(base.id).slice(0,5)+(b>=a?' 多用 ':' 少用 ')+Math.abs(b-a).toFixed(1)+' s');
+ put('elapsed',a.toFixed(1)+' / '+b.toFixed(1)+' s');
+ return trip===base?a:b;
+}
+$('offset').oninput=e=>{
+ offset=+e.target.value/(pair.profile.length-1);
+ seek(rangeStart+align());
+};
+function still(letter,t,windowStart,dt){
+ const v=$('frame'+letter),wait=$('wait'+letter),time=windowStart+dt;
+ $('caption'+letter).innerHTML='<b>'+day(t.id)+'</b>　'+clock(time)+'　<span class="mint">'+speedAt(time,t)+'</span>　+'+dt.toFixed(1)+' s';
+ wait.hidden=false;wait.textContent='正在定位原片…';
+ v.onseeked=()=>{
+  if(!v.seeking && Math.abs(v.currentTime-time)<.02)wait.hidden=true;
+ };
+ v.onerror=()=>{wait.hidden=false;wait.textContent='原片读取失败'};
+ if(!v.hasAttribute('src'))v.src=t.video;
+ v.currentTime=time;
+}
+function together(index){
+ const last=pair.profile.length-1;
+ offset=index/last;align();
+ $('back').disabled=index===0;$('ahead').disabled=index===last;
+ $('along').max=last;$('along').value=index;
+ const [metres,a,b]=pair.profile[index];
+ put('spot','距起点 '+metres+' m / '+pair.road+' m');
+ put('difference',$('gap').textContent);
+ still('A',base,origin.start,a);
+ still('B',find(pair.id),pair.window.start,b);
+}
+$('both').onclick=()=>{film.pause();$('duo').showModal();together(+$('offset').value)};
+$('back').onclick=()=>together(+$('along').value-1);
+$('ahead').onclick=()=>together(+$('along').value+1);
+$('along').oninput=e=>together(+e.target.value);
+$('close').onclick=()=>$('duo').close();
+$('duo').onclose=()=>{
+ for(const v of [$('frameA'),$('frameB')]){
+  v.onseeked=v.onerror=null;v.removeAttribute('src');v.load();
+ }
+ seek(rangeStart+align());
+};
+// Media callbacks and seeked can arrive in either order. Retain the last actual
+// frame PTS, including for repeated clicks that do not cause a fresh decode.
+function checkFrame(){
+ const box=$('box');
+ if(!wanted || !film.paused || film.seeking || film.src!==film.currentSrc ||
+    Math.abs(film.currentTime-wanted[0])>.002 || Math.abs(decodedTime-wanted[0])>.002){
+  box.hidden=true;return;
+ }
+ const [pts,x,y,r,b]=wanted;
+ Object.assign(box.style,{left:x/6.4+'%',top:y/3.6+'%',width:(r-x)/6.4+'%',height:(b-y)/3.6+'%'});
+ box.hidden=false;put('hint','原帧已对齐 · '+pts.toFixed(2)+' 秒');
+}
+function decoded(_,info){
+ film.requestVideoFrameCallback(decoded);
+ if(film.currentSrc!==film.src)return;
+ decodedTime=info.mediaTime;
+ if(wanted)checkFrame();
+}
+if(film.requestVideoFrameCallback)film.requestVideoFrameCallback(decoded);
+function seek(t,end=null,frame=null){
+ const k=++seq;
+ limit=end;wanted=frame;
+ film.pause();$('box').hidden=true;
+ film.currentTime=Math.max(0,t)+(frame ? .001 : 0);
+ if(frame){
+  checkFrame();
+  setTimeout(()=>{if(k===seq && wanted && $('box').hidden)put('hint','画面未对齐，已隐藏检测框')},3000);
+ }
+ redraw();
+ if(end!==null)film.play().catch(()=>{if(seq===k)problem('请使用原片播放键继续')});
+}
+function inspect(h,b){
+ selected=h;$('pass').disabled=false;
+ for(const v of $('marks').children)v.setAttribute('aria-current',v===b);
+ const frame=h.trail[Math.floor(h.trail.length/2)];
+ put('hint','仅在原帧对齐后显示框');
+ seek(frame[0],null,frame);
+}
+function problem(message){put('problem',message);$('problem').hidden=false}
+film.onerror=()=>problem('未能读取本机原片，请检查采集目录。速度曲线仍可查看。');
+film.onplay=()=>{wanted=null;$('box').hidden=true;put('hint','原片播放中')};
+film.onseeking=()=>{
+ if(wanted && Math.abs(film.currentTime-wanted[0])>.002){wanted=null;put('hint','已离开检测帧')}
+ checkFrame();
+};
+film.onseeked=checkFrame;
+film.onpause=()=>{if($('hint').textContent==='原片播放中')put('hint','原片暂停')};
+film.ontimeupdate=()=>{
+ if(limit!==null && film.currentTime>=limit){limit=null;film.pause()}
+ redraw();
+};
+$('play').onclick=()=>seek(rangeStart,rangeEnd);
+$('again').onclick=()=>seek(rangeStart);
+$('pass').onclick=()=>{if(selected)seek(Math.max(0,selected.trail[0][0]-.7),selected.t+1.8)};
+$('trips').onchange=e=>loadTrip(e.target.value);
+$('window').onchange=e=>choose(+e.target.value);
+$('prev').onclick=()=>choose(position-1);$('next').onclick=()=>choose(position+1);
+$('filter').onchange=()=>list();
+function chart(el,lo,hi,full){
+ const W=el.clientWidth,H=el.clientHeight,dpr=devicePixelRatio||1;
+ if(!W || hi<=lo)return;
+ if(el.width!==Math.round(W*dpr)||el.height!==Math.round(H*dpr)){
+  el.width=Math.round(W*dpr);el.height=Math.round(H*dpr);
+ }
+ const c=el.getContext('2d');
+ c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);
+ const width=W-44,x=t=>32+width*(t-lo)/(hi-lo);
+ const pts=full?trip.groups:trip.groups.map(g=>g.filter(([t])=>t>=lo-1.25&&t<=hi+1.25));
+ let low=Infinity,top=0;
+ for(const g of pts)for(const [,v] of g){low=Math.min(low,v);top=Math.max(top,v)}
+ const bottom=full||!isFinite(low)?0:Math.max(0,Math.floor((low-3)/10)*10);
+ const upper=full?Math.max(120,Math.ceil(top/40)*40):Math.max(bottom+20,Math.ceil((top+3)/10)*10);
+ const y=v=>H-29-(H-41)*(v-bottom)/(upper-bottom);
+ c.font='11px Segoe UI, sans-serif';c.fillStyle='#a7bdca';
+ for(const v of [bottom,(bottom+upper)/2,upper]){
+  c.fillText(v,2,y(v)+3);c.fillStyle='#29414e';c.fillRect(32,y(v),width,1);c.fillStyle='#a7bdca';
+ }
+ const ticks=W<480?3:full?10:5;
+ for(let i=0;i<=ticks;i++){
+  const t=lo+(hi-lo)*i/ticks;
+  c.fillText(clock(t),Math.min(W-32,x(t)-13),H-1);
+ }
+ c.save();c.beginPath();c.rect(32,0,width+1,H-13);c.clip();
+ if(full){
+  c.fillStyle='#32748155';
+  for(const [a,b] of trip.bands)c.fillRect(x(a),4,x(b)-x(a),H-30);
+  c.fillStyle='#ffc17d';
+  for(const [a,b] of trip.prior)c.fillRect(x(a),1,Math.max(1,x(b)-x(a)),3);
+  c.fillStyle='#d8fff02b';c.fillRect(x(rangeStart),4,x(rangeEnd)-x(rangeStart),H-19);
+  c.strokeStyle='#b3ebeb';c.lineWidth=1;
+  c.strokeRect(x(rangeStart),4,x(rangeEnd)-x(rangeStart),H-20);
+ }
+ c.lineWidth=full?1.6:2;c.strokeStyle=mint;c.beginPath();
+ for(const g of pts)g.forEach(([t,v],i)=>i?c.lineTo(x(t),y(v)):c.moveTo(x(t),y(v)));
+ c.stroke();
+ for(const h of trip.hits){
+  if(h.t<lo||h.t>=hi)continue;
+  c.fillStyle=h.side==='L'?blue:mint;
+  c.fillRect(x(h.t),H-(h.side==='L'?26:20),full?1.5:3,5);
+ }
+ c.fillStyle='#fff';c.fillRect(x(film.currentTime),3,1.5,H-16);c.restore();
+}
+function redraw(){
+ if(!trip)return;
+ const t=film.currentTime;
+ put('stamp',clock(t));put('speed',speedAt(t));
+ chart($('graph'),0,trip.duration,true);chart($('mini'),rangeStart,rangeEnd,false);
+}
+function browse(t){
+ const id=trip.id;
+ const options=trip.wins.map((w,i)=>[w,i]).filter(([w])=>w.start<=t&&w.start+60>t);
+ options.sort(([a],[b])=>Math.abs(a.start+30-t)-Math.abs(b.start+30-t));
+ if(options.length){loadTrip(id,options[0][1]);seek(t)}
+ else{
+  if(id!==base.id)loadTrip(id);
+  origin=null;pair=null;$('window').selectedIndex=-1;
+  history.replaceState(null,'','#'+id);
+  put('where','自由回看');show(base,null,t);
+ }
+}
+for(const el of [$('graph'),$('mini')]){
+ const full=el===$('graph');
+ el.onclick=e=>{
+  const f=Math.min(.9999,Math.max(0,(e.offsetX-32)/(el.clientWidth-44)));
+  if(full)browse(f*trip.duration);
+  else seek(rangeStart+f*(rangeEnd-rangeStart));
+ };
+ el.onkeydown=e=>{
+  if(!['ArrowRight','ArrowLeft'].includes(e.key))return;
+  e.preventDefault();
+  const t=film.currentTime+(e.key==='ArrowRight'?1:-1)*(full?5:1);
+  if(full)browse(Math.max(0,Math.min(t,trip.duration-.05)));
+  else seek(Math.max(rangeStart,Math.min(t,rangeEnd)));
+ };
+}
+addEventListener('resize',redraw);
+put('journeyCount',trips.length+' 趟记录');
+$('trips').replaceChildren(...trips.map(t=>choice(day(t.id)+'  ·  '+clock(t.duration),t.id)));
+const [startTrip,idx]=location.hash.slice(1).split('/');
+loadTrip(startTrip,idx===undefined?undefined:Number(idx));
+</script>
+</html>
