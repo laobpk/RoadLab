@@ -3,6 +3,7 @@
 An active episode means a reason for caution has not been resolved. It is
 not a throttle command. Positions and derivatives are in 640 x 360 pixels.
 """
+from copy import deepcopy
 from math import floor
 from statistics import median
 
@@ -40,13 +41,20 @@ def motion(track):
                 opening=growth <= -8 and drop <= -1.5 and not jump)
 
 
+def lane_pair(lines):
+    right = right_boundary(lines)
+    if right:
+        left = right_boundary([[y, *(600-x for x in reversed(xs))] for y,*xs in lines])
+        if left:
+            return [[600-left[0], -left[1]], right[:2]]
+
+
 def fresh_marks(rows):
     """A historical median alone cannot maintain a lane through a blind interval."""
     for t,_,lines in reversed(rows):
         if rows[-1][0]-t > .14:
             break
-        if right_boundary(lines) and right_boundary(
-                [[y, *(600-x for x in reversed(xs))] for y,*xs in lines]):
+        if lane_pair(lines):
             return True
     return False
 
@@ -225,7 +233,91 @@ class Memory:
                     proof=floor(min(proof,CONFIRM)*100)/100)
 
 
-def replay(rows,seed,start=None):
+def continuous(old, new):
+    w, h = width(old), old[3]-old[1]
+    return (new is not None and abs(cx(new)-cx(old)) <= max(2, .06*w)
+            and abs(new[3]-old[3]) <= 1.5 and abs(width(new)-w) <= max(1.5, .05*w)
+            and abs(new[3]-new[1]-h) <= max(2, .07*h))
+
+
+def same_slot(past, old, new):
+    """Require positive lane and identity evidence across one 15 Hz miss."""
+    if not continuous(old,new) or len(past)<3 or past[-1][0]-past[-3][0] > .14:
+        return False
+    w, h = width(old), old[3]-old[1]
+    # Compare the raw markings at the same image height. A smoothed lane
+    # alone might conceal a sudden change during the miss.
+    first = None
+    for row, expected in zip(past[-3:], (old, None, new)):
+        lines = lane_pair(row[2])
+        span = lane_range(lines, old[3])
+        if not span or not centered(expected or old,lines):
+            return False
+        first = first or span
+        if max(abs(a-b) for a,b in zip(first,span)) > .10*(first[1]-first[0]):
+            return False
+        # Even a low-confidence competing detection or a foreground box
+        # near the last observed slot is a reason to discard the history.
+        for b in row[1]:
+            if b[:4] == expected:
+                if b[4] < .65:
+                    return False
+                continue
+            if (b[3] >= old[3] and centered(b,lines,.35)
+                    or abs(cx(b)-cx(old)) < .35*w and abs(b[3]-old[3]) < .25*h
+                    or b[3] >= old[3]-2 and b[1] < old[3]
+                    and min(b[2],old[2])-max(b[0],old[0]) > .25*w):
+                return False
+    return True
+
+
+class ShortMemory:
+    """Try a discounted confirmation alongside a full reset, never fill a box."""
+    def __init__(self):
+        self.strict = Memory()
+        self.last = None
+        self.pending = None
+        self.trial = None
+
+    def step(self, past, match):
+        t, boxes, _ = past[-1]
+        prev, pending = self.last, self.pending
+        self.pending = None
+        # Limit the experiment to an established replacement front car.
+        # The unmodified rule still processes the miss and every later frame.
+        if (not self.trial and prev and prev['active']
+                and prev['state']=='verify' and prev['role']=='target'
+                and prev['proof'] >= CONFIRM/2 and not prev['lead'] and not match['lead']
+                and match.get('targetReason')=='本帧未匹配' and t-prev['time'] <= .14):
+            self.pending = deepcopy(self.strict)
+        self.last = strict = self.strict.step(past,match)
+        if self.pending and (not strict['both'] or front(boxes,None,strict['lines'])):
+            self.pending = None
+        if pending and not match['lead'] and same_slot(
+                past, pending.tracks['target'][-1][1], match['target']):
+            # Only pre-miss observed time earns credit. The gap earns none.
+            credit = min(CONFIRM, pending.last-pending.starts['target'])/2
+            pending.starts['target'] = t-credit
+            self.trial = pending
+        if self.trial and continuous(self.trial.tracks['target'][-1][1],match['target']):
+            trial = self.trial.step(past,match)
+            if trial['role']=='target' and (trial['state']=='verify' or trial['released']):
+                if pending:
+                    trial['reused'] = True
+                if trial['released']:
+                    self.strict, self.trial = self.trial, None
+                    self.last = trial
+                return trial
+        if self.trial:
+            # A fresh loss of evidence cancels the entire trial. Continue
+            # from the independent full reset, including its shorter tracks.
+            self.trial = None
+            if not pending:
+                strict['discarded'] = True
+        return strict
+
+
+def replay(rows,seed,start=None,*,short_memory=False):
     """Walk forward once. The identity tracker never sees decision or GPS data."""
     # A half-second detection may precede the first lamp/approach observation.
     # Resolve that seed onto the actual observation, never backdate a decision.
@@ -236,7 +328,7 @@ def replay(rows,seed,start=None):
     initial = predict(rows,start,seed)
     times = [t for t,_,_ in rows if t>start]
     matches = [initial]+group_follow(rows,start,initial['target'],initial['lead'],times)
-    memory = Memory()
+    memory = ShortMemory() if short_memory else Memory()
     result = []
     first = 0
     for i,row in enumerate(rows):

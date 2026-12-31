@@ -128,5 +128,92 @@ class FollowReplayTests(unittest.TestCase):
         self.assertEqual(replay(reversed_boxes, seed), full)
 
 
+class ShortMemoryTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        clean = replay(*cut_in())
+        cls.tick = next(i for i,x in enumerate(clean) if x['released'])-1
+        cls.missing = cls.tick+FIRST
+
+    def one_missing(self):
+        rows,seed = cut_in()
+        rows[self.missing][1].clear()
+        return rows,seed
+
+    def test_recovery_uses_only_actual_observations_and_their_prefix(self):
+        clean = cut_in()
+        self.assertEqual(replay(*clean),replay(*clean,short_memory=True))
+        rows,seed = self.one_missing()
+        steps = replay(rows,seed,short_memory=True)
+        i = self.tick
+        self.assertEqual(steps[:i+1],replay(rows,seed)[:i+1])
+        self.assertTrue(steps[i]['active'])
+        self.assertIsNone(steps[i]['target'])
+        self.assertTrue(steps[i+1]['reused'])
+        self.assertEqual(steps[i+1]['target'],rows[self.missing+1][1][0][:4])
+        released = next(x for x in steps if x['released'])
+        self.assertGreaterEqual(released['time']-steps[i+1]['time'],.4)
+        for end in (i,i+1,i+2,i+4,i+10):
+            self.assertEqual(replay(rows[:FIRST+end],seed,short_memory=True),steps[:end])
+
+    def test_rejected_recovery_is_identical_to_reset(self):
+        i = self.missing
+        for case in ('early','two','long','occluded','rival','third','split','weak',
+                     'jump','closing','no lines','shifted lane','lost lane'):
+            with self.subTest(case=case):
+                rows,seed = self.one_missing()
+                if case=='early':
+                    rows[i][1] = [side_car(300)]
+                    rows[i-5][1].clear()
+                elif case=='two':
+                    rows[i+1][1].clear()
+                elif case=='long':
+                    del rows[i+1]
+                elif case=='occluded':
+                    rows[i][1].append([255,153,351,234,.92])
+                elif case=='rival':
+                    rows[i][1].append([263,170,343,209,.32])
+                elif case=='third':
+                    rows[i][1].append([313,219,355,244,.97])
+                elif case=='split':
+                    rows[i+1][1].append(side_car(303))
+                elif case=='weak':
+                    rows[i+1][1][0][4] = .50
+                elif case=='jump':
+                    rows[i+1][1][0] = side_car(309)
+                elif case=='closing':
+                    rows[i+1][1][0] = side_car(300,.55)
+                elif case=='no lines':
+                    rows[i][2] = []
+                elif case=='shifted lane':
+                    rows[i+1][2] = [[y,*(x+25 for x in xs)] for y,*xs in LINES]
+                elif case=='lost lane':
+                    rows[i+1][2] = []
+                self.assertEqual(replay(rows,seed,short_memory=True),replay(rows,seed))
+
+    def test_new_uncertainty_cancels_credit_and_restores_independent_reset(self):
+        for case in ('markings','motion','lateral','another miss','third'):
+            with self.subTest(case=case):
+                rows,seed = self.one_missing()
+                j = self.missing+3
+                if case=='markings':
+                    for row in rows[j:j+4]:
+                        row[2] = []
+                elif case=='motion':
+                    rows[j][1] = [side_car(300,.5)]
+                elif case=='lateral':
+                    rows[j][1] = [side_car(311)]
+                elif case=='another miss':
+                    rows[j][1].clear()
+                elif case=='third':
+                    rows[j][1].append([313,219,355,244,.97])
+                steps = replay(rows,seed,short_memory=True)
+                self.assertTrue(steps[self.tick+1]['reused'])
+                i = next(i for i,x in enumerate(steps) if x.get('discarded'))
+                self.assertFalse(any(x['released'] for x in steps[:i+1]))
+                self.assertTrue(steps[i].pop('discarded'))
+                self.assertEqual(steps[i:],replay(rows,seed)[i:])
+
+
 if __name__ == '__main__':
     unittest.main()

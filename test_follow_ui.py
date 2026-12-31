@@ -49,11 +49,30 @@ def verify(path):
                     aligned()
                     assert page.evaluate("""fault && index===item.markers.release-1 &&
                         item.dropout.states[index]==='unknown' && item.dropout.proof[index]===0 &&
-                        $('perturbed').querySelectorAll('i').length>1""")
+                        item.dropout.memory.states[index]==='unknown' && item.dropout.memory.proof[index]===0 &&
+                        $('perturbed').querySelectorAll('i').length>1 &&
+                        $('remembered').querySelectorAll('i').length>1 &&
+                        $('faultText').textContent.includes('短时记忆')""")
                     if page.locator('#jumpLater').is_enabled():
                         page.locator('#jumpLater').click()
                         aligned()
                         assert page.evaluate("index===item.dropout.release && index>item.markers.release")
+                    if page.locator('#jumpMemory').is_enabled():
+                        page.locator('#jumpMemory').click()
+                        aligned()
+                        assert page.evaluate("""index===item.dropout.memory.release &&
+                            item.dropout.memory.states[index]==='follow' &&
+                            $('faultText').textContent.includes((at(index).time-at(item.markers.release).time).toFixed(2))""")
+                    if page.locator('#jumpDiscard').is_visible():
+                        page.locator('#jumpDiscard').click()
+                        aligned()
+                        assert page.evaluate("""index===item.dropout.memory.discarded &&
+                            item.dropout.memory.states[index]===item.dropout.states[index]""")
+                    page.set_viewport_size(dict(width=390,height=815))
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                    page.set_viewport_size(dict(width=1420,height=900))
+                    page.locator('#faultToggle').click()
+                    assert page.locator('#remembered').is_hidden()
                 page.locator('#seek').press('Home')
                 aligned()
                 assert page.evaluate("index===0")

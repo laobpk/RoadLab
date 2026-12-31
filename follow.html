@@ -61,7 +61,8 @@ section{padding:15px 18px;margin-top:13px}
 #fault{padding:10px 12px;border-left:3px solid #baabff;background:#1d283c;color:#d6dcf5;border-radius:6px;margin:10px 0 12px;font-size:13px}
 #fault button{background:#23324b;border-color:#485677;padding:5px 10px}
 #fault b{color:#d0baff}
-#faultState{display:block;margin-top:4px}
+#faultState,#faultNote{display:block;margin-top:4px}
+#faultNote{color:#b9cadd}
 footer{line-height:1.85;margin-top:14px}
 @media(max-width:1100px){.grid{grid-template-columns:1fr}aside{display:grid;grid-template-columns:1fr 1fr;align-items:start}#why{min-height:0}dl{margin:0}.markers button{flex-wrap:wrap}.tools{margin:0}}
 @media(max-width:680px){main{padding:0 10px 20px}header b{font-size:20px}header h1{font-size:17px}nav{gap:6px}button,a,.filters button{padding:6px 9px;font-size:12px}
@@ -114,13 +115,14 @@ footer{line-height:1.85;margin-top:14px}
  <div class="row"><h2>从收油到恢复跟车</h2><div class="inline"><button id="faultToggle" aria-pressed="false" hidden>试验 · 少一帧检测</button><button id="gpsToggle" aria-pressed="false">对照 GPS 车速</button></div></div>
  <div class="markers" id="marks"></div>
  <div class="row" id="fault" hidden>
-  <div><b id="faultText"></b><span id="faultState"></span></div>
-  <div class="inline"><button id="jumpMiss">漏检帧</button><button id="jumpLater">重新确认</button></div>
+  <div><b id="faultText"></b><span id="faultState"></span><span id="faultNote"></span></div>
+  <div class="inline"><button id="jumpMiss">漏检帧</button><button id="jumpLater">清零后恢复</button><button id="jumpMemory">记忆后恢复</button><button id="jumpDiscard" hidden>查看回退</button></div>
  </div>
  <div id="tracks">
   <div id="baseline" class="track"><span>单帧判断</span></div>
   <div id="policy" class="track"><span>连续判断</span></div>
-  <div id="perturbed" class="track" hidden><span>少一帧</span></div>
+  <div id="perturbed" class="track" hidden><span>清零重算</span></div>
+  <div id="remembered" class="track" hidden><span>短时记忆</span></div>
   <svg id="gpsGraph" hidden aria-label="同一时间轴上的实测 GPS 速度"></svg>
   <div id="cursor"></div>
   <input id="seek" type="range" min="0" step="1" aria-label="拖动到任意观测帧">
@@ -129,7 +131,7 @@ footer{line-height:1.85;margin-top:14px}
  <div class="inline" id="key"></div>
  <div id="gpsNote" hidden></div>
 </section>
-<footer>每段从右车首次靠近开始。单帧判断沿用当时的短期视觉趋势，连续判断还记住了前面发生的事。两条色带间的空隙若出现代表缺帧。右车和原前车的颜色始终不变，绿色标注当前跟随对象。<br>
+<footer>每段从右车首次靠近开始。单帧判断沿用当时的短期视觉趋势，连续判断还记住了前面发生的事。色带中的空隙代表缺帧。右车和原前车的颜色始终不变，绿色标注当前跟随对象。<br>
 恢复跟车仅表示结束本次额外收油假设。横向位置相对于估计车道，向右为正。车框变大和底边下移可能受机位与路况影响。所有选择均为离线实验，未使用 GPS 生成动作，未接入实车。</footer>
 </div>
 </main>
@@ -214,15 +216,15 @@ function render(i){
  if(reveal)gpsCaption();
  if(fault)faultCaption();
 }
-function bars(id,key){
+function bars(id,states){
  const root=$(id);root.replaceChildren(root.firstElementChild);
- const frames=key==='altered'?item.frames.map((f,i)=>({time:f.time,altered:item.dropout.states[i]})):item.frames;
+ const frames=item.frames;
  let start=0;
  for(let i=1;i<=frames.length;i++){
-  if(i<frames.length && frames[i][key]===frames[start][key] && frames[i].time-frames[i-1].time<=.14)continue;
+  if(i<frames.length && states[i]===states[start] && frames[i].time-frames[i-1].time<=.14)continue;
   const prev=frames[i-1].time,t=frames[start].time;
   const end=i<frames.length?Math.min(prev+.1,frames[i].time):prev;
-  const bar=append(root,'i',''),kind=frames[start][key];
+  const bar=append(root,'i',''),kind=states[start];
   bar.style.background=palette[kind==='hold'?'watch':kind];
   bar.style.left=100*fraction(t)+'%';
   bar.style.width='max(1px,'+(100*(fraction(end)-fraction(t)))+'%)';
@@ -231,7 +233,7 @@ function bars(id,key){
 }
 function timeline(){
  slider.max=length()-1;
- bars('baseline','raw');bars('policy','state');
+ bars('baseline',item.frames.map(f=>f.raw));bars('policy',item.frames.map(f=>f.state));
  $('axis').replaceChildren();
  for(let i=0;i<=4;i++)append($('axis'),'span','+'+(duration()*i/4).toFixed(1)+' s');
  $('marks').replaceChildren();
@@ -245,18 +247,27 @@ function timeline(){
 }
 function faultCaption(){
  const x=item.dropout;
- text('faultState','当前对照　原始 '+D.labels[at(index).state]+'　/　少一帧 '+D.labels[x.states[index]]+
-  '　·　稳定计时 '+x.proof[index].toFixed(2)+' s。画面与上方读数始终保留原始结果。');
+ const status=r=>D.labels[r.states[index]]+' '+r.proof[index].toFixed(2)+' s';
+ text('faultState','当前帧　原始 '+D.labels[at(index).state]+'　/　清零 '+status(x)+'　/　记忆 '+status(x.memory));
 }
 function experiment(){
  const x=item.dropout;
  $('faultToggle').hidden=!x;button('faultToggle',fault);
- $('perturbed').hidden=$('fault').hidden=!fault;
+ $('perturbed').hidden=$('remembered').hidden=$('fault').hidden=!fault;
  if(!fault)return;
- const outcome=x.release==null?'片段内未再次确认':'恢复推迟 '+(at(x.release).time-at(item.markers.release).time).toFixed(2)+' 秒';
- text('faultText','只移除 '+clock(at(x.tick).time)+' 的'+(x.role==='target'?'新前车':'原前车')+'检测框，再从头计算。'+outcome+'。');
+ const m=x.memory;
+ function delay(i){
+  if(i==null)return '片段内未恢复';
+  const seconds=at(i).time-at(item.markers.release).time;
+  return (seconds>0?'+':'')+seconds.toFixed(2)+' s';
+ }
+ text('faultText','相对原始恢复时刻　清零重算 '+delay(x.release)+'　/　短时记忆 '+delay(m.release));
+ const note=m.reused?'下一帧重新匹配，沿用一半旧计时'+(m.discarded==null?'。':'，'+clock(at(m.discarded).time)+' 证据中断，回退到清零分支。'):'未满足新前车重获条件，旧计时清零。';
+ text('faultNote','两组都只移除 '+clock(at(x.tick).time)+' 的'+(x.role==='target'?'新前车':'原前车')+'框。漏检期间不计时。'+note+'画面与上方读数保留原始结果。');
  $('jumpLater').disabled=x.release==null;
- bars('perturbed','altered');faultCaption();
+ $('jumpMemory').disabled=m.release==null;
+ $('jumpDiscard').hidden=m.discarded==null;
+ bars('perturbed',x.states);bars('remembered',m.states);faultCaption();
 }
 function gpsCaption(){
  const points=item.gps,t=at(index).time;
@@ -341,6 +352,8 @@ $('gpsToggle').onclick=()=>{reveal=!reveal;graph()};
 $('faultToggle').onclick=()=>{fault=!fault;experiment();if(fault)seek(item.dropout.tick)};
 $('jumpMiss').onclick=()=>seek(item.dropout.tick);
 $('jumpLater').onclick=()=>seek(item.dropout.release);
+$('jumpMemory').onclick=()=>seek(item.dropout.memory.release);
+$('jumpDiscard').onclick=()=>seek(item.dropout.memory.discarded);
 window.addEventListener('resize',()=>{if(reveal)graph()});
 slider.oninput=()=>seek(Number(slider.value));
 window.onkeydown=e=>{

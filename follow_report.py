@@ -31,9 +31,22 @@ def dropout(section, seed, frames, release):
     altered = replay(changed,seed,frames[0]['time'])
     if altered[:tick] != frames[:tick]:
         raise ValueError('缺帧干预影响了过去的判断')
-    later = next((i for i,s in enumerate(altered) if s['released']), None)
-    return dict(tick=tick, role=role, release=later,
-                states=[s['state'] for s in altered], proof=[s['proof'] for s in altered])
+    remembered = replay(changed,seed,frames[0]['time'],short_memory=True)
+    def summary(steps):
+        return dict(release=next((i for i,s in enumerate(steps) if s['released']), None),
+                    states=[s['state'] for s in steps], proof=[s['proof'] for s in steps])
+    memory = summary(remembered)
+    memory['reused'] = bool(remembered[tick+1].get('reused'))
+    memory['discarded'] = None
+    if memory['reused']:
+        # Do not attribute a later, unrelated dropout to this intervention.
+        for i in range(tick+2,len(remembered)):
+            if remembered[i].get('discarded'):
+                memory['discarded'] = i
+                break
+            if remembered[i]['released']:
+                break
+    return dict(tick=tick, role=role, memory=memory, **summary(altered))
 
 
 def encounters(anchors, rows, gps):

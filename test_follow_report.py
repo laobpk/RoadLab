@@ -64,6 +64,15 @@ class FollowReportTests(unittest.TestCase):
         self.assertEqual(trial['states'][i-1],'unknown')
         self.assertNotEqual(trial['states'][i],'follow')
         self.assertEqual(trial['states'][:i-1],[r['state'] for r in case['frames'][:i-1]])
+        memory = trial['memory']
+        self.assertTrue(memory['reused'])
+        self.assertIsNone(memory['discarded'])
+        self.assertEqual(memory['states'][:i],trial['states'][:i])
+        self.assertEqual(memory['proof'][i-1],0)
+        self.assertEqual(memory['states'][i],'verify')
+        self.assertAlmostEqual(memory['proof'][i],trial['proof'][i-2]/2,delta=.01)
+        self.assertLess(i,memory['release'])
+        self.assertLess(memory['release'],trial['release'])
 
     def test_prior_seed_is_not_a_decision_timestamp(self):
         rows,seed = cut_in()
@@ -71,6 +80,21 @@ class FollowReportTests(unittest.TestCase):
         case, = encounters([early],rows,[])
         self.assertEqual(case['frames'][0]['time'],rows[23][0])
         self.assertEqual(case['frames'][0]['target'],rows[23][1][0][:4])
+
+    def test_memory_fallback_is_timestamped_only_after_evidence_breaks(self):
+        rows,seed = cut_in()
+        first, = encounters([approach(seed)],rows,[])
+        released = first['frames'][first['markers']['release']]['time']
+        for row in rows:
+            if released+.1 < row[0] < released+.45:
+                row[2] = []
+        case, = encounters([approach(seed)],rows,[])
+        trial = case['dropout']
+        memory = trial['memory']
+        self.assertTrue(memory['reused'])
+        self.assertGreater(memory['discarded'],trial['tick']+1)
+        self.assertFalse(case['frames'][memory['discarded']]['both'])
+        self.assertEqual(memory['release'],trial['release'])
 
     def test_easing_needs_two_cues_and_a_quiet_lead(self):
         decisions = replay(*opening())
