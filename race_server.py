@@ -76,14 +76,18 @@ class RaceHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path in ('/', '/race.html'):
             meta = f'<meta name="roadlab-wheel" content="{self.server.key}">'
+            meta += '<meta name="roadlab-gamepad" content="xinput">'
             if self.server.bridge.enabled:
                 meta += '<meta name="roadlab-ffb" content="enabled">'
             page = (WEB / 'race.html').read_bytes().replace(b'<title>', meta.encode() + b'<title>', 1)
             return self.send(page, 'text/html')
-        if path == '/drive/wheel':
+        if path in ('/drive/wheel', '/drive/gamepad'):
             if self.command != 'GET' or not self.authorized():
                 return self.send_error(403)
-            from drive_wheel import sample
+            if path == '/drive/gamepad':
+                from race_gamepad import sample
+            else:
+                from drive_wheel import sample
             return self.send(json.dumps(sample(), allow_nan=False).encode())
         name = path[1:]
         if ASSET.fullmatch(name):

@@ -12,6 +12,21 @@
 6. 按 T 或暂停后打开「遥测分析」。选赛道剖面、本圈、上一圈或个人最佳，沿里程查看车速、油门、制动和转向，点击地图或选择路段并放大，查看分段用时与出发时最佳圈的差值。方向键可精调光标，Shift 加方向键每次移动 50 m。导出 CSV 保留 10 Hz 采样和分段、起终点插值。速度包含 m/s 和 km/h，偏航角单位为弧度，正值向右。
 7. 当前圈和上一圈只存在页面内存中。个人最佳及其回放保存在本机浏览器。存储不可用时仍可在当前页面对照，刷新前请导出。没有上传或公共排行榜。
 
+## 手柄
+
+在「驾驶设置」顶部选择 **Windows 手柄**。支持 XInput 的手柄可以直接用，无需先做方向盘标定。若打开的是旧服务，关闭原赛车服务窗口再用 [RoadLab-Racing.cmd](RoadLab-Racing.cmd) 启动，或直接选「浏览器手柄」，让游戏窗口保持在前台，按一下手柄的 A 或 × 键再松开。浏览器模式需要标准映射。非标准设备可在下方「外设标定」手动绑定。
+
+等左摇杆回中、两个扳机松开，绿色「手柄已就绪」出现后，试着分别推动摇杆、扣下两个扳机，确认三个百分比各自变化。回到首页，按手柄菜单键或点「开始挑战」。发车时如果已经按着扳机，先松开再加速。
+
+| 操作 | 标准手柄 |
+| --- | --- |
+| 转向 | 左摇杆左右，保留随速限幅 |
+| 油门 / 制动 | RT / LT，或 R2 / L2 |
+| 首页发车、暂停 / 继续 | Menu / Options |
+| 切换视角 | Y / △ |
+
+两种手柄模式各自只读一个来源，已接管的手柄断开时自动暂停。选择「原输入」恢复原有外设配置，保存新的外设标定也会退出快捷手柄模式。没有标定时原输入可自动识别标准浏览器手柄。选择手柄不会覆盖 T300 的轴标定或启用力反馈。
+
 ## 底盘和 ESP
 
 点首页车型下方的配置名，或打开「驾驶设置」，选择底盘并切换车身稳定系统。默认使用**原厂底盘 · ESP ON**。暂停后调整时，选择「继续驾驶」保留当前圈的配置，选择「重新发车」或在驾驶中按 R 才应用新配置。重新发车会舍弃当前圈。
@@ -113,6 +128,7 @@ Sabine 对照从 190 m 处以 70 km/h 入弯，沿里程最多左打约 126°，
 - [车辆](web/race/driving.js) 使用 [drive_dynamics.js](web/drive_dynamics.js) 的 2025 冠军版 2.0TD、前驱、7DCT 与运动悬架。前轮转向和四轮接地力由原有求解器计算。路外降低摩擦，护栏用简化接触响应。车体、幽灵、驾驶舱和引擎声分别复用 `drive_vehicle.js`、`drive_cockpit.js`、`drive_audio.js`。
 - [计时](web/race/timing.js) 复用 `drive_shadow.js` 的 `shadowTrial` 计算同里程差异，使用独立存档结构。原主线的上坡挑战数据不会导入赛车。
 - [外设](web/race/controls.js) 复用 `drive_input.js` 与 `drive_wheel.py`。原生输出不依赖赛车代码。共享提交 `d5a07a4` 可在后续 ADAS 集成时单独挑取，按 [FFB.md](feedback/FFB.md) 接入宿主的本机路由与人工驾驶生命周期。本次未合入 ADAS。
+- [手柄读取](race_gamepad.py)通过 [XInputGetState](https://learn.microsoft.com/en-us/windows/win32/api/xinput/nf-xinput-xinputgetstate) 读取摇杆、两个扳机和按键，按标准手柄顺序返回。仅由赛车本机服务的同源只读接口 `/drive/gamepad` 按需调用。切换到后台时停止轮询。
 - [动态轮胎](web/race/tyres.js)由赛车工程模式按车创建，接触求解器按轮调用。后续可用悬架行程推算动态外倾与束角。现有自动输入用于重复试验，赛道对手 AI 仍待开发。
 
 ## 验证
@@ -123,6 +139,8 @@ Sabine 对照从 190 m 处以 70 km/h 入弯，沿里程最多左打约 126°，
 node --test test_race_track.mjs test_race_driving.mjs test_race_timing.mjs test_race_contact.mjs test_race_powertrain.mjs test_race_tyres.mjs test_race_stint.mjs
 python -B -X utf8 test_drive_vehicle.py
 python -B -X utf8 test_race_ui.py
+python -B -X utf8 test_race_gamepad_native.py
+python -B -X utf8 test_race_gamepad.py
 python -B -X utf8 test_race_t300.py
 python -B -X utf8 test_race_analysis.py
 .\feedback\build_ffb.cmd

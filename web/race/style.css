@@ -86,6 +86,34 @@ h1 i{font-style:normal}
 .prefs kbd{display:inline-block;min-width:31px;min-height:28px;padding:0 8px;text-align:center;line-height:26px;font-family:var(--num)}
 .prefs select{min-width:114px;background:#20242c}
 .prefs input{accent-color:var(--red)}
+#pad-panel{background:#1b212b;border:1px solid var(--edge);padding:14px 16px;border-radius:6px;margin-top:12px}
+.pad-head,.pad-head b,.pad-options{display:flex;align-items:center;gap:10px}
+.pad-head{flex-wrap:wrap;gap:10px 22px}
+.pad-head b{font-size:16px}
+.pad-head svg{width:23px;height:23px;stroke:var(--red);stroke-width:1.8;fill:none;stroke-linecap:round}
+.pad-options{gap:3px;flex-wrap:wrap;background:#101318;border-radius:5px;padding:3px}
+.pad-options button{padding:8px 12px;color:var(--muted);font-size:13px;border-radius:4px}
+.pad-options button:hover{color:#fff}
+.pad-options button[aria-pressed=true]{background:#343f50;color:white}
+#pad-state{font-size:13px;color:#ffcb80;font-weight:500;margin-left:auto}
+#pad-state[data-ready=true]{color:#7de9bd}
+#pad-help{display:block;font-size:13px;color:#c2cad5;line-height:1.65;margin-top:9px}
+#pad-meters{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 26px;margin:14px 0 4px}
+#pad-meters div{display:flex;align-items:center;gap:10px;font-size:13px}
+#pad-meters span{flex:1;height:6px;position:relative;background:#ffffff21;border-radius:3px}
+#pad-meters i{position:absolute;height:100%;width:0;background:#71dcb8;border-radius:3px}
+#pad-meters div:first-child span:before{content:"";position:absolute;left:50%;top:-3px;height:12px;width:1px;background:#cdd3df}
+#pad-meters div:first-child i{background:#86bcff}
+#pad-meters div:last-child i{background:#ff715d}
+#pad-meters output{min-width:43px;text-align:right;font:15px var(--num);font-variant-numeric:tabular-nums}
+#pad-alert{position:absolute;top:28%;left:50%;transform:translateX(-50%);background:#10141ded;color:#ffda91;border-left:3px solid #ffc66a;padding:10px 16px;max-width:78vw;width:max-content}
+@media(max-width:740px){
+ #pad-meters{grid-template-columns:1fr}
+ #pad-meters div{display:grid;grid-template-columns:56px 1fr 44px}
+ .pad-options button{padding:8px 7px;font-size:12px}
+ .pad-head{gap:8px 12px}
+ #pad-state{margin-left:0}
+}
 .tuning,.kits{display:grid;gap:12px}
 .tuning{grid-template-columns:2.25fr 1fr;margin-top:20px}
 .kits{grid-template-columns:1fr 1.35fr}

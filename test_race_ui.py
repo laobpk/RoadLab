@@ -9,6 +9,7 @@ from unittest.mock import patch
 from playwright.sync_api import sync_playwright
 
 from drive_wheel import _t300_pad
+from race_gamepad import _pad
 from race_server import RaceServer
 
 
@@ -46,6 +47,64 @@ def boundary(server, output):
         'Sec-Fetch-Mode': 'same-origin', 'Sec-Fetch-Dest': 'empty'}) == 403
     assert not output.frames
     conn.close()
+
+
+def gamepad_drive(page, output, snapshots, wheel):
+    # Continue from a saved T300. Switch via the UI, never arm the motor.
+    snapshot = {'status': 'ok', 'pads': [], 'message': 'XInput fixture'}
+
+    def sample(mask=0, rt=0, lt=0, x=0):
+        snapshot['pads'] = [_pad(0, struct.pack('<IHBBhhhh', 1, mask, lt, rt, x, 0, 0, 0))]
+
+    with patch('race_gamepad.sample', return_value=snapshot) as poll:
+        count = len(output.frames)
+        sample(rt=255)
+        page.click('#garage-setup')
+        page.click('[data-pad=xinput]')
+        page.wait_for_selector('#pad-state:text("松开")')
+        assert page.is_disabled('#ffb-start')
+        assert page.locator('#pad-meters output').all_text_contents() == ['0%', '100%', '0%']
+        sample()
+        page.wait_for_selector('#pad-state[data-ready=true]')
+        page.click('nav [data-go=home]')
+        page.wait_for_selector('#input span:text("手柄")')
+        sample(mask=0x10)
+        page.wait_for_selector('#hud:visible')
+        sample()
+        page.wait_for_selector('#validity:text("计时中")')
+        sample(rt=255, x=-26000)
+        page.wait_for_selector('#rack:text("左")')
+        assert page.evaluate("document.querySelector('#gas').style.transform") == 'scaleX(1)'
+        sample(lt=255, x=26000)
+        page.wait_for_selector('#rack:text("右")')
+        assert page.evaluate("document.querySelector('#brake').style.transform") == 'scaleX(1)'
+        sample(mask=0x10)
+        page.wait_for_selector('#paused:visible')
+        assert '手柄已断开' not in page.text_content('#pause-note')
+        sample()
+        # Let the released Menu reach the input reader before the next press.
+        seen = poll.call_count
+        for _ in range(60):
+            if poll.call_count >= seen + 3:
+                break
+            page.wait_for_timeout(20)
+        assert poll.call_count >= seen + 3
+        sample(mask=0x10)
+        page.wait_for_selector('#hud:visible')
+        sample()
+        snapshot.update(status='empty', pads=[])
+        page.wait_for_selector('#pause-note:text("手柄已断开")')
+        assert len(output.frames) == count
+        page.click('#exit')
+        page.click('#garage-setup')
+        page.click('[data-pad=""]')
+        # The earlier FFB disconnect test left the T300 physically absent.
+        page.wait_for_selector('#source:text("等待 T300")')
+        assert page.is_disabled('#ffb-start')
+        snapshots.update(status='ok', pads=[wheel])
+        page.wait_for_selector('#ffb-start:enabled')
+        assert len(output.frames) == count
+        page.click('nav [data-go=home]')
 
 
 def run():
@@ -287,6 +346,7 @@ def run():
             page.keyboard.press('Escape')
             page.click('#exit')
             assert sum(f['op'] == 'arm' for f in output.frames) == 1
+            gamepad_drive(page, output, snapshots, pad)
             page.set_viewport_size({'width': 390, 'height': 844})
             page.wait_for_timeout(380)
             assert page.evaluate('document.body.scrollWidth<=innerWidth')
@@ -301,7 +361,7 @@ def run():
         finally:
             server.shutdown()
             thread.join()
-    print('Racing UI, setup and ESP, dynamic tyres, lap, CSV, pause, T300, simulated FFB and loopback checks passed.')
+    print('Racing UI, setup, dynamic tyres, lap, CSV, gamepad, pause, T300, simulated FFB and loopback checks passed.')
 
 
 if __name__ == '__main__':

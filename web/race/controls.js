@@ -26,7 +26,7 @@ export function steeringProfile(cfg) {
 // Reuse the RoadLab neutral interlock, T300 calibration, saved mappings,
 // Gamepad acquisition and Windows read-only bridge. The driving-style
 // recorder and ADAS commands are deliberately left out of the race loop.
-export function createControls(input = createInput({steeringProfile}), target = window) {
+export function createControls(input = createInput({steeringProfile,racePad:true}), target = window) {
   const keys = new Set();
   function setKey(code, down) {
     if (!driveKeys.has(code)) return;
@@ -70,6 +70,7 @@ export function createControls(input = createInput({steeringProfile}), target = 
   }
   return {
     read, reset, setKey, modal: input.modal, wheelState,
+    selectPad(source) { reset(); return input.selectPad(source); },
     openT300() { reset(); input.openT300(); },
     openWheel() { reset(); input.openWheel(); }
   };

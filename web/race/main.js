@@ -92,6 +92,45 @@ export function boot(){
   el('kill').hidden=true;
   if(reason)notice('力反馈已停止 · '+reason);
  });
+ const padButtons=[...document.querySelectorAll('[data-pad]')];
+ const padMeters=[...el('pad-meters').children];
+ const keyboardTips=el('tips').textContent;
+ const neutralHint='松开两个扳机，让左摇杆回中';
+ for(const button of padButtons){
+  if(button.dataset.pad==='xinput')button.hidden=!controls.wheelState().hasXInput;
+  button.onclick=()=>{
+   ffb.stop();
+   if(!controls.selectPad(button.dataset.pad))notice('手柄选择仅在当前页面生效，浏览器存储不可用');
+  };
+ }
+ function showPad(state){
+  const {quickPad,armed,mode,connected,padPreview,hasXInput}=state;
+  const live=mode==='pad'&&connected;
+  for(const b of padButtons){
+   const selected=String(b.dataset.pad===quickPad);
+   if(b.getAttribute('aria-pressed')!==selected)b.setAttribute('aria-pressed',selected);
+  }
+  const status=el('pad-state');
+  if(status.dataset.ready!==String(live&&armed))status.dataset.ready=String(live&&armed);
+  text('pad-state',live?(armed?'手柄已就绪':neutralHint):
+   quickPad==='browser'?'请按一下手柄上的 A 或 × 键':
+   quickPad==='xinput'?'等待 XInput 手柄连接':'当前使用'+el('source').textContent);
+  text('pad-help',live&&state.padPreset?'左摇杆转向，RT / R2 加速，LT / L2 制动。回到首页后按菜单键发车，行驶中按菜单键暂停，Y / △ 切换视角。':
+   live?'使用已保存的外设标定，快捷键以标定为准。':
+   quickPad==='xinput'?state.padMessage||'确认手柄处于 XInput 模式，也可以改用浏览器手柄。':
+   quickPad==='browser'?'保持游戏窗口在前台，按键后松开。非标准手柄请在下方「外设标定」中手动绑定。':
+   (hasXInput?'Xbox 兼容手柄可选「Windows 手柄」。':'')+'选择「浏览器手柄」后按任意手柄键激活。切回「原输入」可恢复已有标定。');
+  el('pad-meters').hidden=!live;
+  if(!padPreview)return;
+  for(const [i,key] of ['steer','gas','brake'].entries()){
+   const row=padMeters[i],v=Math.round(padPreview[key]*100),output=row.querySelector('output');
+   if(output.value===v+'%')continue;
+   output.value=v+'%';
+   const bar=row.querySelector('i');
+   bar.style.left=i?'0':(50+Math.min(0,v)/2)+'%';
+   bar.style.width=(i?v:Math.abs(v)/2)+'%';
+  }
+ }
  function draw(dt=0){
   if(screen==='home')view.render({paint:prefs.paint,quality:prefs.quality});
   else if(screen==='hud'||screen==='paused')view.render({...prefs,car,time:sim,dt,
@@ -268,16 +307,25 @@ export function boot(){
    splitUntil=sim+5;text('split','S'+(n+1)+'　'+time(timer.splits[n]));
   }
  }
- let previousWheel=false;
+ let previousWheel=false,previousPad=false;
  function frame(now){
   const input=controls.read(),wheel=controls.wheelState();
   const dt=previous?(now-previous)/1000:0;previous=now;
-  if(previousWheel&&!wheel.connected)pause('外设已断开，反馈已释放。重新连接后请回正并松开踏板。');
+  const isPad=wheel.mode==='pad';
+  if(previousWheel&&!wheel.connected)pause(previousPad?'手柄已断开。重新连接后请松开扳机，让左摇杆回中。':'外设已断开，反馈已释放。重新连接后请回正并松开踏板。');
   previousWheel=wheel.armed;
+  previousPad=isPad;
   if(input.actions.includes('pause')){
-   if(screen==='paused')resume();else pause();
+   // Start clears the previous controls. Discard the garage sample before
+   // the first driving tick, even when RT and Menu were pressed together.
+   if(screen==='home'&&wheel.padPreset){start();requestAnimationFrame(frame);return}
+   else if(screen==='paused')resume();else pause();
   }
   if(screen==='hud'){
+   text('tips',wheel.padPreset?'左摇杆 转向　 RT 油门　 LT 制动　 Y 视角　 Menu 暂停':keyboardTips);
+   el('pad-alert').hidden=!isPad||wheel.armed||!wheel.connected&&!wheel.quickPad;
+   if(!el('pad-alert').hidden)text('pad-alert',wheel.waitingNeutral?neutralHint:
+    wheel.quickPad==='browser'?'请按一下手柄按键激活，或用键盘驾驶':'等待手柄连接，可用键盘驾驶');
    if(input.actions.includes('camera'))cycle();
    if(input.actions.includes('recover'))start();
    if(dt>.55)pause('画面中断，已暂停计时。可在驾驶设置中调低渲染精度。');
@@ -289,11 +337,14 @@ export function boot(){
     draw(dt);
    }
   }else{
-   const source=wheel.armed?(wheel.mode==='t300'?'T300 RS GT':'外设'):wheel.waitingNeutral?'请回正并松开踏板':'键盘';
+   const source=wheel.armed?(isPad?'手柄':wheel.mode==='t300'?'T300 RS GT':'外设'):
+    wheel.waitingNeutral?(isPad?neutralHint:'请回正并松开踏板'):
+    wheel.quickPad?'等待手柄':wheel.mode==='t300'?'等待 T300':'键盘';
    if(el('source').textContent!==source){
-    text('source',source);el('input').querySelector('span').textContent=wheel.armed?source:'键盘';
-    icon('input',wheel.armed?'steering':'keyboard');
+    text('source',source);el('input').querySelector('span').textContent=wheel.armed?source:isPad&&(wheel.quickPad||wheel.connected)?'手柄待用':'键盘';
+    icon('input',isPad&&(wheel.quickPad||wheel.connected)?'gamepad':wheel.armed?'steering':'keyboard');
    }
+   if(screen==='setup')showPad(wheel);
    el('ffb-start').disabled=!ffb.ready();
   }
   requestAnimationFrame(frame);

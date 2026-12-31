@@ -45,7 +45,7 @@ function windowsInput(status,unarm,matches,foreground){
  const key=document.querySelector('meta[name="roadlab-wheel"]')?.content;
  const transport=key?{method:'GET',headers:{'X-RoadLab-Wheel':key}}:
   {method:'POST',body:'{}',headers:{'Content-Type':'application/json'}};
- let enabled=false,request,timer,pads=[],stamp=0,misses=0,interest=0,idle=false;
+ let enabled=false,path='/drive/wheel',request,timer,pads=[],stamp=0,misses=0,interest=0,idle=false;
  function clear(message){
   pads=[];stamp=0;unarm();status(message);
  }
@@ -62,11 +62,11 @@ function windowsInput(status,unarm,matches,foreground){
   const watchdog=setTimeout(()=>controller.abort(),timeout);
   let retry=650,failure='';
   try{
-   const res=await fetch('/drive/wheel',{...transport,mode:'same-origin',credentials:'omit',
+   const res=await fetch(path,{...transport,mode:'same-origin',credentials:'omit',
     redirect:'error',cache:'no-store',signal:controller.signal});
    if(!res.ok){
     if([403,404,405].includes(res.status))retry=null;
-    failure='本机输入请求失败（HTTP '+res.status+'）。服务重启后请刷新页面，再连接 T300。';
+    failure='本机输入请求失败（HTTP '+res.status+'）。服务重启后请刷新页面，再连接外设。';
     throw Error();
    }
    failure='本机服务返回的控制器数据格式不正确。';
@@ -111,7 +111,7 @@ function windowsInput(status,unarm,matches,foreground){
  }
  return {
   resume,stop,
-  enable(on){enabled=on;resume()},
+  enable(on,url='/drive/wheel'){enabled=on;path=url;resume()},
   read(){
    if(!visible())return [];
    interest=performance.now();
@@ -130,8 +130,9 @@ function raw(pads){
  }
  return values;
 }
+const standardPad=d=>d.p.mapping==='standard'&&!/T[ -]?300/i.test(d.p.id);
 function guess(pads,mode){
- const pad=pads.find(d=>d.p.mapping==='standard'&&!/T[ -]?300/i.test(d.p.id));
+ const pad=pads.find(standardPad);
  const c=fresh(mode||(pad?'pad':pads.some(d=>/T[ -]?300/i.test(d.p.id))?'t300':'custom'));
  // Only the W3C standard layout defines the location of the stick and triggers.
  if(!pad||c.mode!=='pad')return c;
@@ -441,7 +442,7 @@ const styleUI=`
  </div>
  <div class="ri-foot"><span role="status" data-note></span><button class="ri-primary" data-apply>应用到本组</button></div>`;
 
-export function createInput({steeringProfile}={}){
+export function createInput({steeringProfile,racePad=false}={}){
  // An optional axis response applies equally to the preview and live input.
  // Physical wheel angles, binding endpoints and pedal calibration stay raw.
  const calibrated=(cfg,values)=>calibrate(cfg,values,steeringProfile?.(cfg));
@@ -466,17 +467,35 @@ export function createInput({steeringProfile}={}){
   else source='browser';
  }
  if(source==='windows'&&(!bound(windowsCfg)||location.protocol==='file:'))source='off';
+ // A racing pad temporarily overrides the user's wheel. Never replace a
+ // calibrated HID binding with XInput's per-session player number.
+ const hasXInput=racePad&&document.querySelector('meta[name="roadlab-gamepad"]')?.content==='xinput';
+ const padChoice=value=>racePad&&value==='xinput'?(hasXInput?'xinput':'browser'):
+  racePad&&value==='browser'?'browser':'';
+ let quickPad=padChoice(readLocal('wheel.quickPad','')),padSlot='',padPreview=null;
  let active,armed=false,connected=false,mode=null,draft,signature,devices,frame,wizard=null,t300=null;
  const pressed=new Set();
  let steeringHid=false;
- const unarm=()=>{armed=connected=steeringHid=false;pressed.clear()};
+ const unarm=()=>{armed=connected=steeringHid=false;padPreview=null;pressed.clear()};
  let usingWindows=false,trial=false,focused=document.hasFocus(),shown=true;
  const foreground=()=>shown&&focused&&document.visibilityState==='visible';
- const wheelState=()=>({source,mode:source==='off'?null:mode,enabled:source!=='off'&&!!mode,
+ const wheelState=()=>({source:quickPad||source,mode:quickPad?'pad':source==='off'?null:mode,
+  enabled:!!quickPad||source!=='off'&&!!mode,
+  ...(racePad?{quickPad,hasXInput,padPreview,padMessage:statusLine.textContent,
+   padPreset:connected&&(!!quickPad||!active)&&mode==='pad'}:{}),
   connected,armed,waitingNeutral:connected&&!armed,t300Steering:armed&&steeringHid});
  const statusLine=w('[data-win-status]');
  const native=windowsInput(message=>{if(statusLine.textContent!==message)statusLine.textContent=message},
-  unarm,pads=>wheel.open||bound(active)&&!check(active,raw(pads)),foreground);
+  unarm,pads=>wheel.open||quickPad==='xinput'||bound(active)&&!check(active,raw(pads)),foreground);
+ function syncReader(){
+  if(quickPad&&!wheel.open)native.enable(quickPad==='xinput','/drive/gamepad');
+  else native.enable(usingWindows);
+ }
+ function selectPad(value){
+  quickPad=padChoice(value);padSlot='';
+  if(!wheel.open){mode=bound(active)?active.mode:null;syncReader()}
+  return saveLocal('wheel.quickPad',quickPad);
+ }
  const gamepads=()=>gamepadSlots(usingWindows?native.read():null);
  const bindingKey=()=>usingWindows?'wheel.winmm':'wheel';
  window.addEventListener('blur',()=>{focused=false;native.stop()});
@@ -484,20 +503,36 @@ export function createInput({steeringProfile}={}){
  window.addEventListener('pagehide',()=>{shown=false;native.stop()});
  window.addEventListener('pageshow',()=>{if(!shown){shown=true;focused=document.hasFocus();native.resume()}});
  document.addEventListener('visibilitychange',native.resume);
- for(const event of ['gamepadconnected','gamepaddisconnected'])window.addEventListener(event,unarm);
+ for(const event of ['gamepadconnected','gamepaddisconnected'])window.addEventListener(event,()=>{
+  if(quickPad!=='xinput')unarm();
+ });
  // Opening either dialog and reading while modal disarm the pedals synchronously.
  // A queued close event can arrive after the next neutral reading.
  function read(){
   const out={connected:false,...EMPTY,actions:[]};
-  if(modal()||trial||source==='off'||!foreground()){unarm();return out}
-  const pads=gamepads();
+  if(modal()||trial||(!quickPad&&source==='off')||!foreground()){unarm();return out}
+  let pads=quickPad?gamepadSlots(quickPad==='xinput'?native.read():null):gamepads();
+  const presetPad=racePad&&(quickPad||!active);
+  if(presetPad){
+   // Stay on the same slot when another player connects. Report a lost
+   // device before a replacement can arm, even if both arrive in one poll.
+   const slot=pads.find(d=>standardPad(d)&&d.p.axes.length&&d.p.buttons.length>=8&&
+    (!padSlot||padSlot===d.key));
+   if(!slot){padSlot='';unarm();return out}
+   padSlot=slot.key;pads=[slot];
+  }
   if(!pads.length){unarm();return out}
-  const cfg=active||guess(pads);
+  const cfg=presetPad?guess(pads,'pad'):active||guess(pads);
+  if(presetPad){
+   cfg.actions.camera=sourceOf(pads[0],'b',3);
+   cfg.actions.pause=sourceOf(pads[0],'b',9);
+  }
   const values=raw(pads);
   if(check(cfg,values)){unarm();return out}
   connected=out.connected=true;mode=cfg.mode;
-  steeringHid=source==='windows'&&cfg===active&&t300Steering(cfg,pads);
+  steeringHid=!quickPad&&source==='windows'&&cfg===active&&t300Steering(cfg,pads);
   const r=calibrated(cfg,values);
+  padPreview=cfg.mode==='pad'?r:null;
   for(const [event,src] of Object.entries(cfg.actions)){
    if(!src||!Object.hasOwn(ACTIONS,event))continue;
    const v=values.get(src)??0;
@@ -524,7 +559,7 @@ export function createInput({steeringProfile}={}){
   usingWindows=on;trial=on!==(source==='windows');
   active=on?windowsCfg:browserCfg;
   if(!trial)mode=bound(active)?active.mode:null;
-  native.enable(on);
+  syncReader();
   w('[data-win-info]').hidden=!on;
   for(const b of wheel.querySelectorAll('[data-source]')){
    b.setAttribute('aria-pressed',String((b.dataset.source==='windows')===on));
@@ -808,6 +843,7 @@ export function createInput({steeringProfile}={}){
   cancelAnimationFrame(frame);
   tMode(false);
   if(trial)switchSource(source==='windows');
+  else if(quickPad)syncReader();
  }
  // A dialog's close event can arrive after a new calibration has started.
  wheel.onclose=()=>{if(!wheel.open)resetWheel()};
@@ -818,6 +854,7 @@ export function createInput({steeringProfile}={}){
   draft.gas=makeControl(src,0,1);draft.brake=makeControl(src,0,-1);renderBindings();note('松开两个踏板并记录中位，再分别踩满记录。');
  };
  function commit(cfg){
+  if(quickPad)selectPad('');
   active=cfg;unarm();trial=false;mode=cfg.mode;
   source=usingWindows?'windows':'browser';
   if(usingWindows)windowsCfg=cfg;else browserCfg=cfg;
@@ -827,6 +864,7 @@ export function createInput({steeringProfile}={}){
   wheel.close();
  }
  w('[data-off]').onclick=()=>{
+  if(quickPad)selectPad('');
   source='off';switchSource(false);
   if(!saveLocal('wheel.source',source))return note('仅当前页面停用，无法写入浏览器存储。');
   wheel.close();
@@ -840,7 +878,9 @@ export function createInput({steeringProfile}={}){
  function openWheel(){
   if(modal())return;
   resetWheel();
-  unarm();draft=active?clone(active):guess(gamepads());signature='';wizard=null;showGuide();note('');wheel.showModal();monitor();
+  unarm();wheel.showModal();
+  if(quickPad)syncReader();
+  draft=active?clone(active):guess(gamepads());signature='';wizard=null;showGuide();note('');monitor();
   w('.ri-body').scrollTop=0;
  }
  function openT300(){if(!modal()){openWheel();enterT300()}}
@@ -1025,7 +1065,7 @@ export function createInput({steeringProfile}={}){
   here=road;hereWet=wet=rain;selected=Object.hasOwn(roads,road)?road:'highway';
   unarm();flush();split=byModel();update();style.showModal();s('.ri-body').scrollTop=0;
  }
- return {openWheel,openT300,openStyle,read,unarm,wheelState,sample,flushSamples:flush,
+ return {openWheel,openT300,openStyle,read,unarm,wheelState,selectPad,sample,flushSamples:flush,
   recording:()=>record,profile,installed,currentStyles,modal};
 }
 
