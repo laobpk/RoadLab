@@ -1,0 +1,80 @@
+"""Offline playback, evidence masking and navigation in the generated report."""
+from pathlib import Path
+import sys
+import time
+
+from playwright.sync_api import sync_playwright
+
+
+def verify(path):
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(channel='chrome',headless=True,args=['--mute-audio'])
+        page=browser.new_page(offline=True,viewport=dict(width=1410,height=980))
+        page.set_default_timeout(5000)
+        errors=[]
+        page.on('pageerror',lambda exc:errors.append(str(exc)))
+        page.goto(path.resolve().as_uri())
+
+        def ready():
+            deadline=time.monotonic()+6
+            while not page.evaluate("""!film.seeking && $('loading').hidden &&
+                    Math.abs(now.t-stamp)<.002 && Math.abs(now.t-film.currentTime)<.002"""):
+                if time.monotonic()>deadline:
+                    raise AssertionError([errors,page.evaluate(
+                        "[mode,index,which,film.currentTime,stamp,now?.t,film.readyState,$('loading').textContent]")])
+                page.wait_for_timeout(30)
+
+        count=masked=gyro=0
+        for mode,tab in enumerate(('anchor','pairs','miss')):
+            page.click('#'+tab)
+            n=page.locator('#list option').count()
+            if not n:
+                assert page.is_visible('#empty')
+                continue
+            for i in range(n):
+                if i:
+                    page.click('#next')
+                versions=page.locator('#switches button')
+                for j in range(versions.count()):
+                    if j:
+                        versions.nth(j).click()
+                    ready()
+                    count+=1
+                    if mode==1:
+                        assert page.evaluate("""hidden && to===zero && now.t<=zero && film.paused &&
+                            $('play').hidden && $('after').disabled && $('yaw').hidden &&
+                            events.every(e=>e.t<=zero && !['yaw','lateral','drop','peak'].includes(e.kind)) &&
+                            !film.controls && frames.every(f=>f.t<=zero)""")
+                        masked+=1
+                        page.click('#reveal')
+                        ready()
+                        assert page.evaluate('!hidden && to>zero && events.some(e=>e.kind==="drop")')
+                    if mode==0:
+                        event=page.evaluate('events.findIndex(e=>e.kind==="yaw")')
+                        if event>=0:
+                            page.locator('#events button').nth(event).click()
+                            ready()
+                            assert page.is_visible('#yaw')
+                            gyro+=1
+                if not i:
+                    page.click('#zero')
+                    ready()
+                    page.click('#play')
+                    page.wait_for_timeout(400)
+                    assert page.evaluate('playing && !film.paused')
+                    page.click('#play')
+                    ready()
+                    page.locator('#timeline').click(position=dict(x=110,y=39))
+                    ready()
+                    page.locator('#timeline').press('ArrowRight')
+                    ready()
+                    page.set_viewport_size(dict(width=390,height=860))
+                    assert page.evaluate('document.documentElement.scrollWidth<=390')
+                    page.set_viewport_size(dict(width=1410,height=980))
+        assert not errors,errors
+        browser.close()
+        print(f'Anticipation UI passed: {count} selections, {masked} hidden futures, {gyro} IMU plots')
+
+
+if __name__=='__main__':
+    verify(Path(sys.argv[1]))

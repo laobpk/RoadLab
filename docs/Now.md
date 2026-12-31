@@ -4,7 +4,7 @@
 
 ## 我现在最想弄明白的事
 
-**哪些时候维持节奏就足够了？** 用户指出大量有参考价值的通行发生在没有明显减速的路段。全片筛选后，有两天在相近路段检出相同数量的出画候选，用时却相差约 15 秒。我想先固定一些路段的起终点，在下一趟入库前确定抽样范围，把堵车、没有超越和中途减速的对照也留下。对齐速度开始分化前几秒的前车、车道线和邻车，分清本车变道与车流变化。已有分钟是事后选出来的，通行效率的差异还不能归因于动作选择。题目可以随发现改变。
+**什么时候需要提前关注更远的车流？** 前车框变大时，本车可能正在加速，也可能已经开始横移。33 组同趟对照中，随后明显降速只有 3 对 2，疑似跨线却有 12 对 5。我想在下批行程调参前保留本版结果，看看前方第二辆车的灯光、邻道多车的同步变化、车道几何能否在前车明显接近之前提供线索。把线索不够的情况单列，尤其是本车正换道时。需要保持对车流顺畅、维持节奏片段的观察。题目可以随发现改变。
 
 ## 可以直接接着用的成果
 
@@ -12,6 +12,7 @@
 | --- | --- | --- |
 | [日常录制](../DailyCapture.md) | Z Flip5 日常模式 START / STOP，回家接 USB 后运行 RoadLab-Daily.cmd | 手机采集，电脑 4070 复核。录像时序、GPS、IMU 可用，定位会有空档。独立 OBD 版还没实车验证 |
 | [全程通行](../DailyCapture.md#看平常的一分钟) | Daily 顶部「全程通行」或 RoadLab-Flow.cmd，点「同位并看」 | 5 趟开发行程约 4 小时 51 分钟，常规采样 34,916 帧。21 段稳速多车分钟中，18 段完全在原重点外，16 段能匹配另日同向轨迹。出画只能提供相对运动线索，GPS 不能判道路等级 |
+| [车流预判](../DailyCapture.md#车流预判) | 全程通行 → 车流预判。固定路段自动按另日匹配，切到同趟对照可以先遮住未来 | 5 趟符合速度条件的 3,653 个时刻里，2,325 个证据不足。去重后 35 次接近提示，12 次随后检出标线过轴，9 次陀螺仪方向相符。视觉先于偏转 2 次、相近 5 次、晚 2 次。偏转只作事后检查。固定样本与同趟检验均为探索性对照 |
 | [右车与前车](../MergeWatch.md) | RoadLab-Watch.cmd 里切换「多车交互预测」 | 先看车道、右车和本车道前车。近远关系靠图像线索。1 秒预测有时输给匀速直推，遮挡时核对也会失效 |
 | [连续跟车](../RecordedShadow.md) | RoadLab-Watch.cmd 直接打开，点时间轴、GPS 或「少一帧检测」 | 5 趟共 18 段，10 段触发收油，3 段确认恢复，7 段未确认。人工单帧漏检下，短时记忆让两段额外延迟从 1.80 秒降到 0.47 秒，另一段车道证据中断回退到 2.73 秒。真实遮挡、换车还缺验证 |
 | [实录影子驾驶](../RecordedShadow.md) | 从连续跟车右上切回单帧判断，再点「首次收油」 | 单帧策略与连续策略的采样时刻和证据要求不同。制动候选仅合成样例覆盖，目前没有真实踏板信号 |
@@ -26,14 +27,15 @@
 
 ## 验证记录
 
-125 项 Python 测试通过。Chrome 离线验证全程 21 次选段、21 个原帧框与 16 组配对，跟车 23 次选段（含重复入选）与 6 次漏检对照入口，多车交互 53 个影子判断。跟车共 3,798 帧，旧三趟 3,376 帧无干预时两分支逐帧一致，27 次漏检重放截去未来观测后前缀相同。早期快照和单帧版本为 `b3450b4`、`a811625`，迁移时已验证 228 个依赖、36 项主线 JS、52 项赛车 JS 和合成 OBD 联测。
+149 项 Python 测试通过。Chrome 离线验证车流 92 次选段、68 次隐藏未来、全程 21 个原帧框与 16 组配对。截掉检验时刻之后的画面重算，68 条视觉结果相同。此前跟车覆盖 23 次选段与 6 次漏检对照，多车交互覆盖 53 个影子判断。旧三趟 3,376 帧无干预时两分支逐帧一致。迁移时已验证 228 个依赖、36 项主线 JS、52 项赛车 JS 和合成 OBD 联测。
 
 ```powershell
 python -B -X utf8 recorder_snapshot.py
 python -B -X utf8 probe.py --out build/workspace-probe
-python -B -X utf8 -m unittest test_gpu_replay test_pull_recorder test_obd_review test_recorder_paths test_drive_vision test_coast_evidence test_stop_pairs test_trip_context test_merge_watch test_interaction test_interaction_check test_recorder_snapshot test_shadow_policy test_shadow_review test_follow_replay test_follow_report test_traffic_flow test_flow_route
+python -B -X utf8 -m unittest test_gpu_replay test_pull_recorder test_obd_review test_recorder_paths test_drive_vision test_coast_evidence test_stop_pairs test_trip_context test_merge_watch test_interaction test_interaction_check test_recorder_snapshot test_shadow_policy test_shadow_review test_follow_replay test_follow_report test_traffic_flow test_flow_route test_flow_anticipation test_flow_anchors test_flow_lateral test_flow_yaw
 python -B -X utf8 flow_report.py
 python -B -X utf8 test_flow_ui.py build/gpu-trips/flow.html
+python -B -X utf8 test_anticipation_ui.py build/gpu-trips/anticipation.html
 node --test test_drive_dynamics.mjs test_drive_controls.mjs test_drive_brake100.mjs test_drive_shadow.mjs
 python -B -X utf8 check_obd_bridge.py
 python -B -X utf8 merge_watch.py --follow

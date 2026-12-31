@@ -92,7 +92,7 @@ def _at(trace, t):
     return None
 
 
-def _crossings(trace, anchor, scale):
+def _crossings(trace, anchor, scale, min_crossing_speed):
     """Interpolate forward crossings of the line perpendicular to the anchor's heading."""
     theta = math.radians(anchor.bearing)
     ux, uy = math.sin(theta), math.cos(theta)
@@ -105,7 +105,10 @@ def _crossings(trace, anchor, scale):
         if not (da <= 0 <= db and db > da):
             continue
         p = _lerp(a, b, -da / (db - da))
-        if (p.speed >= 8 and abs(_angle(anchor.bearing, p.bearing)) <= 20
+        # At crawling speeds also require measured forward progress, not just a GPS heading.
+        if p.speed < 8 and db - da < b.t - a.t:
+            continue
+        if (p.speed >= min_crossing_speed and abs(_angle(anchor.bearing, p.bearing)) <= 20
                 and math.hypot((p.x - anchor.x) * scale, p.y - anchor.y) <= 10
                 and (not hits or p.t != hits[-1].t)):
             hits.append(p)
@@ -158,21 +161,32 @@ def _profile(source, target):
             for i, (a, b) in enumerate(zip(_sample(source, n), _sample(target, n)))]
 
 
-def match(origin: _Trace | None, start: float, end: float, other: _Trace | None) -> dict | None:
-    """Return a unique traversal or None. Start/end are video PTS, profile times are relative."""
-    if (not origin or not other or origin.folder == other.folder
+def source_path(origin, start, end, *, min_crossing_speed=8):
+    """Validate a reference segment even when no comparison trip is available."""
+    if (not origin
             or not (math.isfinite(start) and math.isfinite(end) and 0 <= start < end)):
         return None
     a, b = _at(origin, start), _at(origin, end)
-    if not a or not b or a.run != b.run or min(a.speed, b.speed) < 8:
+    if not a or not b or a.run != b.run or min(a.speed, b.speed) < min_crossing_speed:
         return None
     scale = math.cos(math.radians(a.y / _METRES))
     source = _path(origin, a, b, scale)
-    metres = source[1][-1]
-    if metres < 500:
+    return (scale, source) if source[1][-1] >= 500 else None
+
+
+def match(origin: _Trace | None, start: float, end: float, other: _Trace | None,
+          *, min_crossing_speed=8) -> dict | None:
+    """Return a unique traversal or None. Only the two crossing speeds are gated (m/s)."""
+    if not origin or not other or origin.folder == other.folder:
         return None
+    reference = source_path(origin, start, end, min_crossing_speed=min_crossing_speed)
+    if not reference:
+        return None
+    scale, source = reference
+    metres = source[1][-1]
     n = math.ceil(metres / 20)
-    starts, ends = _crossings(other, a, scale), _crossings(other, b, scale)
+    starts = _crossings(other, source[0][0], scale, min_crossing_speed)
+    ends = _crossings(other, source[0][-1], scale, min_crossing_speed)
     result = None
     for left in starts:
         for right in ends:

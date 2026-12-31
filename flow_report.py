@@ -7,11 +7,12 @@ import webbrowser
 from urllib.parse import quote
 
 import flow_route
+import anticipation_report
 from gpu_replay import DAY, OUTPUT, ROOT, SESSIONS, atomic, key
 from traffic_flow import analyze, passage, SPAN
 
 
-def completed(cache):
+def completed(cache,version=None):
     folder = SESSIONS / cache.parent.name
     if not DAY.fullmatch(folder.name) or not (folder/'camera.mp4').is_file():
         return None
@@ -28,6 +29,8 @@ def completed(cache):
     except ValueError:
         video = (folder/'camera.mp4').as_uri()
     trip.update(id=folder.name, video=video, daily=(cache.parent/'index.html').is_file())
+    if version:
+        trip['_research']=anticipation_report.review(cache,data,trip,version)
     return trip
 
 
@@ -53,13 +56,15 @@ def compare(trips):
 
 def publish():
     trips = []
+    version = anticipation_report.source_version()
     for cache in sorted(OUTPUT.glob('*/analysis.json')):
-        trip = completed(cache)
+        trip = completed(cache,version)
         if trip:
             trips.append(trip)
     if not trips:
         return None
     compare(trips)
+    anticipation_report.publish(trips,OUTPUT)
     for t in trips:
         del t['_times']
     template = (ROOT/'flow.html').read_text(encoding='utf8')
