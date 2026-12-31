@@ -57,6 +57,7 @@ def _excerpt(trip, result, fixed):
     for pair in result['comparisons']:
         spans.extend((min(c['t']-8,c.get('since') or c['t']),c['end']+5) for c in pair.values())
     spans.extend((c['t']-8,c['end']+5) for c in result['misses'])
+    spans.extend((e['t']-8,e['end']+5) for e in (result.get('lamps') or {}).get('events',[]))
     ts=trip['_times']
     indices=set()
     for a,b in spans:

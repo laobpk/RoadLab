@@ -8,11 +8,12 @@ from urllib.parse import quote
 
 import flow_route
 import anticipation_report
+import lamp_review
 from gpu_replay import DAY, OUTPUT, ROOT, SESSIONS, atomic, key
 from traffic_flow import analyze, passage, SPAN
 
 
-def completed(cache,version=None):
+def completed(cache,version=None,*,lights=False):
     folder = SESSIONS / cache.parent.name
     if not DAY.fullmatch(folder.name) or not (folder/'camera.mp4').is_file():
         return None
@@ -31,6 +32,11 @@ def completed(cache,version=None):
     trip.update(id=folder.name, video=video, daily=(cache.parent/'index.html').is_file())
     if version:
         trip['_research']=anticipation_report.review(cache,data,trip,version)
+        try:
+            trip['_research']['lamps']=lamp_review.build(cache,data,trip,lamp_review.version(version),
+                                                        extract=lights)
+        except (ValueError,ImportError,RuntimeError,OSError) as exc:
+            print(folder.name,'跳过灯光复核，保留原有分析',exc,flush=True)
     return trip
 
 
@@ -54,11 +60,11 @@ def compare(trips):
                                                     samples=match['samples'], window=detail))
 
 
-def publish():
+def publish(*,lights=False):
     trips = []
     version = anticipation_report.source_version()
     for cache in sorted(OUTPUT.glob('*/analysis.json')):
-        trip = completed(cache,version)
+        trip = completed(cache,version,lights=lights)
         if trip:
             trips.append(trip)
     if not trips:
@@ -90,8 +96,9 @@ def publish():
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='复用本机已完成的 Daily 行程，复盘全程通行')
     parser.add_argument('--open',action='store_true')
+    parser.add_argument('--lights',action='store_true',help='从本机原片补齐缺失的灯区统计')
     args = parser.parse_args()
-    path = publish()
+    path = publish(lights=args.lights)
     if not path:
         raise SystemExit('没有完整分析与对应原片。请先运行 RoadLab-Daily.cmd。')
     if args.open:

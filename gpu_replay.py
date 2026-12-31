@@ -343,7 +343,7 @@ def main():
     if not args.session:
         try:
             from flow_report import publish
-            publish()
+            publish(lights=args.usb)
         except (OSError,ValueError,ImportError,RuntimeError) as exc:
             print('行程复核已保留，全程通行暂未更新。',exc,flush=True)
     if args.open:

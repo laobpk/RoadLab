@@ -1,10 +1,10 @@
 # RoadLab · 现在做到哪了
 
-2026-12-31 更新。用 [AGENT.md](../AGENT.md) 恢复协作偏好，用 `python -B -X utf8 project_state.py` 看当前版本。这里留最近的判断，过程和旧版本可从主题文档及 Git 找回。
+2027-01-01 更新。用 [AGENT.md](../AGENT.md) 恢复协作偏好，用 `python -B -X utf8 project_state.py` 看当前版本。这里留最近的判断，过程和旧版本可从主题文档及 Git 找回。
 
 ## 我现在最想弄明白的事
 
-**什么时候需要提前关注更远的车流？** 前车框变大时，本车可能正在加速，也可能已经开始横移。33 组同趟对照中，随后明显降速只有 3 对 2，疑似跨线却有 12 对 5。我想在下批行程调参前保留本版结果，看看前方第二辆车的灯光、邻道多车的同步变化、车道几何能否在前车明显接近之前提供线索。把线索不够的情况单列，尤其是本车正换道时。需要保持对车流顺畅、维持节奏片段的观察。题目可以随发现改变。
+**亮灯之后，有哪些情况仍值得保持节奏？** 既有五趟中，34,916 帧只有 20 帧出现投影上的更远车辆候选，连续两帧为零，抽看容易混进邻车。目前对可跟踪的前车、邻车做灯光变化复核。下一批数据先按本次门槛留一版结果，独立抽查未触发的灯光，比较接近速度、持续时长与后续车流。还想把车身转动和旁车同步变化加入对照，检查何时能提前观察而无需多余制动。
 
 ## 可以直接接着用的成果
 
@@ -13,6 +13,7 @@
 | [日常录制](../DailyCapture.md) | Z Flip5 日常模式 START / STOP，回家接 USB 后运行 RoadLab-Daily.cmd | 手机采集，电脑 4070 复核。录像时序、GPS、IMU 可用，定位会有空档。独立 OBD 版还没实车验证 |
 | [全程通行](../DailyCapture.md#看平常的一分钟) | Daily 顶部「全程通行」或 RoadLab-Flow.cmd，点「同位并看」 | 5 趟开发行程约 4 小时 51 分钟，常规采样 34,916 帧。21 段稳速多车分钟中，18 段完全在原重点外，16 段能匹配另日同向轨迹。出画只能提供相对运动线索，GPS 不能判道路等级 |
 | [车流预判](../DailyCapture.md#车流预判) | 全程通行 → 车流预判。固定路段自动按另日匹配，切到同趟对照可以先遮住未来 | 5 趟符合速度条件的 3,653 个时刻里，2,325 个证据不足。去重后 35 次接近提示，12 次随后检出标线过轴，9 次陀螺仪方向相符。视觉先于偏转 2 次、相近 5 次、晚 2 次。偏转只作事后检查。固定样本与同趟检验均为探索性对照 |
+| [灯光变化](../DailyCapture.md#从三处灯区寻找更早的提示) | 车流预判 → 灯光变化。点击两张基线、初亮和确认 | 77 次增强候选，前车 50，邻车 27。76 次后续有可用定位，其中 26 次达到回落门槛。原高车速检验里仅 24 个时刻此前两秒有信号。不是灯光真值或预测准确率 |
 | [右车与前车](../MergeWatch.md) | RoadLab-Watch.cmd 里切换「多车交互预测」 | 先看车道、右车和本车道前车。近远关系靠图像线索。1 秒预测有时输给匀速直推，遮挡时核对也会失效 |
 | [连续跟车](../RecordedShadow.md) | RoadLab-Watch.cmd 直接打开，点时间轴、GPS 或「少一帧检测」 | 5 趟共 18 段，10 段触发收油，3 段确认恢复，7 段未确认。人工单帧漏检下，短时记忆让两段额外延迟从 1.80 秒降到 0.47 秒，另一段车道证据中断回退到 2.73 秒。真实遮挡、换车还缺验证 |
 | [实录影子驾驶](../RecordedShadow.md) | 从连续跟车右上切回单帧判断，再点「首次收油」 | 单帧策略与连续策略的采样时刻和证据要求不同。制动候选仅合成样例覆盖，目前没有真实踏板信号 |
@@ -27,13 +28,13 @@
 
 ## 验证记录
 
-149 项 Python 测试通过。Chrome 离线验证车流 92 次选段、68 次隐藏未来、全程 21 个原帧框与 16 组配对。截掉检验时刻之后的画面重算，68 条视觉结果相同。此前跟车覆盖 23 次选段与 6 次漏检对照，多车交互覆盖 53 个影子判断。旧三趟 3,376 帧无干预时两分支逐帧一致。迁移时已验证 228 个依赖、36 项主线 JS、52 项赛车 JS 和合成 OBD 联测。
+163 项 Python 测试通过。Chrome 离线验证 77 处灯光候选、车流 92 次选段、68 次隐藏未来、全程 21 个原帧框与 16 组配对。截掉检验时刻之后的画面重算，68 条视觉结果相同。此前跟车覆盖 23 次选段与 6 次漏检对照，多车交互覆盖 53 个影子判断。旧三趟 3,376 帧无干预时两分支逐帧一致。迁移时已验证 228 个依赖、36 项主线 JS、52 项赛车 JS 和合成 OBD 联测。
 
 ```powershell
 python -B -X utf8 recorder_snapshot.py
 python -B -X utf8 probe.py --out build/workspace-probe
-python -B -X utf8 -m unittest test_gpu_replay test_pull_recorder test_obd_review test_recorder_paths test_drive_vision test_coast_evidence test_stop_pairs test_trip_context test_merge_watch test_interaction test_interaction_check test_recorder_snapshot test_shadow_policy test_shadow_review test_follow_replay test_follow_report test_traffic_flow test_flow_route test_flow_anticipation test_flow_anchors test_flow_lateral test_flow_yaw
-python -B -X utf8 flow_report.py
+python -B -X utf8 -m unittest test_gpu_replay test_pull_recorder test_obd_review test_recorder_paths test_drive_vision test_coast_evidence test_stop_pairs test_trip_context test_merge_watch test_interaction test_interaction_check test_recorder_snapshot test_shadow_policy test_shadow_review test_follow_replay test_follow_report test_traffic_flow test_flow_route test_flow_anticipation test_flow_anchors test_flow_lateral test_flow_yaw test_distance_context test_lamp_signal
+python -B -X utf8 flow_report.py --lights
 python -B -X utf8 test_flow_ui.py build/gpu-trips/flow.html
 python -B -X utf8 test_anticipation_ui.py build/gpu-trips/anticipation.html
 node --test test_drive_dynamics.mjs test_drive_controls.mjs test_drive_brake100.mjs test_drive_shadow.mjs

@@ -71,6 +71,20 @@ def verify(path):
                     page.set_viewport_size(dict(width=390,height=860))
                     assert page.evaluate('document.documentElement.scrollWidth<=390')
                     page.set_viewport_size(dict(width=1410,height=980))
+        page.click('#lights')
+        lamps=page.locator('#list option').count()
+        for i in range(lamps):
+            if i:
+                page.click('#next')
+            ready()
+            assert page.evaluate("""!$('lampRow').hidden && lamp===record &&
+                record.t===now.t && Math.abs(stamp-record.t)<.002 && $('lampSteps').children.length===4""")
+            if not i or i%10==0:
+                for j in range(4):
+                    page.locator('#lampSteps button').nth(j).click()
+                    ready()
+                    assert page.evaluate("j=>now.t===lamp.trail[j].t",j)
+        print('Local lamp replay:',lamps,'candidates')
         assert not errors,errors
         browser.close()
         print(f'Anticipation UI passed: {count} selections, {masked} hidden futures, {gyro} IMU plots')
