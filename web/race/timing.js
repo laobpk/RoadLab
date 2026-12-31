@@ -63,10 +63,17 @@ export function csv(lap,setup){
  if(lab&&setup?.tuning){
   header.push('chassis','esp',...tuningFields.map(f=>'set_'+f.key));
   config.push(setup.chassis,Number(setup.esp),...tuningFields.map(f=>setup.tuning[f.key]));
-  if(setup.dynamicTyres||setup.suspension){header.push('set_dynamicTyres');config.push(Number(!!setup.dynamicTyres))}
+  if(setup.dynamicTyres||setup.suspension||setup.wheels){
+   header.push('set_dynamicTyres');config.push(Number(!!setup.dynamicTyres));
+  }
   if(setup.suspension){
    header.push('set_suspension',...suspensionFields.map(f=>'set_'+f.key));
    config.push(1,...suspensionFields.map(f=>setup.suspension[f.key]));
+  }else if(setup.wheels){
+   header.push('set_suspension');config.push(0);
+  }
+  if(setup.wheels){
+   header.push('set_wheels','set_abs');config.push(1,Number(setup.abs!==false));
   }
  }
  const lines=[header.join(',')];
@@ -78,8 +85,8 @@ export function csv(lap,setup){
  return lines.join('\r\n')+'\r\n';
 }
 
-// Sending all 72 channels to localStorage as decimal arrays can exceed 5 MB
-// on a 30-minute lap. Schemas 4/5 encode the signed deltas with five payload
+// Sending all 88 channels to localStorage as decimal arrays can exceed 5 MB
+// on a 30-minute lap. Schemas 4+ encode the signed deltas with five payload
 // bits and one continuation bit per JSON-safe ASCII character. The ten
 // original timing and ghost fields keep their full previous precision.
 const alphabet='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';

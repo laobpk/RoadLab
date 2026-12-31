@@ -1,3 +1,4 @@
+@import url("./guide.css");
 #lab{margin-top:14px;background:#1b212b;border:1px solid #ffffff26;border-radius:6px}
 #lab-toggle{display:flex;width:100%;padding:15px 17px;text-align:left;gap:11px;border-radius:6px}
 #lab-toggle:hover{background:#252c38}
@@ -18,15 +19,16 @@
 .lab-groups .modified:after{content:"";width:5px;height:5px;border-radius:50%;background:#ff845b;position:absolute;top:6px;right:5px}
 #lab-reset{border:1px solid var(--edge)}
 #dynamic-tyres{margin-left:auto}
-#dynamic-tyres,#dynamic-suspension{border:1px solid var(--edge);gap:4px}
-#dynamic-tyres[aria-pressed=true],#dynamic-suspension[aria-pressed=true]{color:#85dfc2;border-color:#85dfc256}
+.lab-tools>button[aria-pressed]{border:1px solid var(--edge);gap:6px}
+.lab-tools>button[aria-pressed=true]{color:#85dfc2;border-color:#85dfc256}
+#wheel-abs[aria-pressed=false]{color:#ffbf70;border-color:#ffbf7055}
 #bar-trial{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;margin:10px 0 14px;font-size:13px}
 #bar-trial div{display:flex;gap:3px;background:#101721;border-radius:4px;padding:3px}
 #bar-trial button{padding:6px 10px;color:#c2cad5;border-radius:3px}
 #bar-trial button:hover{color:white}
 #bar-trial button[aria-pressed=true]{color:white;background:#343f50}
 #bar-trial span{color:#c2cad5}
-@media(max-width:1120px){
+@media(max-width:1530px){
  .lab-groups{width:100%}
  #dynamic-tyres{margin-left:0}
  #lab-reset{margin-left:auto}
@@ -40,7 +42,7 @@
 .lab-control{background:#121820;border:1px solid #ffffff14;border-radius:5px;padding:11px 15px 6px}
 .lab-control:nth-child(odd of :not([hidden])):nth-last-child(1 of :not([hidden])){grid-column:1/-1}
 .lab-line{gap:8px}
-.lab-line label{margin-right:auto;color:#ecf0f5}
+.lab-label{margin-right:auto;display:flex;align-items:center;gap:4px;color:#ecf0f5}
 .lab-line input{background:#202833;color:white;font:600 17px var(--num);font-variant-numeric:tabular-nums;border:1px solid #ffffff38;border-radius:4px;width:86px;text-align:right;padding:5px}
 .lab-line input:focus-visible,.lab-control input[type=range]:focus-visible{outline:2px solid #ff945d;outline-offset:2px}
 .lab-control.modified .lab-line input{color:#ffae95;border-color:#ff754e88}

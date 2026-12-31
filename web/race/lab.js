@@ -4,6 +4,7 @@ import {sample} from './track.js';
 import {fields, normalizeTune, trackKit} from './tuning.js';
 import {normalizeSuspension, suspensionFields} from './suspension.js';
 import {mountSuspensionPreview} from './suspension-preview.js';
+import {mountGuide, explain} from './guide.js';
 
 const tips = {
   '悬架': '弹簧 K 越大，悬架越硬。阻尼越大，减振器越难快速压缩和回弹。',
@@ -31,11 +32,15 @@ function control({key, label, unit, min, max, step}) {
   const bounds = `min="${min}" max="${max}" step="${step}"`;
   return `<div class="lab-control">
     <div class="lab-line">
-      <label for="${id}">${label}</label>
-      <input id="${id}" type="number" ${bounds} aria-describedby="${id}-unit">
+      <div class="lab-label">
+        <label for="${id}">${label}</label>
+        <button type="button" class="lab-why" aria-label="${label}说明" aria-expanded="false" aria-controls="${id}-help">?</button>
+      </div>
+      <input id="${id}" type="number" ${bounds} aria-describedby="${id}-unit ${id}-help">
       <span id="${id}-unit">${unit}</span>
     </div>
-    <input id="${id}-range" type="range" ${bounds} aria-label="${label}滑条" aria-describedby="${id}-unit">
+    <div id="${id}-help" class="lab-help" hidden>${explain(key)}</div>
+    <input id="${id}-range" type="range" ${bounds} aria-label="${label}滑条" aria-describedby="${id}-unit ${id}-help">
     <div class="lab-scale"><span>${min}</span>
       <button title="恢复${label}的基准值"></button><span>${max}</span>
     </div>
@@ -51,6 +56,7 @@ export function mountLab(root, onChange) {
       <svg aria-hidden="true"><use href="#settings"/></svg><b>工程调校</b>
       <span id="lab-summary"></span><strong></strong><span class="toggle"></span>
     </button>
+    <div id="lab-guide"></div>
     <div id="lab-body" hidden>
       <div class="lab-tools">
         <div class="lab-groups" role="group" aria-label="调校类别">
@@ -61,6 +67,12 @@ export function mountLab(root, onChange) {
         </button>
         <button id="dynamic-suspension" aria-pressed="false" aria-describedby="tyre-hint">
           动态悬架<span class="toggle"></span>
+        </button>
+        <button id="dynamic-wheels" aria-pressed="false" aria-describedby="tyre-hint">
+          独立轮速<span class="toggle"></span>
+        </button>
+        <button id="wheel-abs" aria-pressed="true" aria-describedby="tyre-hint" hidden>
+          ABS 防抱死<span class="toggle"></span>
         </button>
         <button id="lab-reset">全部复位</button>
       </div>
@@ -89,9 +101,13 @@ export function mountLab(root, onChange) {
   const buttons = root.querySelectorAll('[data-group]');
   const tyreButton = find('#dynamic-tyres');
   const motionButton = find('#dynamic-suspension');
+  const wheelButton = find('#dynamic-wheels'), absButton = find('#wheel-abs');
   const preview = mountSuspensionPreview(find('#suspension-preview'));
   const trials = root.querySelectorAll('[data-shift]');
   let chassis, enabled, tune, baseline, dynamic, motion, rates, reference, selected = '悬架';
+  let wheels, abs;
+  wheelButton.onclick = () => onChange(true, tune, dynamic, motion, rates, !wheels, abs);
+  absButton.onclick = () => onChange(true, tune, dynamic, motion, rates, wheels, !abs);
   toggle.onclick = () => onChange(!enabled, tune, dynamic, motion, rates);
   tyreButton.onclick = () => onChange(true, tune, !dynamic, motion, rates);
   motionButton.onclick = () => onChange(true, tune, dynamic, !motion, rates);
@@ -106,7 +122,12 @@ export function mountLab(root, onChange) {
   const controls = definitions.map(({key, group, step}, index) => {
     const extra = index >= fields.length;
     const number = find('#lab-' + key), range = find('#lab-' + key + '-range');
-    const row = number.closest('.lab-control'), restore = row.querySelector('button');
+    const row = number.closest('.lab-control'), restore = row.querySelector('.lab-scale button');
+    const why = row.querySelector('.lab-why'), help = row.querySelector('.lab-help');
+    why.onclick = () => {
+      help.hidden = !help.hidden;
+      why.setAttribute('aria-expanded', String(!help.hidden));
+    };
     const precision = Math.max(0, Math.ceil(-Math.log10(step)));
     const change = value => extra ? changeRates({[key]: value}) :
       onChange(true, normalizeTune(chassis, {...tune, [key]: value}), dynamic, motion, rates);
@@ -138,13 +159,19 @@ export function mountLab(root, onChange) {
     preview(tune, motion ? rates : null, group);
   }
   for (const b of buttons) b.onclick = () => select(b.dataset.group);
+  const updateGuide = mountGuide(root, select);
 
-  return function render(kit, active, values, dynamicTyres, advanced, suspensionTune) {
+  return function render(kit, active, values, dynamicTyres, advanced, suspensionTune, independent, antiLock) {
     chassis = kit;
     enabled = active;
     dynamic = dynamicTyres;
     motion = advanced;
     rates = suspensionTune;
+    wheels = independent;
+    abs = antiLock;
+    wheelButton.setAttribute('aria-pressed', String(wheels));
+    absButton.hidden = !wheels;
+    absButton.setAttribute('aria-pressed', String(abs));
     reference = normalizeSuspension(kit);
     tune = values;
     baseline = normalizeTune(kit);
@@ -158,12 +185,14 @@ export function mountLab(root, onChange) {
       `${name} · ${changed.length ? '已改 ' + changed.length + ' 项' : '基准值'} · 改动在重新发车后生效` :
       '悬架 · 轮胎 · 车轮定位 · 进排气 · 环境';
     find('#lab-body').hidden = !active;
-    if (!active) return;
+    if (!active) { updateGuide(); return; }
     tyreButton.setAttribute('aria-pressed', String(dynamic));
     motionButton.setAttribute('aria-pressed', String(motion));
     find('#tyre-hint').textContent = (dynamic ?
       '冷胎发车，过线后延续胎温和磨损，重新发车换新胎。' : '使用固定胎压和即时侧向力。') +
-      (motion ? '四轮定位跟随悬架行程，压缩和回弹阻尼可分开调节。' : '开启动态悬架可调随动定位、防倾杆和减振器。');
+      (motion ? '车轮角度随悬架行程变化。' : '开启动态悬架可调防倾杆和减振器。') +
+      (wheels ? (abs ? '急刹时，ABS 会单独放松快要抱死的车轮。' : 'ABS 已关闭，急刹可能让车轮停止转动，转向变弱。') :
+        '开启独立轮速可对比 ABS 开关。');
     reset.disabled = !changed.length;
     const unsprung = kit === 'track' ? trackKit.unsprung : 41;
     find('#lab-hz').textContent = motion ? '固有频率 / 低速压缩与回弹阻尼比' : '固有频率 / 阻尼比估算';
@@ -176,6 +205,7 @@ export function mountLab(root, onChange) {
       b.setAttribute('aria-pressed', String(match));
     }
     select(selected);
+    updateGuide();
     const air = trackAir(tune, sample(0).y);
     find('#lab-rho').textContent = air.kpa.toFixed(1) + ' kPa · ' + air.density.toFixed(3) + ' kg/m³';
     for (const b of buttons) {

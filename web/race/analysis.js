@@ -54,7 +54,7 @@ const channels=[
  {name:'转向',unit:'%',get:p=>100*p.steer,range:[-100,100],color:'#c5b1ff',signed:true}
 ];
 
-function graph({name,unit,get,range:[lo,hi],color},i,rows,reference,start,end){
+function graph({name,unit,get,range:[lo,hi],color},i,rows,reference,start,end,speedLine){
  const line=path(rows,get,start,end,lo,hi);
  const base=100-100*(clamp(0,lo,hi)-lo)/(hi-lo);
  return `<div class="ra-channel" style="--line:${color}">
@@ -67,6 +67,7 @@ function graph({name,unit,get,range:[lo,hi],color},i,rows,reference,start,end){
     </linearGradient></defs>
     <path d="M250 0V100M500 0V100M750 0V100M0 50H1000" stroke="#3c4149" fill="none"/>
     <path d="${line}L1000 ${base}H0Z" fill="url(#ra-fill${i})"/>
+    ${speedLine?`<path d="${speedLine}" stroke="#fff" stroke-width="1.5" stroke-dasharray="2 3" fill="none"/>`:''}
     ${reference?`<path d="${path(reference,get,start,end,lo,hi)}" stroke="#50d6da" stroke-width="1.4" stroke-dasharray="5 4" fill="none"/>`:''}
     <path d="${line}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>
    </svg>
@@ -84,9 +85,11 @@ function clipped(lap,start,end){
 // Share one scale across all wheels and both laps for the selected window.
 const scaleStep={
  '胎面温度':5,'胎体温度':5,'热态胎压':5,'轮胎磨损':.1,'有效侧偏角':2,'抓地倍率':1,
- '动态外倾角':.5,'动态束角':.02,'减振器速度':.05,'减振器力':100,'防倾杆力':100
+ '动态外倾角':.5,'动态束角':.02,'减振器速度':.05,'减振器力':100,'防倾杆力':100,
+ '轮周速度':5,'纵向滑移率':1,'ABS 减压':5,'制动转矩':100
 };
-function sharedRange(metrics,step,current,reference){
+function sharedRange(metrics,step,current,reference,group){
+ if(group==='ABS 减压')return [0,100];
  let min=Infinity,max=-Infinity;
  for(const rows of [current,reference])if(rows){
   for(const row of rows)for(const metric of metrics){
@@ -95,8 +98,14 @@ function sharedRange(metrics,step,current,reference){
   }
  }
  const bound=value=>+(Math.ceil(value/step+.05)*step).toFixed(3);
+ if(group==='轮周速度'){
+  // Four locked wheels can all show zero while the car is still moving.
+  for(const row of current)max=Math.max(max,row.speed*3.6);
+  return [min<0?-bound(-min):0,bound(max)];
+ }
+ if(group==='制动转矩')return [0,bound(max)];
  if(metrics[0].signed){
-  const abs=bound(Math.max(Math.abs(min),Math.abs(max)));
+  const abs=Math.min(metrics[0].range[1],bound(Math.max(Math.abs(min),Math.abs(max))));
   return [-abs,abs];
  }
  const low=metrics[0].range[0]<0?-Infinity:0;
@@ -173,7 +182,8 @@ export function showAnalysis(root,hotlap,session=true){
   const note=$('.ra-engineering span');
   note.textContent=({
    '过弯响应':'利用率取左右轮较高值，包含制动和驱动。横向向右为正，侧倾向左为正。',
-   'ESP 干预':'正横摆向右。目标为控制器参考。单轮制动取最大干预请求，不含脚刹。',
+   'ESP 干预':'正横摆向右。单轮制动取最大干预请求，不含脚刹。'+
+    (hotlap.setup.wheels?'减扭包含前轮打滑时的牵引控制。':'目标为控制器参考。'),
    '轮胎侧偏角':'车轮指向与实际行进方向之差，向右为正。',
    '车轮转角':'包含阿克曼和单轮束角，向右为正。',
    '垂向轮荷':'轮胎受到的地面支持力，离地时为零。',
@@ -189,11 +199,15 @@ export function showAnalysis(root,hotlap,session=true){
    '动态束角':'各轮前端向内为正。包含静态束角与悬架行程引起的变化，不含转向。',
    '减振器速度':'轮端相对车身的运动速度，压缩为正，回弹为负。',
    '减振器力':'减振器作用在车身上的轮端等效力，压缩为正，回弹为负。',
-   '防倾杆力':'防倾杆作用在车身上的轮端等效力，向上为正，同轴左右等大反向。'
+   '防倾杆力':'防倾杆作用在车身上的轮端等效力，向上为正，同轴左右等大反向。',
+   '轮周速度':'白色点线代表车速。直线刹车时，车还在走而轮速降到零，说明车轮抱死了。',
+   '纵向滑移率':'向前直行时，正值表示车轮转得偏快，负值表示偏慢。重刹时接近 −100% 表示快抱死了。',
+   'ABS 减压':hotlap.setup.abs?'为避免抱死，ABS 会单独松开某个轮子的刹车。数值越大，松得越多。每秒采样 10 次，可能漏掉瞬间变化。':'本圈关闭了 ABS。即使车轮抱死，也不会自动减压。',
+   '制动转矩':'刹车施加在轮子上的实际转矩。脚刹不动时，可对照 ABS 减压，看哪个轮子的刹车被松开了。'
   })[group.value]??'转向向右为正。导出包含全部工程通道和发车参数。';
   const step=scaleStep[group.value];
   if(step){
-   const range=sharedRange(metrics,step,current,previous);
+   const range=sharedRange(metrics,step,current,previous,group.value);
    metrics=metrics.map(m=>({...m,range}));
    note.textContent+='　四轮共用纵轴 '+range.join(' 至 ')+' '+metrics[0].unit;
   }
@@ -208,7 +222,9 @@ export function showAnalysis(root,hotlap,session=true){
   $('.ra-sector').textContent='S'+sector;
   $('.ra-marker').setAttribute('transform',transform(p));
   $('.ra-position').textContent=km(pos)+' km';
-  $('.ra-time').textContent=lap?clock(r.t)+'  ·  '+r.gear+' 挡  ·  '+Math.round(r.rpm)+' rpm':'';
+  const speedView=group.value==='轮周速度'||group.value==='纵向滑移率';
+  $('.ra-time').textContent=lap?clock(r.t)+'  ·  '+(speedView?'车速 '+(r.speed*3.6).toFixed(1)+' km/h':
+   r.gear+' 挡  ·  '+Math.round(r.rpm)+' rpm'):'';
   if(previous){
    const delta=r.t-previous.t;
    $('.ra-delta').textContent='Δ '+signed(delta,3)+' s';
@@ -235,7 +251,9 @@ export function showAnalysis(root,hotlap,session=true){
   const current=lap?clipped(lap,start,end):[{...sample(start),s:start},...route.filter(p=>p.s>start&&p.s<end),{...sample(end),s:end}];
   const previous=ref?clipped(ref,start,end):null;
   chooseChannels(current,previous);
-  $('.ra-channels').innerHTML=metrics.map((m,i)=>graph(m,i,current,previous,start,end)).join('')+
+  const speedLine=lap&&!engineering.hidden&&group.value==='轮周速度'?
+   path(current,r=>r.speed*3.6,start,end,...metrics[0].range):null;
+  $('.ra-channels').innerHTML=metrics.map((m,i)=>graph(m,i,current,previous,start,end,speedLine)).join('')+
     `<input class="ra-range" type="range" min="${start}" max="${end}" step="any" aria-label="查看里程点">`;
   const slider=$('.ra-range');
   slider.oninput=()=>move(+slider.value);

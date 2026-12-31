@@ -1,5 +1,5 @@
 // Each engineering group is one four-trace view. The same column order is
-// used by the live lap, engineering PB (schemas 2–5) and CSV.
+// used by the live lap, engineering PB (schemas 2–9) and CSV.
 const deg = 180 / Math.PI;
 const colors = ['#ff8b62', '#60e5ce', '#ceadff', '#ffda76'];
 const wheels = ['左前','右前','左后','右后'];
@@ -49,9 +49,15 @@ const suspension = {
   '减振器力': perWheel('damper_n','N',[-1e6,1e6],0,c=>c.suspension.damperForce),
   '防倾杆力': perWheel('bar_n','N',[-1e6,1e6],0,c=>c.suspension.barForce)
 };
+const braking = {
+  '轮周速度': perWheel('wheel_km_h','km/h',[-2000,2000],1,c=>c.wheels.speed,3.6),
+  '纵向滑移率': perWheel('long_slip_pct','%',[-100,100],1,c=>c.wheels.slip,100),
+  'ABS 减压': perWheel('abs_release_pct','%',[0,100],1,c=>c.wheels.release,100),
+  '制动转矩': perWheel('brake_torque_nm','N·m',[0,1e6],0,c=>c.wheels.brakeTorque)
+};
 
-// Suspension channels start at 28 with fixed tyres and at 52 with dynamic
-// tyres. Build the index closures once per layout, never per sample.
+// Optional groups are appended in bit order. Build the index closures
+// once per layout, never per sample. ABS on/off share the same columns.
 function layout(definitions) {
   const groups = {}, columns = [];
   for (const [group, metrics] of Object.entries(definitions)) {
@@ -65,18 +71,15 @@ function layout(definitions) {
   }
   return {groups, columns};
 }
-const layouts = {
-  1: layout({}),
-  2: layout(base),
-  3: layout({...base, ...tyres}),
-  4: layout({...base, ...suspension}),
-  5: layout({...base, ...tyres, ...suspension})
-};
+const layouts = {1: layout({})};
+const engineeringSchema = (tyre, motion, wheel) => 2 + (tyre ? 1 : 0) + (motion ? 2 : 0) + (wheel ? 4 : 0);
+for (let mask=0; mask<8; mask++) {
+  layouts[2+mask] = layout({...base, ...(mask&1 && tyres), ...(mask&2 && suspension), ...(mask&4 && braking)});
+}
 export const {groups, columns: instruments} = layouts[2];
 export const {groups: dynamicGroups, columns: dynamicInstruments} = layouts[3];
-const engineeringSchema = (tyre, motion) => 2 + (tyre ? 1 : 0) + (motion ? 2 : 0);
-export const schemaOf = setup => setup.tuning ? engineeringSchema(setup.dynamicTyres, setup.suspension) : 1;
+export const schemaOf = setup => setup.tuning ? engineeringSchema(setup.dynamicTyres, setup.suspension, setup.wheels===true) : 1;
 export const groupsOf = setup => layouts[schemaOf(setup)].groups;
 export const columnsOf = schema => layouts[schema].columns;
 export const columnsForLab = lab => Object.values(layouts).find(l => l.columns.length === lab.length).columns;
-export const captureLab = d => columnsOf(engineeringSchema(d.tyres,d.suspension)).map(metric => metric.read(d));
+export const captureLab = d => columnsOf(engineeringSchema(d.tyres,d.suspension,d.wheels)).map(metric => metric.read(d));

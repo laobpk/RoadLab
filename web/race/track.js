@@ -76,15 +76,27 @@ export function kerbHeight(s, r) {
 // The race integrator resets x,z to the car's current station each frame.
 // Resolve the four wheel centres in this frame, allowing for heading error
 // and the local bend, instead of assuming they straddle the centreline.
+function wheelSurface(c, forward, right, grip) {
+  const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
+  const dx = -c.z + forward*cos - right*sin;
+  const r = c.roadR + c.x + right*cos + forward*sin;
+  if (Math.abs(r) < 3.2) return grip ? 1 : 0;
+  const k = path[Math.floor(c.roadS % LENGTH + LENGTH) % LENGTH].k;
+  const ds = dx / (1 - k*r);
+  const s = c.roadS + ds, lateral = r - .5*k*dx*ds;
+  if (!grip) return kerbHeight(s, lateral);
+  // The mesh has a narrow paved strip outside the white line. Fade
+  // over one tyre width when a single wheel starts touching grass.
+  const edge = path[stripAt(s)*2].width/2 + kerb.outer;
+  const verge = Math.min(1, Math.max(0, .5 + (Math.abs(lateral) - edge)/.245));
+  return 1 + verge * (Math.min(1, .62/c.friction) - 1);
+}
 export const trackSurface = {
   contactHeight(c, forward, right) {
-    const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
-    const dx = -c.z + forward*cos - right*sin;
-    const r = c.roadR + c.x + right*cos + forward*sin;
-    if (Math.abs(r) < 3.2) return 0;
-    const k = path[Math.floor(c.roadS % LENGTH + LENGTH) % LENGTH].k;
-    const ds = dx / (1 - k*r);
-    return kerbHeight(c.roadS + ds, r - .5*k*dx*ds);
+    return wheelSurface(c, forward, right, false);
+  },
+  contactGrip(c, forward, right) {
+    return wheelSurface(c, forward, right, true);
   }
 };
 

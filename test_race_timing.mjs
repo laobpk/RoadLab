@@ -245,8 +245,109 @@ test('four-corner suspension traces survive timing gates, ghost and CSV with eit
  }
 });
 
-test('30 minutes of changing suspension and tyre signals fit the PB budget without delta drift',()=>{
- const db=storage(),setup={tuning:{},suspension:{},dynamicTyres:true};
+test('wheel channels, ABS groups and legacy PBs remain independent for every tyre and suspension layout',()=>{
+ const db=storage();
+ const make=setup=>new Hotlap({length:100,sectors:[13,65],storage:db,setup});
+ const keys=new Set();
+ assert.equal(make({wheels:true}).key,make().key);
+ for(const dynamicTyres of [false,true])for(const suspension of [null,{}]){
+  const base={tuning:{},dynamicTyres,suspension},legacy=make(base);
+  const oldSchema=2+Number(dynamicTyres)+(suspension?2:0);
+  assert.equal(schemaOf(legacy.setup),oldSchema);
+  assert.equal(make({...base,abs:false}).key,legacy.key);
+  const original=createCar(0,20,legacy.setup);
+  legacy.reset(original);original.s=100;legacy.tick(5,original);
+  const saved=db.getItem(legacy.key);
+  assert.equal(csv(legacy.best,legacy.setup).includes('set_wheels'),false);
+  for(const abs of [false,true]){
+   const setup={...base,wheels:true,abs},h=make(setup);
+   assert.equal(h.best,null);
+   keys.add(h.key);
+   assert.equal(h.setup.abs,abs);
+   assert.equal(make(h.setup).key,h.key);
+   const schema=schemaOf(h.setup),groups=groupsOf(h.setup);
+   assert.equal(schema,oldSchema+4);
+   const columns=columnsOf(schema);
+   assert.equal(columns.length,columnsOf(oldSchema).length+16);
+   assert.deepEqual(columns.slice(0,-16).map(m=>m.key),columnsOf(oldSchema).map(m=>m.key));
+   const c=createCar(-2,20,h.setup);
+   function reading(s){
+    c.s=s;
+    const w=c.dynamics.wheels;
+    for(let i=0;i<4;i++){
+     w.speed[i]=(s*.5-3+i*5)/3.6;
+     w.slip[i]=i*.04-s*.002;
+     w.release[i]=abs ? .1+i*.01+s*.002 : 0;
+     w.brakeTorque[i]=10*i+100+2*s;
+    }
+    return c;
+   }
+   h.reset(reading(-2));
+   h.tick(.9,reading(16));
+   const lap=h.tick(4.35,reading(103));
+   assert.ok(lap.pb&&h.stored);
+   assert.deepEqual(lap.rows.at(-1).lab,h.rows[0].lab);
+   const reload=make(setup);
+   assert.equal(reload.best.time,lap.time);
+   for(const s of [0,13,42.37,65,100]){
+    const row=atDistance(reload.best,s);
+    for(let i=0;i<4;i++){
+     close(groups['轮周速度'][i].get(row),s*.5-3+i*5);
+     close(groups['纵向滑移率'][i].get(row),i*4-s*.2);
+     close(groups['ABS 减压'][i].get(row),abs?10+i+s*.2:0);
+     close(groups['制动转矩'][i].get(row),10*i+100+2*s);
+    }
+   }
+   reload.reset(reading(0));reload.tick(.316,reading(6.32));
+   close(groups['纵向滑移率'][1].get(reload.ghost()),4-6.32*.2);
+   const lines=csv(reload.best,reload.setup).trim().split('\r\n');
+   const header=lines[0].split(','),last=lines.at(-1).split(',');
+   assert.equal(header.length,last.length);
+   assert.equal(new Set(header).size,header.length);
+   assert.ok(csv(reload.best).startsWith(header.slice(0,11+columns.length).join(',')+'\r\n'));
+   for(const [k,v] of Object.entries({set_dynamicTyres:+dynamicTyres,set_suspension:Number(!!suspension),
+    set_wheels:1,set_abs:+abs,fl_wheel_km_h:47,fr_long_slip_pct:-16,
+    rl_abs_release_pct:abs?32:0,rr_brake_torque_nm:330}))close(+last[header.indexOf(k)],v);
+   const packed=JSON.parse(db.getItem(h.key));
+   assert.equal(packed.schema,schema);
+   db.setItem(h.key,saved);
+   assert.equal(make(setup).best,null);
+   // A single missing channel must not shift the remaining readings.
+   packed.rows[1][10]=packed.rows[1][10].slice(0,-1);
+   db.setItem(h.key,JSON.stringify(packed));
+   assert.equal(make(setup).best,null);
+  }
+  assert.equal(make(base).best.time,5);
+  assert.equal(db.getItem(legacy.key),saved);
+ }
+ assert.equal(keys.size,8);
+});
+
+test('full braking at 100 km/h records ABS release or wheel lock independently of car speed',()=>{
+ const road=()=>({width:100,grade:0,heading:0,curvature:0,y:0});
+ const db=storage();
+ for(const abs of [true,false]){
+  const setup={tuning:{},dynamicTyres:true,suspension:{},wheels:true,abs};
+  const make=()=>new Hotlap({length:30,sectors:[10,25],storage:db,setup});
+  const h=make(),c=createCar(0,100/3.6,h.setup);
+  h.reset(c);
+  for(let i=0;!h.last&&i<180;i++){
+   const reason=stepCar(c,1/60,{brake:1},road);
+   h.tick(1/60,c,reason);
+  }
+  assert.ok(h.last?.pb&&h.stored);
+  const row=atDistance(make().best,25);
+  assert.ok(row.speed>0&&row.brake===1);
+  const read=group=>groupsOf(h.setup)[group].map(m=>m.get(row));
+  assert.equal(read('ABS 减压').some(v=>v>0),abs);
+  assert.equal(read('轮周速度').some(v=>v===0),!abs);
+  assert.equal(read('纵向滑移率').some(v=>v===-100),!abs);
+  assert.ok(read('制动转矩').every(v=>v>0));
+ }
+});
+
+for(const wheels of [false,true])test('30 minutes of '+(wheels?88:72)+' channels fit the PB budget without delta drift',()=>{
+ const db=storage(),setup={tuning:{},suspension:{},dynamicTyres:true,wheels};
  const length=20832,make=()=>new Hotlap({length,storage:db,setup});
  const h=make(),car=createCar(0,length/1800,h.setup),d=car.dynamics;
  h.reset(car);
@@ -265,6 +366,12 @@ test('30 minutes of changing suspension and tyre signals fit the PB budget witho
    d.suspension.barForce[i]=1230*v;
    d.tyres.treadC[i]=22+i+k/300;
    d.tyres.effectiveSlip[i]=.12*v;
+   if(wheels){
+    d.wheels.speed[i]=12+v*6;
+    d.wheels.slip[i]=.75*v;
+    d.wheels.release[i]=Math.max(0,-v);
+    d.wheels.brakeTorque[i]=Math.max(0,-v*3100);
+   }
   }
   lap=h.tick(.1,car);
  }
@@ -274,7 +381,7 @@ test('30 minutes of changing suspension and tyre signals fit the PB budget witho
  close(best.time,1800);
  assert.equal(best.rows.length,lap.rows.length);
  for(const i of [0,65,7003,14444,best.rows.length-1]){
-  for(const m of columnsOf(5))close(m.get(best.rows[i]),m.get(lap.rows[i]),.5/m.scale+1e-9);
+  for(const m of columnsOf(wheels?9:5))close(m.get(best.rows[i]),m.get(lap.rows[i]),.5/m.scale+1e-9);
  }
 });
 

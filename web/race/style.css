@@ -206,6 +206,13 @@ h1 i{font-style:normal}
 .handling #esc{min-width:70px}
 .handling .active{background:#ffbc52;color:#17130d;text-shadow:none}
 .handling .off{box-shadow:inset 0 0 0 1px #ffbc5299;color:#ffca75;background:#291d11}
+#abs-live{display:flex;align-items:center;gap:5px;font-size:13px;margin-top:8px;color:#cdd7e0}
+#abs-live b{flex:1;min-width:70px}
+#abs-live span{padding:3px 5px;background:#eef6ff12;border-radius:2px}
+#abs-live[data-state=lock] b{color:#ff8567}
+#abs-live:is([data-state=active],[data-state=off]) b{color:#ffca75}
+#abs-live span[data-state=lock]{background:#d83920;color:white}
+#abs-live span:is([data-state=active],[data-state=spin]){background:#ffc05f;color:#17130d;text-shadow:none}
 .tips{bottom:4vh;font:13px "Microsoft YaHei UI";color:#fff}
 .touch{display:none;bottom:2vh;left:3%;width:94%;gap:10px}
 .touch em{flex:1}
@@ -276,7 +283,9 @@ h1 i{font-style:normal}
  #outline{width:32vw}
  .go-row{position:absolute;bottom:1.6vh;justify-content:space-between;width:100%}
  .go-row .primary{width:52%;padding:0 5vw;justify-content:space-between;gap:6px}
- #garage{height:92px;justify-content:space-between;gap:0}
+ #garage{height:92px;justify-content:space-between;gap:0;padding-bottom:25px}
+ #garage-setup{position:absolute;bottom:5px;left:0;max-width:100%;white-space:normal;font-size:11px;gap:5px}
+ #garage-label{text-align:left}
  .record{display:none}
  #paints{gap:8px}#paints button{width:14px;height:14px}
  .model strong{font-size:16px}
@@ -291,6 +300,10 @@ h1 i{font-style:normal}
 }
 @media(max-width:360px) and (orientation:portrait){
  #hud #dials{transform:skew(-6deg) scale(.52)}
+}
+@media(max-width:740px) and (orientation:landscape){
+ .record{display:none}
+ #garage{justify-content:space-between}
 }
 @media(max-height:550px) and (orientation:landscape){
  #g-meter{width:min(22vw,37vh)}

@@ -37,7 +37,13 @@
 
 ### 工程调校
 
+第一次玩建议先点 **驾驶设置 → 调校入门**。不打开工程调校也能看。选「弯里转不进」，拖到出口，看同样打方向时两条路线离右侧白线还有多远。再选「重刹抱死」，把滑块拖到 1 秒，对比车速和左前轮速度。示例用两辆独立的模拟车，保留你的调校、圈速与幽灵。
+
+还有冷胎、压路肩、外倾、颠簸跑偏、出弯加速和气温等练习。每课下方的「定位到」会带你找到需要的开关或参数。点数字旁的 **？** 看这个参数管什么、调大调小会怎样。先记下原值，每次只试一项。滑块下的「基准」恢复该项初始值。
+
 在「驾驶设置」打开「工程调校」。可以直接用基准参数发车，先体验沿北环海拔变化的空气密度、增压响应和四轮遥测。原厂与赛道套件各记一份调校，关闭开关即可回到常规模式。每套参数、底盘和 ESP 状态单独计时。即使只改一个数，也要重新发车才会生效。
+
+**独立轮速** 默认关闭。打开后能看到「ABS 防抱死」，首次预选开启。重新发车后，仪表用黄色标出正在减压或打滑的轮子，用红色标出抱死的轮子。游戏里可以在过线后的直道全刹，按 **T → 本圈 → 轮周速度**，白色点线表示车速。车速还很高，彩色轮速却变成零，就能看到抱死。再回设置只改 ABS，重新发车试一次。ESP 单独控制车身稳定和前轮打滑时的减扭。旧版工程圈、ABS 开和关的成绩分开记录。[对照结果和建模说明](RacingEngineering.md#独立轮速与防抱死)
 
 打开 **动态轮胎** 后重新发车。冷胎从环境温度开始，过线继续累积胎温和磨损，暂停时冻结，按 R 换新胎重新开始。首次开启工程调校时预选动态轮胎。旧版已开启工程调校的存档保留固定胎压，需要手动打开。两套轮胎模型的成绩与幽灵分开保存。
 
@@ -142,8 +148,9 @@ Sabine 对照从 190 m 处以 70 km/h 入弯，沿里程最多左打约 126°，
 在本工作树根目录执行。浏览器测试依赖 Python Playwright 和本机 Edge。原生测试使用 Visual Studio C++ 及 Windows SDK。
 
 ```powershell
-node --test test_race_track.mjs test_race_driving.mjs test_race_timing.mjs test_race_contact.mjs test_race_powertrain.mjs test_race_tyres.mjs test_race_stint.mjs test_race_suspension.mjs
+node --test test_race_track.mjs test_race_driving.mjs test_race_timing.mjs test_race_contact.mjs test_race_powertrain.mjs test_race_tyres.mjs test_race_stint.mjs test_race_suspension.mjs test_race_wheels.mjs test_race_wheel_stint.mjs
 python -B -X utf8 test_drive_vehicle.py
+python -B -X utf8 test_race_guide.py
 python -B -X utf8 test_race_ui.py
 python -B -X utf8 test_race_gamepad_native.py
 python -B -X utf8 test_race_gamepad.py

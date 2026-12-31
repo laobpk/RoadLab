@@ -26,7 +26,7 @@ function time(seconds){
 function preferences(){
  const prefs={paint:6,ghost:true,mode:'chase',quality:1,volume:55,bends:true,chassis:'stock',esp:true,
   lab:false,dynamicTyres:true,tunes:{stock:normalizeTune('stock'),track:normalizeTune('track')},
-  motion:false,suspensions:{stock:normalizeSuspension('stock'),track:normalizeSuspension('track')}};
+  wheels:false,abs:true,motion:false,suspensions:{stock:normalizeSuspension('stock'),track:normalizeSuspension('track')}};
  try{
   const o=JSON.parse(localStorage.getItem('roadlab.racing.settings')||'{}');
   if(Number.isInteger(o.paint)&&paints[o.paint])prefs.paint=o.paint;
@@ -38,6 +38,8 @@ function preferences(){
   // Keep a pre-existing engineering session on its original PB and tyres.
   prefs.dynamicTyres=typeof o.dynamicTyres==='boolean'?o.dynamicTyres:!prefs.lab;
   prefs.motion=o.motion===true;
+  prefs.wheels=o.wheels===true;
+  prefs.abs=o.abs!==false;
   for(const kit of ['stock','track']){
    prefs.tunes[kit]=normalizeTune(kit,o.tunes?.[kit]);
    prefs.suspensions[kit]=normalizeSuspension(kit,o.suspensions?.[kit]);
@@ -66,6 +68,7 @@ export function boot(){
  const prefs=preferences(),timers=new Map(),locate=map();
  const selection=()=>raceSetup({chassis:prefs.chassis,esp:prefs.esp,dynamicTyres:prefs.dynamicTyres,
   suspension:prefs.motion?prefs.suspensions[prefs.chassis]:null,
+  wheels:prefs.wheels,abs:prefs.abs,
   tuning:prefs.lab?prefs.tunes[prefs.chassis]:null});
  function selectedTimer(){
   const setup=selection();
@@ -87,7 +90,8 @@ export function boot(){
  const controls=createControls(),view=createRaceView(el('race-canvas'));
  const meter=createGMeter(el('g-meter'));
  const drawTyres=createTyreDisplay(el('tyre-display'));
- const renderLab=mountLab(el('lab'),(enabled,tune,dynamicTyres,motion,rates)=>{
+ const renderLab=mountLab(el('lab'),(enabled,tune,dynamicTyres,motion,rates,wheels=prefs.wheels,abs=prefs.abs)=>{
+  prefs.wheels=wheels;prefs.abs=abs;
   prefs.dynamicTyres=dynamicTyres;
   prefs.motion=motion;prefs.suspensions[prefs.chassis]=normalizeSuspension(prefs.chassis,rates);
   prefs.lab=enabled;prefs.tunes[prefs.chassis]=normalizeTune(prefs.chassis,tune);
@@ -230,11 +234,13 @@ export function boot(){
   // the current car, PB reference, ghost, and elapsed time together.
   const pending=session&&car.setup.id!==selection().id;
   renderLab(prefs.chassis,prefs.lab,prefs.tunes[prefs.chassis],prefs.dynamicTyres,
-   prefs.motion,prefs.suspensions[prefs.chassis]);
+   prefs.motion,prefs.suspensions[prefs.chassis],prefs.wheels,prefs.abs);
   for(const radio of document.querySelectorAll('[name=chassis]'))radio.checked=radio.value===prefs.chassis;
   el('esp').setAttribute('aria-pressed',String(prefs.esp));
   text('esp-value',prefs.esp?'ESP ON':'ESP OFF');
-  text('esp-info',prefs.esp?'失稳时自动减扭或单轮制动':'关闭减扭和单轮制动，保留脚刹');
+  text('esp-info',prefs.lab&&prefs.wheels?
+   (prefs.esp?'包含前轮打滑时的牵引控制。ABS 可单独开关。':'已关闭稳定与牵引控制。ABS 仍按下方设置工作。'):
+   (prefs.esp?'失稳时自动减扭或单轮制动':'关闭减扭和单轮制动，保留脚刹'));
   el('setup-info').classList.toggle('pending',pending);
   text('setup-info',pending?'当前仍为'+car.setup.label+'。返回后选择「重新发车」应用新设置，继续驾驶会保留本圈配置。':
    prefs.lab?'上方为底盘基准值。工程调校按整套参数单独记录最佳圈和幽灵车。':
@@ -301,6 +307,21 @@ export function boot(){
   el('brake').style.transform='scaleX('+car.brake+')';
   const d=car.dynamics,angle=d.steer*180/Math.PI;
   drawTyres(d.tyres);
+  el('abs-live').hidden=!d.wheels;
+  if(d.wheels){
+   const w=d.wheels;
+   const locked=d.v>2.2&&w.slip.some(s=>s<=-.95);
+   const active=w.release.some(v=>v>.01);
+   const spin=d.v>1&&w.slip.some(s=>s>.22);
+   text('abs-state',locked?'车轮抱死':active?'ABS 减压':spin?'车轮打滑':w.abs?'ABS ON':'ABS OFF');
+   el('abs-live').dataset.state=locked?'lock':active||spin?'active':w.abs?'on':'off';
+   for(let i=0;i<4;i++){
+    const lamp=el('abs-live').children[i+1];
+    const state=locked&&w.slip[i]<=-.95?'lock':w.release[i]>.01?'active':
+     spin&&w.slip[i]>.22?'spin':'';
+    if(lamp.dataset.state!==state)lamp.dataset.state=state;
+   }
+  }
   if(d.raceEngine){
    text('boost',d.raceEngine.boostBar.toFixed(2));
    text('charge',String(Math.round(d.raceEngine.chargeC)));

@@ -85,13 +85,16 @@ export class Tyres {
     return tan(this.lagged[i]);
   }
 
-  accumulate(i, dt, along, across, fx, fy, capacity, rollWork) {
-    // This solver has no independent driven-wheel angular inertia. Approximate
-    // longitudinal slip from delivered traction use for heat and wear ONLY.
-    // Do not dissipate the full drive/brake power a second time.
-    const usage = min(1, abs(fx) / max(1, capacity));
-    const kappa = .035 * usage + .055 * usage**4;
-    const sliding = max(0, -fy * across) + abs(fx * along) * kappa;
+  accumulate(i, dt, along, across, fx, fy, capacity, rollWork, surfaceSpeed) {
+    // With a spinning wheel only relative motion heats the contact. Keep
+    // the original force-based estimate for earlier engineering laps.
+    let power;
+    if (surfaceSpeed != null) power = max(0, fx * (surfaceSpeed - along));
+    else {
+      const usage = min(1, abs(fx) / max(1, capacity));
+      power = abs(fx * along) * (.035 * usage + .055 * usage**4);
+    }
+    const sliding = max(0, -fy * across) + power;
     this.slipJ[i] += dt * sliding;
     this.rollingJ[i] += rollWork;
   }

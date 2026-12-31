@@ -159,7 +159,9 @@ function gearbox(c,dt,load,manual){
   if(c.shiftPhase>=1){c.shiftPhase=0;c.shiftFrom=c.driveGear;c.shiftDelay=.34}
  }
  c.transferRatio=mix(ratios[max(0,c.shiftFrom)],c.totalRatio,ramp(c.shiftPhase));
- const sync=wheel*c.transferRatio;
+ // Use the driven axle for clutch speed, retaining ground speed for the
+ // shift schedule so wheelspin alone does not run through the gears.
+ const sync=(c.wheels?wheelRpm(c.wheels.drivenSpeed):wheel)*c.transferRatio;
  // Pressure builds while launching. Let the engine run above input speed
  // until the clutch can lock. At a standstill with no demand it stays open.
  const launch=idle+1050*load;
@@ -197,7 +199,7 @@ function gearbox(c,dt,load,manual){
  // Bound power all the way to the end of the frame, including the brief
  // interval in which an upshift traverses the engine power peak.
  const peak=chassisSpec.maxPowerKw*1000*scale*efficiency*shiftDelivery(c);
- return min(torqueLimit,peak/(m*max(1,abs(c.v)+dt*torqueLimit)));
+ return min(torqueLimit,peak/(m*max(1,abs(c.v)+dt*torqueLimit,abs(c.wheels?.drivenSpeed??0))));
 }
 // Estimated closed-throttle crankshaft loss, not a measured 03 map.
 // Fade out near idle, then blend toward positive drive with pedal travel.
@@ -408,6 +410,7 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
  // The grass and water budgets remain independent of the dry compound.
  const contact=config.contact,grip=c.friction,tyres=contact&&c.tyres;
  const suspension=contact&&c.suspension;
+ const wheels=contact&&c.wheels;
  const compound=contact&&baseGrip===dryGrip?contact.longScale:1;
  const longScale=baseGrip/grip*compound;
  // Allow a sliding car to rotate through broadside without deleting its
@@ -431,11 +434,24 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
  // Use the same tyre stiffness for the ESC reference and the contact model.
  const {frontStiffness=54400,rearStiffness=50800}=tyres??config;
  stability(c,dt,grip,normal,drive,frontStiffness,rearStiffness,tyres);
+ if(wheels){
+  c.escCut=max(c.escCut,wheels.traction(dt,c.escEnabled&&drive&&c.gear>0));
+  c.escActive||=c.escCut>.01;
+ }
  if(dct){
   c.wheelTorque=0;c.engineTorque=0;
   if(drive){
    const governor=max(0,(gravity+drag)*c.gear+2*((c.gear>0?topSpeed:8)-speed));
    request=c.gear*min(abs(request),m*driveLimit,m*governor);
+   if(wheels&&c.gear>0){
+    // Wheelspin can reach the limiter between two engine frames. Refresh
+    // shaft torque and bound the free rotation of both wheels at 240 Hz.
+    const shaft=max(0,wheels.drivenSpeed),rpm=wheelRpm(shaft)*c.transferRatio;
+    const torque=engineTorqueAt(max(c.launchRpm,rpm))*(c.raceEngine?.powerFactor??1);
+    const limit=6600*PI*radius/(30*c.transferRatio);
+    request=min(request,torque*c.transferRatio*efficiency*shiftDelivery(c)/radius,
+     2*wheels.inertia*max(0,limit-shaft)/(radius*radius*dt));
+   }
   }
   c.engineTorque=drive?abs(request)*(1-c.escCut)*radius/(c.transferRatio*efficiency):0;
  }
@@ -467,6 +483,11 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
   c.wheelLoad[i]=max(0,staticLoad[i]*normal+tire);
   sum+=c.wheelLoad[i];
  }
+ // Slip regularisation cannot provide static friction at zero speed.
+ // After the wheels stop, a sufficient brake request balances the slope.
+ const hold=wheels&&speed<.04&&abs(vy)<.04&&abs(r)<.03&&sum>m*g*.5&&
+   !c.throttle&&c.braking>.03&&c.braking*9.2>abs(gravity)&&
+   abs(gravity)<.5*grip*g&&wheels.speed.every(v=>abs(v)<.05);
  for(let i=0;i<4;i++){
   const fz=c.wheelLoad[i],ratio=clip(fz/staticLoad[i],.1,2);
   const mu=grip*(1-.09*(ratio-1));
@@ -493,6 +514,7 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
    }
    c.wheelSteer[i]=delta;
    budget*=(tyres?tyres.gripScale[i]:contact.pressureGrip[i>>1])*gain;
+   if(wheels&&road?.contactGrip)budget*=road.contactGrip(c,x[i]+cgForward,y[i],i);
    stretch/=max(1,gain); // no straight-line bonus for roll compensation
   }
   const cs=cos(delta),sn=sin(delta),a=u-r*y[i],b=vy+x[i]*r;
@@ -522,27 +544,41 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
   // reverses the local direction of travel a brake cannot propel a wheel.
   const service=-sign(along||c.gear)*min(abs(raw),stretch*sqrt(max(0,budget*budget-.64*free*free)));
   const driveForce=drive?thrust*min(1,budget/max(.01,hypot(thrust/stretch,free))):service;
-  if(dct&&drive)c.wheelTorque+=driveForce*radius;
-  if(frontDrag)c.overrunN+=min(frontDrag,max(0,-driveForce));
   const brake=sign(along)*c.escBrake[i]*budget*longScale;
   const longBudget=budget*stretch;
-  const fx=clip(driveForce-brake,-longBudget,longBudget);
+  let fx=clip(driveForce-brake,-longBudget,longBudget);
+  // The legacy solver applies forces directly. Independent wheels instead
+  // receive pedal torque before friction limits, including ESP braking.
+  const pedal=wheels&&!drive?abs(request+engineN)*(i<2?.36:.14):0;
+  const sideUse=budget>0?free/budget:0;
+  const unassisted=wheels&&(brake||c.escCut)?wheels.step(i,dt,along,across,longBudget,
+    sideUse,drive?raw:0,frontDrag,pedal,false):0;
+  if(hold)fx=wheels.hold(i,clip(m*gravity*fz/sum,-longBudget,longBudget));
+  else if(wheels)fx=wheels.step(i,dt,along,across,longBudget,sideUse,
+    drive?thrust:0,frontDrag,pedal+abs(brake));
+  if(dct&&drive)c.wheelTorque+=(wheels?thrust:driveForce)*radius;
+  if(frontDrag)c.overrunN+=min(frontDrag,max(0,-(wheels?fx:driveForce)));
   const cap=sqrt(max(0,budget*budget-(fx/stretch)**2));
   const rolling=clip(lateralRequest,-cap,cap);
-  const fy=mix(rolling,brush(slip,stiffness,cap),dynamic);
-  if(tyres&&fz>0){
+  let fy=mix(rolling,brush(slip,stiffness,cap),dynamic);
+  const sliding=wheels?wheels.sliding[i]*dynamic:0;
+  const skid=sliding?-.79*longBudget*across/max(.1,hypot(along,across)):0;
+  if(sliding)fy=mix(fy,clip(skid,-cap,cap),sliding);
+  if(tyres&&fz>0&&!hold){
    // Only actual force generates slip work. Share the existing rolling loss
    // among loaded wheels, without introducing another longitudinal force.
-   tyres.accumulate(i,dt,along,across*dynamic,fx,fy,longBudget,dt*speed*c.rollingN*fz/sum);
+   tyres.accumulate(i,dt,along,across*dynamic,fx,fy,longBudget,dt*speed*c.rollingN*fz/sum,
+    wheels?wheels.speed[i]:undefined);
   }
   const use=budget>1?hypot(fx/stretch,fy)/budget:0;
   c.wheelGrip[i]=budget;c.wheelLongGrip[i]=longBudget;
   c.wheelDemand[i]=budget>1?hypot((thrust-brake)/stretch,mix(lateralRequest,stiffness*slip,dynamic))/budget:0;
   if(brake||c.escCut){
    // Compare to this wheel's force without ESC at the same pose and load.
-   const fx0=drive?raw*min(1,budget/max(.01,hypot(raw/stretch,free))):service;
+   const fx0=wheels?unassisted:drive?raw*min(1,budget/max(.01,hypot(raw/stretch,free))):service;
    const cap0=sqrt(max(0,budget*budget-(fx0/stretch)**2));
-   const fy0=mix(clip(lateralRequest,-cap0,cap0),brush(slip,stiffness,cap0),dynamic);
+   let fy0=mix(clip(lateralRequest,-cap0,cap0),brush(slip,stiffness,cap0),dynamic);
+   if(sliding)fy0=mix(fy0,clip(skid,-cap0,cap0),sliding);
    const s=dynamic*sn,b=mix(1,cs,dynamic);
    c.escMoment+=(x[i]*s-y[i]*b)*(fx-fx0)+(x[i]*b+y[i]*s)*(fy-fy0);
   }
@@ -551,7 +587,7 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
   const forward=mix(fx,fx*cs-fy*sn,dynamic),side=mix(fy,fy*cs+fx*sn,dynamic);
   longitudinal+=forward;lateral+=side;moment+=x[i]*side-y[i]*forward;
   if(i<2)returning-=fy*(.020+.031*(1-use**2))/14.6;
-  c.wheelSpin[i]=(c.wheelSpin[i]+dt*along/radius)%(PI*2);
+  c.wheelSpin[i]=(c.wheelSpin[i]+dt*(wheels?wheels.omega[i]:along/radius))%(PI*2);
  }
  // Smooth handoff below walking/city speed, where slip angles are ill-conditioned.
  const lat=lateral/m;
@@ -565,7 +601,7 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
  const nextSide=carry*(vy+dt*(lat-u*r))+(1-carry)*rollingSide;
  const acc=longitudinal/m+dynamic*vy*r-gravity-drag;
  const spinBack=c.gear>0&&(abs(vy)>3||u<0);
- const next=clip(u+dt*acc,c.gear>0?(spinBack?-topSpeed:0):-8,c.gear>0?(dct?topSpeed:38):0);
+ const next=hold?0:clip(u+dt*acc,c.gear>0?(spinBack?-topSpeed:0):-8,c.gear>0?(dct?topSpeed:38):0);
  const yaw=c.yaw+(r+yawRate)*.25*dt;
  const forward=(next+u)*.5*normal,across=(vy+nextSide)*.5;
  c.x+=dt*(forward*sin(yaw)+across*cos(yaw));
@@ -605,7 +641,7 @@ export function advanceVehicle(c,dt,steer,gas,brake,autoCmd,wet=false,setup='roa
  c.aeroN=m*aero(v,c);c.rollingN=v?m*rolling(c):0;c.gradeN=m*gravity;
  // Distinguish requested drag from available drag. On reapplying the gas,
  // residual negative actuator effort still belongs on the front axle.
- const retardN=dct?engineRetardation(c):0;
+ const retardN=dct?engineRetardation(c,c.wheels?.drivenSpeed??c.v):0;
  const liftN=retardN*ramp(1-load/.15);
  // Limit the acceleration command to avoid winding up the actuator when
  // launching on a saturated front axle. Braking has priority over throttle.
@@ -658,7 +694,7 @@ export function advanceVehicle(c,dt,steer,gas,brake,autoCmd,wet=false,setup='roa
  }
  if(config.contact&&c.tyres)c.tyres.advance(dt,c.v,c.raceEngine.air.kpa);
  if(dct){
-  const wheel=wheelRpm(c.v);
+  const wheel=wheelRpm(c.wheels?.drivenSpeed??c.v);
   c.rpm=max(c.launchRpm,wheel*c.transferRatio);
   c.clutchSlipRpm=c.rpm-wheel*c.totalRatio;
  }

@@ -208,6 +208,53 @@ def suspension_trial(page):
         page.click('#restart' if dynamic else '#exit')
 
 
+def wheel_trial(page):
+    page.set_viewport_size({'width': 1366, 'height': 768})
+    page.click('#garage-setup')
+    page.click('#lab-toggle')
+    assert page.is_hidden('#wheel-abs')
+    page.click('#dynamic-suspension')
+    page.click('#dynamic-wheels')
+    page.reload()
+    page.wait_for_selector('#input span:text("T300 RS GT")')
+    assert 'ABS ON' in page.text_content('#garage-label')
+    page.set_viewport_size({'width': 390, 'height': 844})
+    assert page.locator('#garage').evaluate('e=>e.scrollWidth<=e.clientWidth')
+    assert page.locator('#garage-setup').bounding_box()['y'] >= page.locator('#paints').evaluate(
+        'e=>e.getBoundingClientRect().bottom')
+    page.set_viewport_size({'width': 1366, 'height': 768})
+    for enabled in (True, False):
+        page.click('#start' if enabled else '#restart')
+        page.wait_for_selector('#validity:text("计时中")')
+        assert page.text_content('#abs-state') == ('ABS ON' if enabled else 'ABS OFF')
+        page.keyboard.down('s')
+        state = 'active' if enabled else 'lock'
+        page.wait_for_selector(f'#abs-live[data-state={state}] span[data-state={state}]')
+        page.wait_for_selector('#kmh:text-is("0")')
+        page.keyboard.up('s')
+        page.keyboard.press('t')
+        page.wait_for_selector('.ra-engineering:visible')
+        for label in ('纵向滑移率', '制动转矩', 'ABS 减压', '轮周速度'):
+            page.select_option('.ra-engineering select', label=label)
+            assert page.locator('[data-val]').count() == 4
+        assert page.locator('.ra-chart path[stroke-dasharray="2 3"]').count() == 4
+        with page.expect_download() as download:
+            page.click('.ra-export')
+        lines = Path(download.value.path()).read_text().splitlines()
+        rows = [dict(zip(lines[0].split(','), line.split(','), strict=True)) for line in lines[1:]]
+        assert rows[-1]['set_abs'] == str(int(enabled))
+        assert rows[-1]['set_wheels'] == rows[-1]['set_suspension'] == rows[-1]['set_dynamicTyres'] == '1'
+        assert any(float(r['fl_abs_release_pct']) > 0 for r in rows) == enabled
+        if not enabled:
+            assert any(float(r['speed_km_h']) > 15 and float(r['fl_wheel_km_h']) == 0 for r in rows)
+        page.click('nav [data-go=setup]')
+        page.click('#wheel-abs')
+        if not enabled:
+            page.click('#lab-toggle')
+        page.click('nav [data-go=home]')
+    page.click('#exit')
+
+
 def run():
     report = struct.pack('<B4H2xH51x', 7, 32768, 1023, 1023, 1023, 0)
     pad = _t300_pad(0, report)
@@ -449,6 +496,8 @@ def run():
             assert sum(f['op'] == 'arm' for f in output.frames) == 1
             gamepad_drive(page, output, snapshots, pad)
             suspension_trial(page)
+            wheel_trial(page)
+            assert sum(f['op'] == 'arm' for f in output.frames) == 1
             page.set_viewport_size({'width': 390, 'height': 844})
             page.wait_for_timeout(380)
             assert page.evaluate('document.body.scrollWidth<=innerWidth')
@@ -463,7 +512,7 @@ def run():
         finally:
             server.shutdown()
             thread.join()
-    print('Racing UI, setup, dynamic tyres, lap, CSV, gamepad, pause, T300, simulated FFB and loopback checks passed.')
+    print('Racing UI, setup, tyres, suspension, ABS, lap, CSV, gamepad, pause, T300, simulated FFB and loopback passed.')
 
 
 if __name__ == '__main__':
