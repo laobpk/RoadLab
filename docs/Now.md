@@ -1,6 +1,6 @@
 # RoadLab · 现在做到哪了
 
-2027-01-01 更新。用 [AGENT.md](../AGENT.md) 恢复协作偏好，用 `python -B -X utf8 project_state.py` 看当前版本。这里留最近的判断，过程和旧版本可从主题文档及 Git 找回。
+2027-01-01 更新。用 [AGENT.md](../AGENT.md) 恢复协作偏好，用 `python -B -X utf8 project_state.py` 看当前版本。外部意见见[评审与建议](reviews/README.md)。这里留最近的判断，过程和旧版本可从主题文档及 Git 找回。
 
 ## 我现在最想弄明白的事
 

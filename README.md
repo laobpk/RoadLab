@@ -1,6 +1,6 @@
 # RoadLab 1.20
 
-[当前进度](docs/Now.md) · [协作偏好](AGENT.md) · [新会话交接](docs/Handoff.md) · [实录影子驾驶](RecordedShadow.md)
+[当前进度](docs/Now.md) · [评审与建议](docs/reviews/README.md) · [协作偏好](AGENT.md) · [新会话交接](docs/Handoff.md) · [实录影子驾驶](RecordedShadow.md)
 
 已有 Daily 行程时双击 `RoadLab-Watch.cmd`，在[连续跟车](RecordedShadow.md)查看右车靠近时何时收油、何时接替原前车、何时恢复跟车。可打开 GPS 曲线或故意少给算法一帧检测做对照。
 
