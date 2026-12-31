@@ -69,7 +69,7 @@ export function createControls(input = createInput({steeringProfile,racePad:true
     };
   }
   return {
-    read, reset, setKey, modal: input.modal, wheelState,
+    read, reset, setKey, modal: input.modal, wheelState, refreshNative: input.refreshNative,
     selectPad(source) { reset(); return input.selectPad(source); },
     openT300() { reset(); input.openT300(); },
     openWheel() { reset(); input.openWheel(); }

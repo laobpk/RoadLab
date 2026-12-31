@@ -4,13 +4,12 @@ import {shadowTrial} from '../drive_shadow.js';
 import {wrap} from '../drive_net.js';
 import {raceSetup} from './setup.js';
 import {fields as tuningFields} from './tuning.js';
-import {captureLab,instruments,dynamicInstruments} from './instruments.js';
+import {suspensionFields} from './suspension.js';
+import {captureLab,instruments,columnsForLab,columnsOf,schemaOf} from './instruments.js';
 
 const KEY='roadlab.racing.nordschleife.2025.v1';
 const FIELDS=['t','s','offset','angle','speed','rpm','gear','steer','throttle','brake'];
 const HZ=10, MAX_SECONDS=1800, MAX_RATE=110;
-const schemaOf=setup=>setup.dynamicTyres?3:setup.tuning?2:1;
-const columnsOf=schema=>schema===3?dynamicInstruments:schema===2?instruments:[];
 const round=(x,d=4)=>+x.toFixed(d);
 const fields=(p)=>FIELDS.map(k=>p[k]);
 const finite=p=>FIELDS.every(k=>Number.isFinite(p[k]))&&(!p.lab||p.lab.every(Number.isFinite));
@@ -60,11 +59,15 @@ export function csv(lap,setup){
  const lab=lap?.rows?.[0]?.lab;
  const header=['time_s','distance_m','offset_m','heading_error_rad','speed_m_s','rpm','gear','steer','throttle','brake','speed_km_h'];
  const config=[];
- if(lab)header.push(...dynamicInstruments.slice(0,lab.length).map(m=>m.key));
+ if(lab)header.push(...columnsForLab(lab).map(m=>m.key));
  if(lab&&setup?.tuning){
   header.push('chassis','esp',...tuningFields.map(f=>'set_'+f.key));
   config.push(setup.chassis,Number(setup.esp),...tuningFields.map(f=>setup.tuning[f.key]));
-  if(setup.dynamicTyres){header.push('set_dynamicTyres');config.push(1)}
+  if(setup.dynamicTyres||setup.suspension){header.push('set_dynamicTyres');config.push(Number(!!setup.dynamicTyres))}
+  if(setup.suspension){
+   header.push('set_suspension',...suspensionFields.map(f=>'set_'+f.key));
+   config.push(1,...suspensionFields.map(f=>setup.suspension[f.key]));
+  }
  }
  const lines=[header.join(',')];
  for(const p of lap?.rows??[]){
@@ -75,20 +78,52 @@ export function csv(lap,setup){
  return lines.join('\r\n')+'\r\n';
 }
 
+// Sending all 72 channels to localStorage as decimal arrays can exceed 5 MB
+// on a 30-minute lap. Schemas 4/5 encode the signed deltas with five payload
+// bits and one continuation bit per JSON-safe ASCII character. The ten
+// original timing and ghost fields keep their full previous precision.
+const alphabet='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';
+function packDelta(delta){
+ let value=delta<0?-2*delta-1:2*delta,encoded='';
+ while(value>=32){
+  encoded+=alphabet[(value&31)|32];
+  value>>>=5;
+ }
+ return encoded+alphabet[value];
+}
+function unpackDeltas(text,count){
+ if(typeof text!=='string'||text.length<count||text.length>5*count)return null;
+ const deltas=[];
+ let value=0,shift=0;
+ for(const c of text){
+  const digit=alphabet.indexOf(c);
+  if(digit===-1||shift>20||shift&&digit===0)return null;
+  value|=(digit&31)<<shift;
+  if(digit>=32){shift+=5;continue}
+  deltas.push((value>>>1)^-(value&1));
+  value=shift=0;
+ }
+ return !shift&&deltas.length===count?deltas:null;
+}
+
 function lapEncoder(schema){
  // Keep exact times at all gates. Limit precision of analog channels for storage.
  const columns=columnsOf(schema),packed=[];
- // Schema 3 stores deltas of the rounded readings. Slowly changing tyre
+ // Schemas 3+ store deltas of the rounded readings. Slowly changing tyre
  // channels then use few digits, without accumulating quantization drift.
  const previous=columns.map(()=>0);
  function append(p){
   const row=[p.t,round(p.s,4),round(p.offset),round(p.angle,6),round(p.speed),
    Math.round(p.rpm),p.gear,round(p.steer),round(p.throttle),round(p.brake)];
+  let deltas='';
   for(let i=0;i<columns.length;i++){
    const value=Math.round(p.lab[i]*columns[i].scale);
-   row.push(value-previous[i]);
-   if(schema===3)previous[i]=value;
+   const delta=value-previous[i];
+   if(schema>=4)deltas+=packDelta(delta);
+   else row.push(delta);
+   if(schema>=3)previous[i]=value;
   }
+  if(schema>=4)row.push(deltas);
   packed.push(JSON.stringify(row));
  }
  // Spread packing over the lap at 10 Hz. The last sample is provisional
@@ -112,7 +147,9 @@ function decode(text,length,sectors,schema){
     !Array.isArray(packed)||packed.length<2||packed.length>MAX_SECONDS*HZ+gates.length+1)return null;
  const rows=[],columns=columnsOf(schema),previous=columns.map(()=>0);
  for(const r of packed){
-  if(!Array.isArray(r)||r.length!==FIELDS.length+columns.length||!r.every(Number.isFinite))return null;
+  if(!Array.isArray(r)||r.length!==FIELDS.length+(schema>=4?1:columns.length))return null;
+  const deltas=schema>=4?unpackDeltas(r[FIELDS.length],columns.length):null;
+  if((schema>=4&&!deltas)||!FIELDS.every((_,i)=>Number.isFinite(r[i])))return null;
   const [t,s,offset,angle,speed,rpm,gear,steer,throttle,brake]=r;
   if(t>MAX_SECONDS||s>length+.0001||Math.abs(offset)>50||Math.abs(angle)>Math.PI+.001||
    speed<0||speed>MAX_RATE||rpm<0||rpm>20000||!Number.isInteger(gear)||gear<0||gear>7||
@@ -123,13 +160,13 @@ function decode(text,length,sectors,schema){
   if(columns.length){
    row.lab=[];
    for(let i=0;i<columns.length;i++){
-    const raw=r[FIELDS.length+i];
+    const raw=deltas?deltas[i]:r[FIELDS.length+i];
     const value=previous[i]+raw;
     if(!Number.isInteger(raw)||Math.abs(value)>1e6)return null;
     const reading=value/columns[i].scale;
     if(i>=instruments.length&&(reading<columns[i].range[0]||reading>columns[i].range[1]))return null;
     row.lab.push(reading);
-    if(schema===3)previous[i]=value;
+    if(schema>=3)previous[i]=value;
    }
   }
   rows.push(row);
@@ -186,7 +223,7 @@ export class Hotlap{
  readBest(){
   try{
    const raw=this.storage?.getItem(this.key);
-   // Recheck other tabs at the line without decoding an unchanged 52-channel
+   // Recheck other tabs at the line without decoding an unchanged engineering
    // lap on the same frame that has to deliver the next steering update.
    if(this.saved&&raw===this.saved.raw)return this.saved.lap;
    const lap=decode(raw,this.length,this.sectors,schemaOf(this.setup));

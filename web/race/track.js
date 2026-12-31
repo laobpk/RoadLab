@@ -47,6 +47,47 @@ function buildPath() {
 
 const path = buildPath();
 
+// Match the two-metre strips used by the circuit mesh. These are procedural
+// kerbs, not surveyed elevations. Wrap the final strip across the timing line.
+export const kerb = Object.freeze({inner: -.06, outer: .62, height: .062});
+const strips = new Uint8Array(LENGTH/2);
+for (let i=0; i<strips.length; i++) {
+  const s = i*2;
+  strips[i] = s<132 || s>LENGTH-16 || Math.abs(path[s].k)>.0022 || Math.abs(path[s+2].k)>.0022;
+}
+const stripAt = s => Math.floor((s - LENGTH * Math.floor(s / LENGTH)) / 2) % strips.length;
+export const raisedKerb = s => Boolean(strips[stripAt(s)]);
+
+// Approximate the tyre rolling over the abrupt back edge and strip ends
+// with a short transition. Use the full height on the painted ramp.
+export function kerbHeight(s, r) {
+  const i = stripAt(s);
+  if (!strips[i]) return 0;
+  const t = s - 2 * Math.floor(s/2);
+  const half = path[i*2].width * (.5 - .25*t) + path[i*2+2].width * .25*t;
+  const edge = Math.abs(r) - half;
+  if (edge <= kerb.inner || edge >= kerb.outer + .24) return 0;
+  const lateral = Math.min((edge-kerb.inner)/(kerb.outer-kerb.inner), (kerb.outer+.24-edge)/.24);
+  const start = strips[(i+strips.length-1)%strips.length] ? 1 : Math.min(1, t/.5);
+  const end = strips[(i+1)%strips.length] ? 1 : Math.min(1, (2-t)/.5);
+  return kerb.height * lateral * start * end;
+}
+
+// The race integrator resets x,z to the car's current station each frame.
+// Resolve the four wheel centres in this frame, allowing for heading error
+// and the local bend, instead of assuming they straddle the centreline.
+export const trackSurface = {
+  contactHeight(c, forward, right) {
+    const sin = Math.sin(c.yaw), cos = Math.cos(c.yaw);
+    const dx = -c.z + forward*cos - right*sin;
+    const r = c.roadR + c.x + right*cos + forward*sin;
+    if (Math.abs(r) < 3.2) return 0;
+    const k = path[Math.floor(c.roadS % LENGTH + LENGTH) % LENGTH].k;
+    const ds = dx / (1 - k*r);
+    return kerbHeight(c.roadS + ds, r - .5*k*dx*ds);
+  }
+};
+
 // s: continuous lap distance (m), r: lateral metres to the driver's right.
 // Keep drive_express yaw/k (positive right) and race heading/curvature
 // (positive left) explicit to avoid reflecting the circuit in the renderer.

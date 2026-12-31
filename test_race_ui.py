@@ -32,7 +32,9 @@ def boundary(server, output):
     conn = http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=2)
 
     def request(path, method='GET', **headers):
-        conn.request(method, path, body='{}' if method == 'POST' else None, headers=headers)
+        # These requests must be rejected on headers alone. An unread POST
+        # body can cause Windows to reset the socket before the 403 arrives.
+        conn.request(method, path, headers=headers)
         response = conn.getresponse()
         response.read()
         return response.status
@@ -56,6 +58,13 @@ def gamepad_drive(page, output, snapshots, wheel):
     def sample(mask=0, rt=0, lt=0, x=0):
         snapshot['pads'] = [_pad(0, struct.pack('<IHBBhhhh', 1, mask, lt, rt, x, 0, 0, 0))]
 
+    def deferred_reports(route):
+        # Keep the Menu press available until the game leaves the garage.
+        if page.evaluate("document.body.dataset.screen === 'hud'"):
+            route.fulfill(json={'status': 'waiting', 'pads': [], 'message': 'Waiting for first report'})
+        else:
+            route.continue_()
+
     with patch('race_gamepad.sample', return_value=snapshot) as poll:
         count = len(output.frames)
         sample(rt=255)
@@ -67,10 +76,15 @@ def gamepad_drive(page, output, snapshots, wheel):
         sample()
         page.wait_for_selector('#pad-state[data-ready=true]')
         page.click('nav [data-go=home]')
-        page.wait_for_selector('#input span:text("手柄")')
+        page.wait_for_selector('#input span:text-is("手柄")')
+        page.route('**/drive/gamepad', deferred_reports)
         sample(mask=0x10)
         page.wait_for_selector('#hud:visible')
+        page.wait_for_selector('#pad-alert:text("正在确认手柄输入")')
+        page.wait_for_timeout(240)  # beyond the in-lap 180 ms watchdog
+        assert page.is_visible('#hud') and '18 m' in page.text_content('#progress')
         sample()
+        page.unroute('**/drive/gamepad', deferred_reports)
         page.wait_for_selector('#validity:text("计时中")')
         sample(rt=255, x=-26000)
         page.wait_for_selector('#rack:text("左")')
@@ -96,6 +110,18 @@ def gamepad_drive(page, output, snapshots, wheel):
         page.wait_for_selector('#pause-note:text("手柄已断开")')
         assert len(output.frames) == count
         page.click('#exit')
+        # A real loss during launch must time out without ever rolling.
+        sample()
+        snapshot['status'] = 'ok'
+        page.wait_for_selector('#input span:text-is("手柄")')
+        page.route('**/drive/gamepad', deferred_reports)
+        sample(mask=0x10)
+        page.wait_for_selector('#pad-alert:text("正在确认手柄输入")')
+        page.wait_for_selector('#pause-note:text("未收到新的外设读数")')
+        assert '18 m' in page.text_content('#progress')
+        sample()
+        page.unroute('**/drive/gamepad', deferred_reports)
+        page.click('#exit')
         page.click('#garage-setup')
         page.click('[data-pad=""]')
         # The earlier FFB disconnect test left the T300 physically absent.
@@ -105,6 +131,81 @@ def gamepad_drive(page, output, snapshots, wheel):
         page.wait_for_selector('#ffb-start:enabled')
         assert len(output.frames) == count
         page.click('nav [data-go=home]')
+
+
+def suspension_trial(page):
+    # Exercise both PB families through real restarts and telemetry export.
+    page.click('#garage-setup')
+    page.check('[name=chassis][value=stock]')
+    page.click('#lab-toggle')
+    page.click('[data-group="悬架"]')
+    assert page.is_hidden('#suspension-preview')
+    assert page.is_hidden('[data-group="随动定位"]')
+    page.click('#dynamic-suspension')
+    assert page.text_content('[data-axle=F] [data-camber]') == '−0.85°'
+    assert page.text_content('[data-axle=R] [data-toe]') == '+0.070°'
+    assert page.text_content('[data-axle=F] [data-bar]') == '+560'
+    page.click('[data-shift="-4"]')
+    assert float(page.input_value('#lab-barF')) == 7.2
+    assert float(page.input_value('#lab-barR')) == 12.4
+    assert page.text_content('[data-axle=F] [data-bar]') == '+360'
+    page.click('[data-group="随动定位"]')
+    page.fill('#lab-camberGainF', '-1.25')
+    page.press('#lab-camberGainF', 'Enter')
+    page.press('[data-travel]', 'Home')
+    assert page.text_content('[data-axle=F] [data-camber]') == '+1.75°'
+    page.click('[data-group="减振器"]')
+    assert page.text_content('.sp-legend [data-axle=F] b') == '+454 N'
+    page.fill('#lab-fastBumpF', '90')
+    page.press('#lab-fastBumpF', 'Enter')
+    assert page.text_content('.sp-legend [data-axle=F] b') == '+538 N'
+    page.check('[name=chassis][value=track]')
+    assert float(page.input_value('#lab-fastBumpF')) == 72
+    page.check('[name=chassis][value=stock]')
+    page.reload()
+    page.wait_for_selector('#start:enabled')
+    page.wait_for_selector('#input span:text("T300 RS GT")')
+    assert '动态胎 · 动态悬架' in page.text_content('#garage-label')
+    page.click('#start')
+    page.wait_for_selector('#paused:visible, #validity:text("计时中"):visible')
+    if page.is_visible('#paused'):
+        assert '画面中断' in page.text_content('#pause-note'), page.text_content('#pause-note')
+        page.click('#resume')
+    for dynamic in (True, False):
+        page.wait_for_selector('#validity:text("计时中")')
+        page.keyboard.press('t')
+        page.wait_for_selector('.ra-engineering:visible')
+        assert '动态悬架' in page.text_content('.ra-note')
+        for label in ('动态外倾角', '动态束角', '减振器速度', '减振器力', '防倾杆力'):
+            page.select_option('.ra-engineering select', label=label)
+            assert '四轮共用纵轴' in page.text_content('.ra-engineering span')
+            values = page.locator('[data-val]').all_text_contents()
+            assert len(values) == 4 and all(math.isfinite(float(v)) for v in values)
+        with page.expect_download() as download:
+            page.click('.ra-export')
+        assert ('-lab4-' if dynamic else '-lab3-') in download.value.suggested_filename
+        lines = Path(download.value.path()).read_text().splitlines()
+        row = dict(zip(lines[0].split(','), lines[-1].split(','), strict=True))
+        assert row['set_suspension'] == '1' and int(row['set_dynamicTyres']) == int(dynamic)
+        assert ('fl_tread_c' in row) == dynamic
+        assert row['set_barF'] == '7.2' and row['set_fastBumpF'] == '90'
+        assert row['set_camberGainF'] == '-1.25'
+        assert float(row['fl_bar_n']) == -float(row['fr_bar_n'])
+        assert float(row['fl_damper_m_s']) * float(row['fl_damper_n']) >= 0
+        page.click('nav [data-go=setup]')
+        page.click('#dynamic-tyres')
+        if not dynamic:
+            page.set_viewport_size({'width': 390, 'height': 844})
+            for group in ('悬架', '随动定位', '减振器'):
+                page.click('[data-group="' + group + '"]')
+                assert page.locator('#setup').evaluate('e=>e.scrollWidth<=e.clientWidth')
+            page.click('#lab-reset')
+            page.click('#dynamic-suspension')
+            assert page.is_hidden('#suspension-preview')
+            assert page.is_visible('#lab-springF')
+            page.click('#lab-toggle')
+        page.click('nav [data-go=home]')
+        page.click('#restart' if dynamic else '#exit')
 
 
 def run():
@@ -347,6 +448,7 @@ def run():
             page.click('#exit')
             assert sum(f['op'] == 'arm' for f in output.frames) == 1
             gamepad_drive(page, output, snapshots, pad)
+            suspension_trial(page)
             page.set_viewport_size({'width': 390, 'height': 844})
             page.wait_for_timeout(380)
             assert page.evaluate('document.body.scrollWidth<=innerWidth')

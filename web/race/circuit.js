@@ -1,5 +1,5 @@
 import * as T from '../three.js';
-import {sample,LENGTH,SECTIONS} from './track.js';
+import {sample,LENGTH,SECTIONS,kerb,raisedKerb} from './track.js';
 import {random,materials,texture} from './materials.js';
 import {VERGE} from './driving.js';
 
@@ -55,8 +55,8 @@ function chunk(start,mat){
    const edge=(x,X,h,H,color,l=1,batch=solid,uv)=>
     span(batch,sign*(w+x),sign*(w+X),sign*(W+x),sign*(W+X),h,H,color,l,uv);
    edge(-.28,-.125,.012,.012,0xfbf9ed,.89*treeShadow);
-   const curb=grid||abs(p.curvature)>.0022||abs(q.curvature)>.0022;
-   edge(-.06,.62,0,curb?.062:0,curb?(s%4?0xe73728:0xf4ede3):0x757572,shade);
+   const curb=raisedKerb(s);
+   edge(kerb.inner,kerb.outer,0,curb?kerb.height:0,curb?(s%4?0xe73728:0xf4ede3):0x757572,shade);
    const bank=t=>2+1.8*sin(.013*t+sign)+.5*sin(.09*t);
    const top=bank(s),end=bank(s+2);
    // The two legs at Karussell are only 28 m apart. Keep the inner hillside

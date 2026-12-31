@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Hotlap,atDistance,csv} from './web/race/timing.js';
 import {fields,normalizeTune} from './web/race/tuning.js';
+import {suspensionFields} from './web/race/suspension.js';
 import {raceSetup} from './web/race/setup.js';
 import {createCar,stepCar} from './web/race/driving.js';
-import {instruments,dynamicGroups,dynamicInstruments} from './web/race/instruments.js';
+import {instruments,dynamicGroups,dynamicInstruments,groupsOf,schemaOf,columnsOf} from './web/race/instruments.js';
 
 const storage=()=>{
  const map=new Map();
@@ -155,6 +156,125 @@ test('dynamic tyre samples interpolate all four corners, survive PB reload and s
    p=>p.rows[1][wearIndex]=10000,p=>p.rows[0][wearIndex]=-1]){
   const p=JSON.parse(raw);mutate(p);db.setItem(clock.key,JSON.stringify(p));
   assert.equal(make(setup).best,null);
+ }
+});
+
+test('suspension timing keys include each quantized field only when enabled',()=>{
+ assert.equal(raceSetup({suspension:{}}).id,'stock-esp-on');
+ assert.equal(raceSetup({tuning:{},suspension:[]}).id,raceSetup({tuning:{}}).id);
+ for(const chassis of ['stock','track']){
+  const options={chassis,tuning:{},suspension:{}};
+  const base=raceSetup(options);
+  assert.ok(Object.isFrozen(base.suspension));
+  assert.deepEqual(raceSetup(base),base);
+  const keys=new Set([base.id]);
+  for(const {key,step,min,max} of suspensionFields){
+   const value=base.suspension[key];
+   const change=v=>raceSetup({...options,suspension:{[key]:v}});
+   assert.equal(change(value+.4*step).id,base.id);
+   assert.equal(change(NaN).id,base.id);
+   assert.equal(change(max+1).suspension[key],max);
+   assert.equal(change(min-1).suspension[key],min);
+   keys.add(change(value+step).id);
+   keys.add(change(value-step).id);
+  }
+  assert.equal(keys.size,1+2*suspensionFields.length);
+ }
+});
+
+test('four-corner suspension traces survive timing gates, ghost and CSV with either tyre model',()=>{
+ const db=storage(),rad=Math.PI/180;
+ const make=setup=>new Hotlap({length:100,sectors:[13,65],storage:db,setup});
+ for(const dynamicTyres of [false,true]){
+  const setup={tuning:{},dynamicTyres,suspension:{barF:13.8,camberGainF:-1.3,toeGainR:.12}};
+  const h=make(setup),c=createCar(-2,20,h.setup);
+  const groups=groupsOf(h.setup),columns=columnsOf(schemaOf(h.setup));
+  assert.equal(columns.length,dynamicTyres?72:48);
+  assert.equal(new Set(columns.map(m=>m.key)).size,columns.length);
+  assert.equal('热态胎压' in groups,dynamicTyres);
+  function reading(s){
+   c.s=s;
+   for(let i=0;i<4;i++){
+    const d=c.dynamics.suspension;
+    d.camber[i]=rad*(i-1.5+s*.01);
+    d.toe[i]=rad*(.05*i-s*.001);
+    d.speed[i]=.1*i-s*.002;
+    d.damperForce[i]=250*i-5*s;
+    d.barForce[i]=(i%2?1:-1)*(500+10*s);
+   }
+   return c;
+  }
+  h.reset(reading(-2));
+  h.tick(.9,reading(16));
+  const lap=h.tick(4.35,reading(103));
+  assert.ok(lap.pb&&h.stored);
+  assert.deepEqual(lap.rows.at(-1).lab,h.rows[0].lab);
+  const reload=make(setup);
+  assert.equal(reload.best.time,lap.time);
+  assert.equal(make({...setup,suspension:null}).best,null);
+  assert.equal(make({...setup,suspension:{}}).best,null);
+  for(const s of [0,13,42.36,65,100]){
+   const r=atDistance(reload.best,s);
+   for(let i=0;i<4;i++){
+    close(groups['动态外倾角'][i].get(r),i-1.5+s*.01);
+    close(groups['动态束角'][i].get(r),.05*i-s*.001);
+    close(groups['减振器速度'][i].get(r),.1*i-s*.002);
+    close(groups['减振器力'][i].get(r),250*i-5*s);
+    close(groups['防倾杆力'][i].get(r),(i%2?1:-1)*(500+10*s));
+   }
+  }
+  reload.reset(reading(0));reload.tick(.316,reading(6.32));
+  close(groups['动态束角'][2].get(reload.ghost()),.1-.00632);
+  const lines=csv(reload.best,reload.setup).trim().split('\r\n');
+  const header=lines[0].split(','),last=lines.at(-1).split(',');
+  assert.equal(header.length,last.length);
+  assert.equal(header.includes('fl_tread_c'),dynamicTyres);
+  for(const [k,v] of Object.entries({set_suspension:1,set_dynamicTyres:+dynamicTyres,
+   set_camberGainF:-1.3,set_toeGainR:.12,set_barF:13.8,fl_camber_deg:-.5,
+   fr_toe_deg:-.05,rr_damper_m_s:.1,rl_damper_n:0,fr_bar_n:1500}))close(+last[header.indexOf(k)],v);
+  assert.ok(csv(reload.best).startsWith(header.slice(0,11+columns.length).join(',')+'\r\n'));
+  const raw=db.getItem(h.key),saved=JSON.parse(raw);
+  assert.equal(saved.schema,dynamicTyres?5:4);
+  const encoded=saved.rows[0][10];
+  for(const broken of [null,encoded.slice(1),encoded+'0',encoded+'_',encoded.replace(/^./,'!'),
+    '______'+encoded,encoded.repeat(6)]){
+   saved.rows[0][10]=broken;
+   db.setItem(h.key,JSON.stringify(saved));
+   assert.equal(make(setup).best,null);
+  }
+ }
+});
+
+test('30 minutes of changing suspension and tyre signals fit the PB budget without delta drift',()=>{
+ const db=storage(),setup={tuning:{},suspension:{},dynamicTyres:true};
+ const length=20832,make=()=>new Hotlap({length,storage:db,setup});
+ const h=make(),car=createCar(0,length/1800,h.setup),d=car.dynamics;
+ h.reset(car);
+ let lap;
+ for(let k=1;k<=18000;k++){
+  car.s=length*k/18000;
+  const q=Math.sin(k*.43);
+  for(let i=0;i<4;i++){
+   const v=i%2?-q:q;
+   d.wheelTravel[i]=.04*v;
+   d.wheelLoad[i]=3500+1950*v;
+   d.suspension.camber[i]=.045*v;
+   d.suspension.toe[i]=.0023*v;
+   d.suspension.speed[i]=.75*v;
+   d.suspension.damperForce[i]=3220*v;
+   d.suspension.barForce[i]=1230*v;
+   d.tyres.treadC[i]=22+i+k/300;
+   d.tyres.effectiveSlip[i]=.12*v;
+  }
+  lap=h.tick(.1,car);
+ }
+ assert.ok(lap?.pb&&h.stored);
+ assert.ok(db.getItem(h.key).length<4_000_000);
+ const best=make().best;
+ close(best.time,1800);
+ assert.equal(best.rows.length,lap.rows.length);
+ for(const i of [0,65,7003,14444,best.rows.length-1]){
+  for(const m of columnsOf(5))close(m.get(best.rows[i]),m.get(lap.rows[i]),.5/m.scale+1e-9);
  }
 });
 

@@ -1065,7 +1065,7 @@ export function createInput({steeringProfile,racePad=false}={}){
   here=road;hereWet=wet=rain;selected=Object.hasOwn(roads,road)?road:'highway';
   unarm();flush();split=byModel();update();style.showModal();s('.ri-body').scrollTop=0;
  }
- return {openWheel,openT300,openStyle,read,unarm,wheelState,selectPad,sample,flushSamples:flush,
+ return {openWheel,openT300,openStyle,read,unarm,wheelState,selectPad,refreshNative:native.resume,sample,flushSamples:flush,
   recording:()=>record,profile,installed,currentStyles,modal};
 }
 

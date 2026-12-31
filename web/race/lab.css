@@ -17,8 +17,20 @@
 .lab-groups [aria-pressed=true]{background:#373e4a;color:white;font-weight:700}
 .lab-groups .modified:after{content:"";width:5px;height:5px;border-radius:50%;background:#ff845b;position:absolute;top:6px;right:5px}
 #lab-reset{border:1px solid var(--edge)}
-#dynamic-tyres{margin-left:auto;border:1px solid var(--edge);gap:4px}
-#dynamic-tyres[aria-pressed=true]{color:#85dfc2;border-color:#85dfc256}
+#dynamic-tyres{margin-left:auto}
+#dynamic-tyres,#dynamic-suspension{border:1px solid var(--edge);gap:4px}
+#dynamic-tyres[aria-pressed=true],#dynamic-suspension[aria-pressed=true]{color:#85dfc2;border-color:#85dfc256}
+#bar-trial{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;margin:10px 0 14px;font-size:13px}
+#bar-trial div{display:flex;gap:3px;background:#101721;border-radius:4px;padding:3px}
+#bar-trial button{padding:6px 10px;color:#c2cad5;border-radius:3px}
+#bar-trial button:hover{color:white}
+#bar-trial button[aria-pressed=true]{color:white;background:#343f50}
+#bar-trial span{color:#c2cad5}
+@media(max-width:1120px){
+ .lab-groups{width:100%}
+ #dynamic-tyres{margin-left:0}
+ #lab-reset{margin-left:auto}
+}
 #tyre-hint{margin:10px 0 0;font-size:13px;line-height:1.6;color:#c2cad5;border-bottom:1px solid var(--edge);padding-bottom:9px}
 .lab-guidance{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;margin:10px 0 13px;color:#c2cad5;font-size:13px}
 #lab-tip{font-size:13px;line-height:1.6;margin:0}
@@ -52,9 +64,11 @@
  .lab-groups .modified:after{right:2px}
 }
 @media(max-width:510px){
- .lab-groups{justify-content:space-between;width:100%;gap:0}
+ .lab-groups{width:100%;gap:1px}
  .lab-tools button{padding:0 5px;font-size:12px}
  .lab-groups .modified:after{top:3px;right:1px}
  .lab-control{padding:9px 10px 5px}
  .lab-line{font-size:13px}
+ .lab-line input{width:70px}
+ #bar-trial button{padding:6px 8px}
 }

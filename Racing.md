@@ -18,6 +18,8 @@
 
 等左摇杆回中、两个扳机松开，绿色「手柄已就绪」出现后，试着分别推动摇杆、扣下两个扳机，确认三个百分比各自变化。回到首页，按手柄菜单键或点「开始挑战」。发车时如果已经按着扳机，先松开再加速。
 
+使用已就绪的 Windows 手柄或原生方向盘，且未启用力反馈时，每次发车都会在赛道加载后重新读取设备。车留在发车点等待新读数，超过 1.2 秒仍无读数就暂停。行驶中仍按原有的 180 毫秒阈值检查数据是否过期。
+
 | 操作 | 标准手柄 |
 | --- | --- |
 | 转向 | 左摇杆左右，保留随速限幅 |
@@ -38,6 +40,10 @@
 在「驾驶设置」打开「工程调校」。可以直接用基准参数发车，先体验沿北环海拔变化的空气密度、增压响应和四轮遥测。原厂与赛道套件各记一份调校，关闭开关即可回到常规模式。每套参数、底盘和 ESP 状态单独计时。即使只改一个数，也要重新发车才会生效。
 
 打开 **动态轮胎** 后重新发车。冷胎从环境温度开始，过线继续累积胎温和磨损，暂停时冻结，按 R 换新胎重新开始。首次开启工程调校时预选动态轮胎。旧版已开启工程调校的存档保留固定胎压，需要手动打开。两套轮胎模型的成绩与幽灵分开保存。
+
+**动态悬架** 默认关闭，可以单独开启，也可与动态轮胎一起使用。选「悬架」拖动右轮行程，看前后轮的外倾、束角和受力。选「随动定位」调整悬架压缩时的角度变化。选「减振器」拖动速度滑块，看压缩和回弹曲线。两个预览滑块都不影响发车设置。
+
+想试试转向差异，可以先用原厂「基准」跑 Sabine，再切到「防倾杆对照 → 前软后硬」重新发车。该按钮把前杆从 11.2 调到 7.2，后杆从 8.4 调到 12.4 N/mm，保留其他调校。两次都从同样的胎况出发。按 T 看「垂向轮荷」「防倾杆力」「动态外倾角」和「动态束角」。调校不同会分开计时，可导出 CSV 按里程比较。详见[同一组方向盘输入对照](RacingEngineering.md#防倾杆与转向对照)。
 
 计时牌下方按车轮位置显示胎面温度和当前表压，前轮在上。蓝色表示偏冷，绿色为参考温度上下 15 °C，黄色表示偏热，红色表示高出 30 °C 以上。可用高度不足时自动隐藏，按 **T** 仍可查看四轮曲线。想比较暖胎效果，连续跑过两次 Sabine，中途别按 R，在第二圈对照首圈有效成绩，留意入弯速度和转向轨迹的差异。
 
@@ -129,14 +135,14 @@ Sabine 对照从 190 m 处以 70 km/h 入弯，沿里程最多左打约 126°，
 - [计时](web/race/timing.js) 复用 `drive_shadow.js` 的 `shadowTrial` 计算同里程差异，使用独立存档结构。原主线的上坡挑战数据不会导入赛车。
 - [外设](web/race/controls.js) 复用 `drive_input.js` 与 `drive_wheel.py`。原生输出不依赖赛车代码。共享提交 `d5a07a4` 可在后续 ADAS 集成时单独挑取，按 [FFB.md](feedback/FFB.md) 接入宿主的本机路由与人工驾驶生命周期。本次未合入 ADAS。
 - [手柄读取](race_gamepad.py)通过 [XInputGetState](https://learn.microsoft.com/en-us/windows/win32/api/xinput/nf-xinput-xinputgetstate) 读取摇杆、两个扳机和按键，按标准手柄顺序返回。仅由赛车本机服务的同源只读接口 `/drive/gamepad` 按需调用。切换到后台时停止轮询。
-- [动态轮胎](web/race/tyres.js)由赛车工程模式按车创建，接触求解器按轮调用。后续可用悬架行程推算动态外倾与束角。现有自动输入用于重复试验，赛道对手 AI 仍待开发。
+- [动态轮胎](web/race/tyres.js)和[动态悬架](web/race/suspension.js)由赛车工程模式按车创建。后者将红白路肩、瞬时行程、阻尼和车轮定位接入力学求解。现有自动输入用于重复试验，赛道对手 AI 仍待开发。
 
 ## 验证
 
 在本工作树根目录执行。浏览器测试依赖 Python Playwright 和本机 Edge。原生测试使用 Visual Studio C++ 及 Windows SDK。
 
 ```powershell
-node --test test_race_track.mjs test_race_driving.mjs test_race_timing.mjs test_race_contact.mjs test_race_powertrain.mjs test_race_tyres.mjs test_race_stint.mjs
+node --test test_race_track.mjs test_race_driving.mjs test_race_timing.mjs test_race_contact.mjs test_race_powertrain.mjs test_race_tyres.mjs test_race_stint.mjs test_race_suspension.mjs
 python -B -X utf8 test_drive_vehicle.py
 python -B -X utf8 test_race_ui.py
 python -B -X utf8 test_race_gamepad_native.py

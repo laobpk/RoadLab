@@ -1,5 +1,5 @@
 // Each engineering group is one four-trace view. The same column order is
-// used by the live lap, engineering PB (schema 2 or 3) and CSV.
+// used by the live lap, engineering PB (schemas 2–5) and CSV.
 const deg = 180 / Math.PI;
 const colors = ['#ff8b62', '#60e5ce', '#ceadff', '#ffda76'];
 const wheels = ['左前','右前','左后','右后'];
@@ -8,7 +8,7 @@ const channel = (key,name,unit,range,d,read) => ({key,name,unit,range,d,read});
 const perWheel = (key,unit,range,d,source,factor=1) => wheels.map((name,i) =>
   channel(corners[i]+'_'+key,name,unit,range,d,c=>source(c)[i]*factor));
 
-export const groups = {
+const base = {
   '过弯响应': [
     channel('front_peak_pct','前轮利用','%',[0,100],1,c=>100*Math.max(c.wheelSlip[0],c.wheelSlip[1])),
     channel('rear_peak_pct','后轮利用','%',[0,100],1,c=>100*Math.max(c.wheelSlip[2],c.wheelSlip[3])),
@@ -32,12 +32,9 @@ export const groups = {
     channel('power_pct','动力倍率','%',[0,150],1,c=>100*c.raceEngine.powerFactor)
   ]
 };
-// Keep the original engineering columns in place for existing PBs.
-export const instruments = Object.values(groups).flat();
 // New wheel traces auto-scale in the chart. Their ranges below are broad
 // sanity limits for PB readings, not clipping thresholds in the solver.
-export const dynamicGroups = {
-  ...groups,
+const tyres = {
   '胎面温度': perWheel('tread_c','°C',[-273,1000],1,c=>c.tyres.treadC),
   '胎体温度': perWheel('core_c','°C',[-273,1000],1,c=>c.tyres.coreC),
   '热态胎压': perWheel('pressure_kpa','kPa',[0,2000],1,c=>c.tyres.pressureKpa),
@@ -45,11 +42,41 @@ export const dynamicGroups = {
   '有效侧偏角': perWheel('effective_slip_deg','°',[-90,90],2,c=>c.tyres.effectiveSlip,deg),
   '抓地倍率': perWheel('grip_pct','%',[0,200],1,c=>c.tyres.gripScale,100)
 };
-export const dynamicInstruments = Object.values(dynamicGroups).flat();
-dynamicInstruments.forEach((metric,i) => {
-  metric.get = row => row.lab[i];
-  metric.color = colors[i%4];
-  metric.signed = metric.range[0]<0 && metric.unit!=='°C';
-  metric.scale = 10**metric.d;
-});
-export const captureLab = d => (d.tyres ? dynamicInstruments : instruments).map(metric => metric.read(d));
+const suspension = {
+  '动态外倾角': perWheel('camber_deg','°',[-180,180],2,c=>c.suspension.camber,deg),
+  '动态束角': perWheel('toe_deg','°',[-10,10],3,c=>c.suspension.toe,deg),
+  '减振器速度': perWheel('damper_m_s','m/s',[-100,100],3,c=>c.suspension.speed),
+  '减振器力': perWheel('damper_n','N',[-1e6,1e6],0,c=>c.suspension.damperForce),
+  '防倾杆力': perWheel('bar_n','N',[-1e6,1e6],0,c=>c.suspension.barForce)
+};
+
+// Suspension channels start at 28 with fixed tyres and at 52 with dynamic
+// tyres. Build the index closures once per layout, never per sample.
+function layout(definitions) {
+  const groups = {}, columns = [];
+  for (const [group, metrics] of Object.entries(definitions)) {
+    groups[group] = metrics.map((m,i) => {
+      const index = columns.length;
+      const metric = {...m, get: row => row.lab[index], color: colors[i],
+        signed: m.range[0] < 0 && m.unit !== '°C', scale: 10**m.d};
+      columns.push(metric);
+      return metric;
+    });
+  }
+  return {groups, columns};
+}
+const layouts = {
+  1: layout({}),
+  2: layout(base),
+  3: layout({...base, ...tyres}),
+  4: layout({...base, ...suspension}),
+  5: layout({...base, ...tyres, ...suspension})
+};
+export const {groups, columns: instruments} = layouts[2];
+export const {groups: dynamicGroups, columns: dynamicInstruments} = layouts[3];
+const engineeringSchema = (tyre, motion) => 2 + (tyre ? 1 : 0) + (motion ? 2 : 0);
+export const schemaOf = setup => setup.tuning ? engineeringSchema(setup.dynamicTyres, setup.suspension) : 1;
+export const groupsOf = setup => layouts[schemaOf(setup)].groups;
+export const columnsOf = schema => layouts[schema].columns;
+export const columnsForLab = lab => Object.values(layouts).find(l => l.columns.length === lab.length).columns;
+export const captureLab = d => columnsOf(engineeringSchema(d.tyres,d.suspension)).map(metric => metric.read(d));

@@ -5,6 +5,8 @@ import {raceSetup, trackKit} from './setup.js';
 import {createKit} from './contact.js';
 import {createEngine, updateEngine} from './powertrain.js';
 import {Tyres} from './tyres.js';
+import {Suspension} from './suspension.js';
+import {sample as nordschleife, trackSurface} from './track.js';
 
 const spec = vehicleSpecs['2025'];
 const lock = .62; // Front wheel radians at full input in drive_dynamics.
@@ -33,6 +35,7 @@ export function createCar(s, speed = 55 / 3.6, options) {
   if (setup.tuning) {
     dynamics.raceEngine = createEngine(setup.tuning);
     if (setup.dynamicTyres) dynamics.tyres = new Tyres(setup, kit);
+    if (setup.suspension) dynamics.suspension = new Suspension(setup);
     // Three.js positive roll tilts the top left. Negative camber leans in.
     dynamics.wheelTilt = kit.contact.camber.map(v => -v);
     dynamics.wheelSteer = kit.contact.toe.slice();
@@ -116,7 +119,8 @@ export function stepCar(car, dt, input, sample) {
   const gas = clamp(input.throttle ?? 0, 0, 1), brake = clamp(input.brake ?? 0, 0, 1);
   if (d.raceEngine) updateEngine(d, dt, gas, brake, road.y);
   advanceVehicle(d, dt, steering(car, dt, input), gas, brake, null,
-    grass, 'sport', grass ? 'broken' : 'normal');
+    grass, 'sport', grass ? 'broken' : 'normal',
+    d.suspension && sample === nordschleife ? trackSurface : null);
   if (grass) {
     const before = d.v;
     d.v *= Math.exp(-.15 * dt);

@@ -1,11 +1,14 @@
 import {LENGTH,SECTIONS,sample} from './track.js';
 import {atDistance,csv} from './timing.js';
-import {groups,dynamicGroups} from './instruments.js';
+import {groupsOf} from './instruments.js';
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const place=s=>SECTIONS.findLastIndex(section=>section.s<=s);
 const km=s=>(s/1000).toFixed(3);
-const signed=(x,d=1)=>(x>0?'+':'')+x.toFixed(d);
+function signed(x,d=1){
+ const value=x.toFixed(d);
+ return +value===0?(0).toFixed(d):x>0?'+'+value:value;
+}
 function clock(t){
  const ms=Math.round(t*1000);
  return Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0');
@@ -78,10 +81,12 @@ function clipped(lap,start,end){
  return rows;
 }
 
-// A single lap can consume only a small fraction of a tyre. Share one
-// scale across all wheels and both laps for the selected distance window.
-const tyreStep={'胎面温度':5,'胎体温度':5,'热态胎压':5,'轮胎磨损':.1,'有效侧偏角':2,'抓地倍率':1};
-function tyreRange(metrics,step,current,reference){
+// Share one scale across all wheels and both laps for the selected window.
+const scaleStep={
+ '胎面温度':5,'胎体温度':5,'热态胎压':5,'轮胎磨损':.1,'有效侧偏角':2,'抓地倍率':1,
+ '动态外倾角':.5,'动态束角':.02,'减振器速度':.05,'减振器力':100,'防倾杆力':100
+};
+function sharedRange(metrics,step,current,reference){
  let min=Infinity,max=-Infinity;
  for(const rows of [current,reference])if(rows){
   for(const row of rows)for(const metric of metrics){
@@ -89,7 +94,7 @@ function tyreRange(metrics,step,current,reference){
    min=Math.min(min,value);max=Math.max(max,value);
   }
  }
- const bound=value=>+(Math.ceil(value/step+.05)*step).toFixed(1);
+ const bound=value=>+(Math.ceil(value/step+.05)*step).toFixed(3);
  if(metrics[0].signed){
   const abs=bound(Math.max(Math.abs(min),Math.abs(max)));
   return [-abs,abs];
@@ -99,7 +104,7 @@ function tyreRange(metrics,step,current,reference){
 }
 
 export function showAnalysis(root,hotlap,session=true){
- const available=hotlap.setup.dynamicTyres?dynamicGroups:groups;
+ const available=groupsOf(hotlap.setup);
  const {route,xy,path:mapPath,height,slope}=terrain();
  const live=hotlap.snapshot(),last=hotlap.last,best=hotlap.best;
  const tabs=[
@@ -179,11 +184,16 @@ export function showAnalysis(root,hotlap,session=true){
    '热态胎压':'各轮相对当地大气压的实时表压。设置中填写的是冷胎表压。',
    '轮胎磨损':'从发车起累计的磨损百分比，0% 为新胎，100% 为完全磨损。',
    '有效侧偏角':'考虑轮胎松弛后的等效角度，可与同一里程的轮胎侧偏角对照。向右为正。',
-   '抓地倍率':'温度、胎压和磨损共同作用下的峰值倍率。100% 为标称值，未计入轮荷和外倾。'
+   '抓地倍率':'温度、胎压和磨损共同作用下的峰值倍率。100% 为标称值，未计入轮荷和外倾。',
+   '动态外倾角':'相对路面，轮顶向外为正。包含静态外倾、悬架行程和车身侧倾。',
+   '动态束角':'各轮前端向内为正。包含静态束角与悬架行程引起的变化，不含转向。',
+   '减振器速度':'轮端相对车身的运动速度，压缩为正，回弹为负。',
+   '减振器力':'减振器作用在车身上的轮端等效力，压缩为正，回弹为负。',
+   '防倾杆力':'防倾杆作用在车身上的轮端等效力，向上为正，同轴左右等大反向。'
   })[group.value]??'转向向右为正。导出包含全部工程通道和发车参数。';
-  const step=tyreStep[group.value];
+  const step=scaleStep[group.value];
   if(step){
-   const range=tyreRange(metrics,step,current,previous);
+   const range=sharedRange(metrics,step,current,previous);
    metrics=metrics.map(m=>({...m,range}));
    note.textContent+='　四轮共用纵轴 '+range.join(' 至 ')+' '+metrics[0].unit;
   }

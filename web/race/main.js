@@ -6,6 +6,7 @@ import {Hotlap} from './timing.js';
 import {createCar,stepCar} from './driving.js';
 import {raceSetup} from './setup.js';
 import {normalizeTune} from './tuning.js';
+import {normalizeSuspension} from './suspension.js';
 import {mountLab} from './lab.js';
 import {createControls} from './controls.js';
 import {createGMeter} from './gmeter.js';
@@ -24,7 +25,8 @@ function time(seconds){
 }
 function preferences(){
  const prefs={paint:6,ghost:true,mode:'chase',quality:1,volume:55,bends:true,chassis:'stock',esp:true,
-  lab:false,dynamicTyres:true,tunes:{stock:normalizeTune('stock'),track:normalizeTune('track')}};
+  lab:false,dynamicTyres:true,tunes:{stock:normalizeTune('stock'),track:normalizeTune('track')},
+  motion:false,suspensions:{stock:normalizeSuspension('stock'),track:normalizeSuspension('track')}};
  try{
   const o=JSON.parse(localStorage.getItem('roadlab.racing.settings')||'{}');
   if(Number.isInteger(o.paint)&&paints[o.paint])prefs.paint=o.paint;
@@ -35,7 +37,11 @@ function preferences(){
   prefs.lab=o.lab===true;
   // Keep a pre-existing engineering session on its original PB and tyres.
   prefs.dynamicTyres=typeof o.dynamicTyres==='boolean'?o.dynamicTyres:!prefs.lab;
-  for(const kit of ['stock','track'])prefs.tunes[kit]=normalizeTune(kit,o.tunes?.[kit]);
+  prefs.motion=o.motion===true;
+  for(const kit of ['stock','track']){
+   prefs.tunes[kit]=normalizeTune(kit,o.tunes?.[kit]);
+   prefs.suspensions[kit]=normalizeSuspension(kit,o.suspensions?.[kit]);
+  }
   if(views.includes(o.mode))prefs.mode=o.mode;
   if([1,.75,.55].includes(o.quality))prefs.quality=o.quality;
   if(Number.isInteger(o.volume)&&o.volume>=0&&o.volume<=100)prefs.volume=o.volume;
@@ -59,6 +65,7 @@ function map(){
 export function boot(){
  const prefs=preferences(),timers=new Map(),locate=map();
  const selection=()=>raceSetup({chassis:prefs.chassis,esp:prefs.esp,dynamicTyres:prefs.dynamicTyres,
+  suspension:prefs.motion?prefs.suspensions[prefs.chassis]:null,
   tuning:prefs.lab?prefs.tunes[prefs.chassis]:null});
  function selectedTimer(){
   const setup=selection();
@@ -76,11 +83,13 @@ export function boot(){
  let timer=selectedTimer(),car=createCar(undefined,undefined,timer.setup);
  let lap=1,sim=0,accumulator=0,previous=0,splitUntil=0;
  let screen='home',session=false,bus,startingAudio=false,lastVolume=55,noticeId;
+ let startInputDeadline=0;
  const controls=createControls(),view=createRaceView(el('race-canvas'));
  const meter=createGMeter(el('g-meter'));
  const drawTyres=createTyreDisplay(el('tyre-display'));
- const renderLab=mountLab(el('lab'),(enabled,tune,dynamicTyres)=>{
+ const renderLab=mountLab(el('lab'),(enabled,tune,dynamicTyres,motion,rates)=>{
   prefs.dynamicTyres=dynamicTyres;
+  prefs.motion=motion;prefs.suspensions[prefs.chassis]=normalizeSuspension(prefs.chassis,rates);
   prefs.lab=enabled;prefs.tunes[prefs.chassis]=normalizeTune(prefs.chassis,tune);
   showSetup();save();
  });
@@ -159,6 +168,7 @@ export function boot(){
    else b.removeAttribute('aria-current');
   });
   if(next!=='hud'){
+   startInputDeadline=0;
    ffb.stop();controls.reset();sound();
   }
   if(next==='analysis'){
@@ -194,6 +204,8 @@ export function boot(){
   view.reset();changePage('hud');updateHUD();audioStart();
  }
  function start(withForce=false){
+  const device=controls.wheelState();
+  startInputDeadline=0;
   if(!withForce){ffb.stop();controls.reset()}
   timer=selectedTimer();
   car=createCar(undefined,undefined,timer.setup);timer.reset(car);session=true;
@@ -203,12 +215,22 @@ export function boot(){
   sim=accumulator=splitUntil=0;lap=1;
   el('kill').hidden=!ffb.active;
   resume();
+  // First-track shader compilation can outlast the input freshness limit.
+  // Only at a non-FFB start, discard all garage data and wait motionless
+  // for a fresh native report. During a lap, loss still pauses immediately.
+  if(!withForce&&device.armed&&['windows','xinput'].includes(device.source)){
+   controls.refreshNative();
+   startInputDeadline=performance.now()+1200;
+   text('pad-alert',device.mode==='pad'?'正在确认手柄输入…':'正在确认方向盘输入…');
+   el('pad-alert').hidden=false;
+  }
  }
  function showSetup(){
   // Changes made while paused belong to the next start. Continuing keeps
   // the current car, PB reference, ghost, and elapsed time together.
   const pending=session&&car.setup.id!==selection().id;
-  renderLab(prefs.chassis,prefs.lab,prefs.tunes[prefs.chassis],prefs.dynamicTyres);
+  renderLab(prefs.chassis,prefs.lab,prefs.tunes[prefs.chassis],prefs.dynamicTyres,
+   prefs.motion,prefs.suspensions[prefs.chassis]);
   for(const radio of document.querySelectorAll('[name=chassis]'))radio.checked=radio.value===prefs.chassis;
   el('esp').setAttribute('aria-pressed',String(prefs.esp));
   text('esp-value',prefs.esp?'ESP ON':'ESP OFF');
@@ -310,6 +332,15 @@ export function boot(){
  let previousWheel=false,previousPad=false;
  function frame(now){
   const input=controls.read(),wheel=controls.wheelState();
+  if(startInputDeadline){
+   previous=0;
+   if(!wheel.connected&&performance.now()<startInputDeadline){
+    requestAnimationFrame(frame);return;
+   }
+   startInputDeadline=0;
+   el('pad-alert').hidden=true;
+   if(!wheel.connected)pause('未收到新的外设读数。请检查设备连接，回中后继续。');
+  }
   const dt=previous?(now-previous)/1000:0;previous=now;
   const isPad=wheel.mode==='pad';
   if(previousWheel&&!wheel.connected)pause(previousPad?'手柄已断开。重新连接后请松开扳机，让左摇杆回中。':'外设已断开，反馈已释放。重新连接后请回正并松开踏板。');
@@ -327,7 +358,7 @@ export function boot(){
    if(!el('pad-alert').hidden)text('pad-alert',wheel.waitingNeutral?neutralHint:
     wheel.quickPad==='browser'?'请按一下手柄按键激活，或用键盘驾驶':'等待手柄连接，可用键盘驾驶');
    if(input.actions.includes('camera'))cycle();
-   if(input.actions.includes('recover'))start();
+   if(input.actions.includes('recover')){start();requestAnimationFrame(frame);return}
    if(dt>.55)pause('画面中断，已暂停计时。可在驾驶设置中调低渲染精度。');
    else{
     accumulator+=dt;

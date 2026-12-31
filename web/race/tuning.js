@@ -36,9 +36,9 @@ export const fields = Object.freeze([
   field('rh','环境','相对湿度','%',0,100,1,engineReference.rh)
 ]);
 
-export function normalizeTune(chassis, raw = {}) {
+export function normalizeTune(chassis, raw = {}, definitions = fields) {
   const tune = {};
-  for (const {key, min, max, step, stock, track} of fields) {
+  for (const {key, min, max, step, stock, track} of definitions) {
     const v = raw?.[key];
     const value = Number.isFinite(v) ? Math.min(max, Math.max(min, v)) :
       (chassis === 'track' ? track : stock);
@@ -47,6 +47,6 @@ export function normalizeTune(chassis, raw = {}) {
   return Object.freeze(tune);
 }
 
-export function tuneKey(tune) {
-  return fields.map(({key, min, step}) => Math.round((tune[key] - min) / step).toString(36)).join('-');
+export function tuneKey(tune, definitions = fields) {
+  return definitions.map(({key, min, step}) => Math.round((tune[key] - min) / step).toString(36)).join('-');
 }

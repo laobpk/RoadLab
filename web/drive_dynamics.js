@@ -229,7 +229,30 @@ export function roadProfile(s,r,kind='normal'){
  const patch=ramp((sin(s*.059)+.3)*1.6);
  return base*2.7+seam+patch*(.0054*sin(1.26*s+1.6*r)+.0027*sin(2.7*s-1.2*r));
 }
-function vertical(c,dt,cfg,pitchForce,rollForce,normal){
+// Parallel-to-Ackermann interpolation, then add each wheel's toe angle.
+function wheelHeading(i,steer,curve,contact,suspension){
+ let angle=i<2?atan(tan(steer)/(1-curve*y[i])):0;
+ if(!contact)return angle;
+ if(i<2)angle+=(steer-angle)*(1-contact.ackermann);
+ return angle+(suspension?(i%2?-1:1)*suspension.toe[i]:contact.toe[i]);
+}
+// Sample all four corners before either axle advances. Use the same pose
+// for geometry, relative velocities and bars, including at the frame end.
+function wheelTravel(c,suspension){
+ for(let i=0;i<4;i++){
+  c.wheelTravel[i]=c.wheelHeight[i]-(c.heave+x[i]*c.pitch+y[i]*c.roll);
+ }
+ if(!suspension)return;
+ for(let i=0;i<4;i++){
+  const vel=c.wheelRate[i]-c.heaveRate-x[i]*c.pitchRate-y[i]*c.rollRate;
+  suspension.locate(i,c.wheelTravel[i],c.roll);
+  suspension.forces(i,vel,c.wheelTravel[i]-c.wheelTravel[i^1]);
+  // Positive Z rotation in Three.js leans left. Wheel uprights are
+  // children of the road frame, not of the already rolled body.
+  c.wheelTilt[i]=(i%2?-1:1)*suspension.camber[i];
+ }
+}
+function vertical(c,dt,cfg,pitchForce,rollForce,normal,suspension){
  let z=0,p=0,r=0;
  const unsprung=cfg.unsprung??muWheel;
  // Under hard braking pass part of the pitch moment directly to the
@@ -238,17 +261,16 @@ function vertical(c,dt,cfg,pitchForce,rollForce,normal){
  const anti=chassisSpec.id==='2025'&&c.gear>0?.5*ramp((-pitchForce/m-6)/5):0;
  const couple=pitchForce*arm*anti/(2*wb);
  for(let i=0;i<4;i++){
-  c.wheelTravel[i]=c.wheelHeight[i]-(c.heave+x[i]*c.pitch+y[i]*c.roll);
- }
- for(let i=0;i<4;i++){
-  const a=i>>1,d=c.wheelTravel[i],w=c.wheelRate[i];
-  const vel=w-c.heaveRate-x[i]*c.pitchRate-y[i]*c.rollRate;
+  const a=i>>1,d=c.wheelTravel[i];
   const elastic=cfg.spring[a]*d+185000*sign(d)*max(0,abs(d)-.072);
-  // A progressive high shaft-speed term dissipates hard impacts without
-  // altering the lab's adjustable low-speed damping or the road presets.
-  const impact=cfg.contact?3000*ramp((abs(vel)-.4)/.4):0;
-  const damping=cfg.damper[a]*vel*(vel<0?1.12:.9)+impact*vel;
-  const spring=elastic+damping+cfg.bar[a]*(d-c.wheelTravel[i^1]);
+  let spring;
+  if(suspension)spring=elastic+(suspension.damperForce[i]+suspension.barForce[i]);
+  else{
+   const vel=c.wheelRate[i]-c.heaveRate-x[i]*c.pitchRate-y[i]*c.rollRate;
+   const impact=cfg.contact?3000*ramp((abs(vel)-.4)/.4):0;
+   const damping=cfg.damper[a]*vel*(vel<0?1.12:.9)+impact*vel;
+   spring=elastic+damping+cfg.bar[a]*(d-c.wheelTravel[i^1]);
+  }
   const tire=c.wheelLoad[i]-staticLoad[i]*normal+(i<2?couple:-couple);
   c.wheelRate[i]+=dt*(tire-spring)/unsprung;
   c.wheelHeight[i]+=dt*c.wheelRate[i];
@@ -385,6 +407,7 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
  // Only a lab compound change scales the dry longitudinal calibration.
  // The grass and water budgets remain independent of the dry compound.
  const contact=config.contact,grip=c.friction,tyres=contact&&c.tyres;
+ const suspension=contact&&c.suspension;
  const compound=contact&&baseGrip===dryGrip?contact.longScale:1;
  const longScale=baseGrip/grip*compound;
  // Allow a sliding car to rotate through broadside without deleting its
@@ -436,6 +459,9 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
   const s=base+dir*(x[i]+cgForward);
   const patch=road&&c.roadS!=null&&kind!=='flat'?deckProfile(road,s):0;
   c.wheelRoad[i]=roadProfile(s,(c.roadR??0)+dir*y[i],kind)+patch;
+  if(suspension&&road?.contactHeight&&kind!=='flat'){
+   c.wheelRoad[i]+=road.contactHeight(c,x[i]+cgForward,y[i]);
+  }
   const rate=tyres?tireK*tyres.verticalScale[i]:contact?tireK*contact.verticalScale[i>>1]:tireK;
   const tire=rate*(c.wheelRoad[i]-c.wheelHeight[i])-96*c.wheelRate[i];
   c.wheelLoad[i]=max(0,staticLoad[i]*normal+tire);
@@ -445,7 +471,7 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
   const fz=c.wheelLoad[i],ratio=clip(fz/staticLoad[i],.1,2);
   const mu=grip*(1-.09*(ratio-1));
   const weight=drive?(i<2?.31:.19):mix(i<2?.32:.18,fz/max(1,sum),.78);
-  let delta=i<2?atan(tan(steer)/(1-curve*y[i])):0;
+  const delta=wheelHeading(i,steer,curve,contact,suspension);
   let budget=mu*fz,stretch=ellipse,camber=0;
   if(contact){
    // A landing can briefly carry several times the static load. Keep the
@@ -453,16 +479,19 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
    // beyond the same 2x load domain used for brush stiffness. Otherwise
    // the impact generates a roll moment that repeatedly launches the car.
    budget=mu*min(fz,2*staticLoad[i]);
-   // Blend parallel and ideal Ackermann in road-wheel angle space.
-   if(i<2)delta+=(steer-delta)*(1-contact.ackermann);
-   delta+=contact.toe[i];
+   let gain;
+   if(suspension){
+    camber=clip(-c.wheelTilt[i],-.18,.18);
+    // The tyre sees the actual tilt relative to the road, including roll
+    // exactly once. Upright contact is the calibrated peak.
+    gain=max(.75,1-10*camber*camber);
+   }else{
+    camber=contact.camber[i];
+    // Original lab groups use an estimated 60% roll contribution.
+    const roll=.6*clip(c.roll,-.12,.12);
+    gain=min(baseGrip===dryGrip?1.05:1,1-10*camber*(camber-2*roll));
+   }
    c.wheelSteer[i]=delta;
-   camber=contact.camber[i];
-   // Compare squared tilt relative to zero static camber, preserving the
-   // existing load sensitivity. Assume 60% of body roll reaches the tyre.
-   // Compensating roll helps the loaded outer tyre laterally on asphalt.
-   const roll=.6*clip(c.roll,-.12,.12);
-   const gain=min(baseGrip===dryGrip?1.05:1,1-10*camber*(camber-2*roll));
    budget*=(tyres?tyres.gripScale[i]:contact.pressureGrip[i>>1])*gain;
    stretch/=max(1,gain); // no straight-line bonus for roll compensation
   }
@@ -553,7 +582,7 @@ function plane(c,dt,command,normal,gravity,baseGrip,config,kind,startDistance,dr
  c.alignTorque+=min(1,dt*26)*(clip(mix(-steer*speed*.51,returning,dynamic),-14,14)-c.alignTorque);
  // Body-frame speed change includes vy*r in a slide. Only actual contact
  // forces transfer load; counting that rotation as braking lifts the rear.
- vertical(c,dt,config,next===0?m*gravity:longitudinal,lateral,normal);
+ vertical(c,dt,config,next===0?m*gravity:longitudinal,lateral,normal,suspension);
 }
 export function advanceVehicle(c,dt,steer,gas,brake,autoCmd,wet=false,setup='road',terrain='normal',road=null,lift=false,rapidBrake=false){
  if(!c.wheelLoad)resetDynamics(c);
@@ -619,10 +648,13 @@ export function advanceVehicle(c,dt,steer,gas,brake,autoCmd,wet=false,setup='roa
  c.friction=manual&&!wet&&Number.isFinite(lateralGrip)&&lateralGrip>0?lateralGrip:baseGrip;
  const manualForce=dct&&manual&&c.gear>0&&v>0?m*(desired+gravity+resistance):null;
  const steps=Math.max(1,Math.ceil(dt*240)),h=dt/steps,startDistance=c.bodyDistance;
+ const suspension=config.contact&&c.suspension;
+ wheelTravel(c,suspension);
  for(let j=0;j<steps;j++){
   c.steer+=clip(target-c.steer,-h*1.65,h*1.65);
   const force=manualForce!=null&&release?m*(demand((j+.5)*h)+gravity+resistance):manualForce;
   plane(c,h,desired,normal,gravity,baseGrip,config,terrain,startDistance,driveLimit,road,retardN,force,wetLong);
+  wheelTravel(c,suspension);
  }
  if(config.contact&&c.tyres)c.tyres.advance(dt,c.v,c.raceEngine.air.kpa);
  if(dct){
@@ -632,7 +664,11 @@ export function advanceVehicle(c,dt,steer,gas,brake,autoCmd,wet=false,setup='roa
  }
  c.accel=c.v===0?0:(c.v-v)/dt;
  if(!c.v){c.actuator=0;c.brakeAssist=0}
- for(let i=0;i<4;i++)c.wheelTravel[i]=c.wheelHeight[i]-(c.heave+x[i]*c.pitch+y[i]*c.roll);
+ if(suspension){
+  // Report the end-of-frame toe to both the renderer and telemetry.
+  const curve=tan(c.steer)/wb;
+  for(let i=0;i<4;i++)c.wheelSteer[i]=wheelHeading(i,c.steer,curve,config.contact,suspension);
+ }
 }
 
 // Independent copies for the bench; advancing the test must never alter
