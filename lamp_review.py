@@ -1,9 +1,10 @@
-"""Compare confirmed red-light changes with independent motion observations."""
+"""Compare rear light candidates with independent motion observations."""
 from bisect import bisect_left, bisect_right
 import hashlib
 import json
 from pathlib import Path
 
+import lamp_detail
 import lamp_pixels
 from lamp_signal import observe
 from flow_anticipation import tests_at_fixes
@@ -67,12 +68,12 @@ def annotate(events,rows,groups,research):
         e.update(outcome(groups,t) or {})
     # Keep exactly the original eligibility and timing rules. Never retime
     # an alert to the first bright frame. These overlapping fixes are not trials.
-    matrix={s:[0,0] for s in ('lead','side','both','none')}
+    matrix={s:[0,0] for s in ('lead','side','both','uncertain','none')}
     for c in tests_at_fixes(groups,observations):
         t=c['t']
         recent=events[bisect_left(et,t-2):bisect_right(et,t)]
-        roles={e['role'] for e in recent}
-        kind='both' if len(roles)>1 else next(iter(roles),'none')
+        roles={e['role'] for e in recent if e.get('detail')=='spot'}
+        kind='both' if len(roles)>1 else next(iter(roles),'uncertain' if recent else 'none')
         matrix[kind][0]+=int(c['drop'])
         matrix[kind][1]+=1
     return dict(events=events,matrix=matrix)
@@ -95,14 +96,27 @@ def build(path,data,trip,version,*,extract=False):
         return None
     coverage=dict(rows=0,far=0,successive=0)
     events=list(observe(rows,*evidence,coverage=coverage))
+    if events and extract:
+        try:
+            details=[lamp_detail.classify(a) for a in lamp_detail.patches(video,events)]
+            for event,detail in zip(events,details,strict=True):
+                event['detail']=detail
+        except (ValueError,ImportError,RuntimeError,OSError) as exc:
+            print(trip['id'],'原片局部复核不可用，保留待核记录',exc,flush=True)
+            for event in events:
+                event.pop('detail',None)
     result=annotate(events,rows,trip['groups'],trip['_research'])
     result['coverage']=coverage
+    # A read-only refresh must not prevent the next --lights run from
+    # completing a missing spatial check.
+    if any('detail' not in e for e in events):
+        return result
     atomic(cache,json.dumps(dict(tag=tag,result=result),separators=(',',':'),allow_nan=False))
     return result
 
 
 def version(base):
     digest=hashlib.sha256(base.encode())
-    for module in ('lamp_review','lamp_signal','distance_context'):
+    for module in ('lamp_review','lamp_detail','lamp_signal','distance_context'):
         digest.update(Path(__file__).with_name(module+'.py').read_bytes())
     return digest.hexdigest()

@@ -7,8 +7,11 @@ import unittest
 import numpy as np
 
 import lamp_pixels
+import lamp_detail
 import lamp_signal
 import lamp_review
+import flow_anticipation
+from test_flow_anticipation import sequence
 from test_interaction import LINES
 
 
@@ -35,6 +38,80 @@ def exercise(crops,change=None):
 
 
 class LampTests(unittest.TestCase):
+    def test_running_strip_and_highlight_are_separate(self):
+        base=chip(False)
+        base[9:11]=[235,32,60]
+        lit=chip()
+        lit[9:11]=base[9:11]
+        self.assertTrue(exercise([base,base,lit,lit]))
+        self.assertEqual(lamp_detail.classify(np.stack([base,base,lit,lit])),'spot')
+        # A partly clipped high lamp above a steady light bar.
+        clipped=lit.copy()
+        clipped[3:5,16:24]=[255,225,198]
+        self.assertEqual(lamp_detail.classify(np.stack([base,base,clipped,clipped])),'spot')
+        # The same highlight was already present in the earlier crop,
+        # even if the detection has moved a pixel.
+        shifted=np.roll(lit,1,axis=0)
+        self.assertEqual(lamp_detail.classify(np.stack([lit,lit,shifted,shifted])),'unclear')
+        self.assertEqual(lamp_detail.classify(np.stack([base,base,lit,base])),'unclear')
+
+    def test_whole_body_change_and_moving_glare_are_held_back(self):
+        dark=chip(False)
+        bright=dark.copy()
+        bright[:]=[220,68,86]
+        self.assertTrue(exercise([dark,dark,bright,bright]))
+        self.assertEqual(lamp_detail.classify(np.stack([dark,dark,bright,bright])),'body')
+        glare=chip()
+        glare[3:5,13:27]=40
+        glare[6:8,13:27]=[245,20,58]
+        self.assertEqual(lamp_detail.classify(np.stack([dark,dark,chip(),glare])),'unclear')
+
+    def test_approach_does_not_depend_on_colours_or_next_frames(self):
+        for closing in (False,True):
+            rows=sequence(7)
+            if not closing:
+                for row in rows:
+                    row[1]=rows[0][1]
+            obs=list(flow_anticipation.observe(rows))
+            self.assertEqual(obs[3]['state'],'closing' if closing else 'quiet')
+            for pattern in ('0000000','1111111','0101010','0011111'):
+                colors=np.stack([chip(x=='1') for x in pattern])
+                events=lamp_signal.run(rows,[[i,0] for i in range(len(rows))],colors)
+                self.assertEqual(len(events),int(pattern=='0011111'))
+                if events:
+                    events[0]['detail']=lamp_detail.classify(colors[:4])
+                lamp_review.annotate(events,rows,[],dict(observations=obs))
+                self.assertEqual(obs,list(flow_anticipation.observe(rows)))
+                self.assertEqual(obs[:4],list(flow_anticipation.observe(rows[:4])))
+
+    def test_review_only_spots_count_and_no_lookahead(self):
+        g=[[t,100] for t in range(14)]
+        rows=[[t,[],[]] for t in range(14)]
+        result=dict(observations=[dict(t=t,state='unknown') for t in range(14)])
+        events=[dict(t=3.1,role='side',detail='body'),dict(t=4.7,role='side',detail='spot')]
+        m=lamp_review.annotate(events,rows,[g],result)['matrix']
+        # Eligible at 3,4,5,6,7 seconds. Only 5 and 6 have the spotted vehicle.
+        self.assertEqual(m['none'],[0,2])
+        self.assertEqual(m['uncertain'],[0,1])
+        self.assertEqual(m['side'],[0,2])
+
+    def test_refresh_without_details_does_not_poison_cache(self):
+        rows=sequence(4)
+        trip=dict(id='example',groups=[],_research=dict(observations=list(flow_anticipation.observe(rows))))
+        data=dict(key='test',rows=rows)
+        crops=np.stack([chip(False)]*2+[chip()]*2)
+        evidence=([[i,0] for i in range(4)],list(lamp_signal.metrics(crops)))
+        with TemporaryDirectory() as tmp,patch.object(lamp_pixels,'load',return_value=evidence), \
+                patch.object(lamp_detail,'patches',return_value=[crops]) as read:
+            args=(Path(tmp)/'analysis.json',data,trip,'version')
+            pending=lamp_review.build(*args)
+            self.assertNotIn('detail',pending['events'][0])
+            read.assert_not_called()
+            upgraded=lamp_review.build(*args,extract=True)
+            self.assertEqual(upgraded['events'][0]['detail'],'spot')
+            self.assertEqual(lamp_review.build(*args),upgraded)
+            read.assert_called_once()
+
     def test_confirmation_needs_both_observations(self):
         imgs=[chip(False)]*2+[chip()]*5
         event,=exercise(imgs)

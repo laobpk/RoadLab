@@ -72,19 +72,37 @@ def verify(path):
                     assert page.evaluate('document.documentElement.scrollWidth<=390')
                     page.set_viewport_size(dict(width=1410,height=980))
         page.click('#lights')
-        lamps=page.locator('#list option').count()
+        lamps,spots,weak=page.evaluate('[allLights.length,spots.length,weak.length]')
+        assert spots+weak==lamps
+        assert page.locator('#list option').count()==(spots or weak)
+        if weak:
+            page.select_option('#lightFilter','weak')
+            ready()
+            assert page.locator('#list option').count()==weak
+            assert page.evaluate("""!spot(lamp) && $('lampNote').textContent===lightReason(lamp)
+                && events.every(e=>e.kind!=='light'||spot(e.raw))""")
+            url=page.url
+            page.reload()
+            ready()
+            assert page.url==url and page.evaluate("$('lightFilter').value==='weak'&&!spot(lamp)")
+        page.select_option('#lightFilter','all')
         for i in range(lamps):
             if i:
                 page.click('#next')
             ready()
-            assert page.evaluate("""!$('lampRow').hidden && lamp===record &&
-                record.t===now.t && Math.abs(stamp-record.t)<.002 && $('lampSteps').children.length===4""")
+            assert page.evaluate("""i=>!$('lampRow').hidden && lamp===record && allLights[i].cue===record &&
+                location.hash==='#lights/'+i+'/0' && $('outcome').textContent.startsWith('事后核对') &&
+                record.t===now.t && Math.abs(stamp-record.t)<.002 && $('lampSteps').children.length===4""",i)
             if not i or i%10==0:
                 for j in range(4):
                     page.locator('#lampSteps button').nth(j).click()
                     ready()
-                    assert page.evaluate("j=>now.t===lamp.trail[j].t",j)
-        print('Local lamp replay:',lamps,'candidates')
+                    assert page.evaluate("""j=>now.t===lamp.trail[j].t &&
+                        $('outcome').textContent.startsWith(j===3?'事后核对':'对照帧')""",j)
+        if lamps:
+            page.set_viewport_size(dict(width=390,height=860))
+            assert page.evaluate('document.documentElement.scrollWidth<=390')
+        print('Local lamp replay:',lamps,'candidates,',spots,'spots,',weak,'unresolved')
         assert not errors,errors
         browser.close()
         print(f'Anticipation UI passed: {count} selections, {masked} hidden futures, {gyro} IMU plots')

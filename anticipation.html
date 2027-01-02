@@ -73,7 +73,7 @@ footer{margin-top:14px}
 </header>
 <div class="metrics" id="metrics"></div>
 <div class="row sub"><span id="basis"></span><span>仅本机离线复盘 · 视觉提示不读取未来画面</span></div>
-<nav><button id="prev" aria-label="上一组">◀</button><button id="next" aria-label="下一组">▶</button><select id="list" aria-label="选择复盘组"></select><small id="position"></small></nav>
+<nav><select id="lightFilter" aria-label="灯光证据" hidden><option value="spot">新增亮斑</option><option value="weak">待核原片</option><option value="all">全部候选</option></select><button id="prev" aria-label="上一组">◀</button><button id="next" aria-label="下一组">▶</button><select id="list" aria-label="选择复盘组"></select><small id="position"></small></nav>
 <div class="tools" id="switches"></div>
 <div id="empty" hidden>当前没有符合条件的记录。可以切换分组或在下次 Daily 后查看。</div>
 <div id="content">
@@ -103,10 +103,10 @@ footer{margin-top:14px}
  <div class="row sub"><span id="span"></span><span>点击时间轴查看对应采样帧 · 速度单位 km/h</span></div>
 </section>
 </div>
-<details id="lampAudit"><summary>三处灯光同时变亮后，车速发生了什么变化？</summary>
+<details id="lampAudit"><summary>有亮斑就会减速吗？没检出时又怎样？</summary>
 <div id="lampMatrix"></div>
-<p>每半秒取一个原片时刻，先用两帧建立亮度基线，再要求同一辆车的上方中央、左侧和右侧连续两帧一同增强。点击「确认」可查看当时的车框和三个采样区。检验从确认时算起，不将时间倒推至初亮。固定路段也用粉色标出确认时刻。</p>
-<p>色彩、反光、车身亮面、曝光、车辆贴近和遮挡都能干扰检测。灯光增强不能确认对方刹车。约半秒的闪烁可能只有一帧，未通过不代表没亮灯。没有可靠的同道第二辆车连续轨迹时，不推断远车是否制动。</p>
+<p>每半秒采一帧。前两帧作基线，后两帧要求同一辆车上方和两侧灯区同步增强。再核对上方是否出现位置稳定的新亮斑。示廓灯常亮、车身反光、曝光和框偏移都可能造成混淆，有疑问的原片留在「待核原片」。从第四帧开始检验，第一处变化可能更早。</p>
+<p>粉色只标出新增亮斑。闪烁、遮挡、灯坏或采样太稀都可能漏掉。即使灯光变化清楚，车辆减速度、驾驶意图和踏板动作仍然未知。车流预判独立用车道与前车相对运动判断接近，灯光不直接触发收油或制动。</p>
 </details>
 <details id="audit"><summary>全程检验 · 包含多少漏看和反例</summary>
 <div id="matrix"></div>
@@ -136,8 +136,16 @@ const side=s=>s==='L'?'左':'右';
 const names={closing:'前车接近',joint:'两车同时接近',quiet:'未达接近门槛',unknown:'证据不足'};
 const modes=['anchor','pairs','miss','lights'];
 const pink='#ff92b3',roleName=e=>e.role==='lead'?'前车':'邻车';
+const spot=e=>e.detail==='spot', lightTitle=e=>roleName(e)+(spot(e)?'新增亮斑':'灯区待核');
+const lightReason=e=>({
+ spot:'上方连续两帧出现新亮斑，两侧灯区同时增强。仅作观察线索。',
+ body:'车身中部也在变亮，未分离出稳定的新亮斑。可能受环境光影响。',
+ unclear:'上方新亮斑证据不足，常亮示廓灯、反光或车框变化难以区分。'
+}[e.detail]||'仅有区域颜色统计。用 flow_report.py --lights 补做原帧复核。');
 const sets=[D.anchors,D.trips.flatMap(t=>t.comparisons.map(p=>({...p,id:t.id}))),D.trips.flatMap(t=>t.misses.map(c=>({cue:c,id:t.id})))];
-sets.push(D.trips.flatMap(t=>(t.lamps?.events||[]).map(cue=>({cue,id:t.id}))));
+const allLights=D.trips.flatMap(t=>(t.lamps?.events||[]).map(cue=>({cue,id:t.id})));
+const spots=allLights.filter(g=>spot(g.cue)),weak=allLights.filter(g=>!spot(g.cue));
+const lightSets={spot:spots,weak,all:allLights};
 let mode,index,which,group,record,drive,zero,from,to,hidden,frames=[],events=[],now,playing=false,stamp=-1,token=0,sel=-1,lamp=null;
 function lampSummary(){
  const covered=D.trips.filter(t=>t.lamps);
@@ -145,11 +153,19 @@ function lampSummary(){
  table.replaceChildren();
  const desc=document.createElement('p');
  const total=key=>covered.reduce((n,t)=>n+t.lamps.coverage[key],0);
- desc.textContent=covered.length+' / '+D.trips.length+' 趟拥有灯光统计。'+total('rows').toLocaleString()+' 帧中，仅 '+total('far')+' 帧出现符合投影条件的更远车辆，连续两帧共 '+total('successive')+' 组。下表仅统计前车和邻车。沿用全程检验的定位时刻，检查此前 2 秒内是否有确认信号。相邻时刻会重复覆盖同一次变化。';
+ const lead=spots.map(g=>g.cue).filter(e=>e.role==='lead');
+ if(lead.length){
+  const valid=lead.filter(e=>e.delta!=null),known=lead.filter(e=>e.motion!=null);
+  const early=known.filter(e=>e.motion<=e.t).length;
+  const note=document.createElement('p');
+  note.textContent='所有车速下，前车出现新增亮斑 '+lead.length+' 次。检验时同车已达接近门槛 '+early+' 次，随后 6 秒内才达到 '+(known.length-early)+' 次，未匹配到同车接近提示 '+(lead.length-known.length)+' 次（含中途失去跟踪）。后续定位完整的 '+valid.length+' 次中，有 '+valid.filter(e=>!e.drop).length+' 次本车降速不到 8 km/h。';
+  table.append(note);
+ }
+ desc.textContent=covered.length+' / '+D.trips.length+' 趟有灯光统计。下表沿用全程检验的高速定位时刻，检查此前 2 秒内的画面和其后约 6 秒本车是否降速至少 8 km/h。相邻时刻会重复覆盖同一次变化。共 '+total('rows').toLocaleString()+' 帧，更远车辆符合投影条件的有 '+total('far')+' 帧，连续两帧共 '+total('successive')+' 组，暂不推断远车的灯态。';
  table.append(desc);
  const list=document.createElement('table');
- list.innerHTML='<tr><th>此前两秒的确认信号</th><th>时刻</th><th>随后回落</th></tr>';
- for(const [k,name] of [['lead','前车'],['side','邻车'],['both','两者都有'],['none','均未检出']]){
+ list.innerHTML='<tr><th>此前两秒的新增亮斑</th><th>时刻</th><th>本车随后回落</th></tr>';
+ for(const [k,name] of [['lead','仅前车'],['side','仅邻车'],['both','两者都有'],['uncertain','只有待核候选'],['none','未检出候选']]){
   const [hits,n]=[0,1].map(i=>covered.reduce((s,t)=>s+t.lamps.matrix[k][i],0));
   list.insertAdjacentHTML('beforeend','<tr><td>'+name+'</td><td>'+n+'</td><td>'+hits+'</td></tr>');
  }
@@ -173,16 +189,19 @@ function summary(){
  $('matrix').append(order);
 }
 function option(g,i){
- if(mode===3)return day(g.id)+'　'+clock(g.cue.t)+'　·　'+roleName(g.cue)+'灯区增强';
+ if(mode===3)return day(g.id)+'　'+clock(g.cue.t)+'　·　'+lightTitle(g.cue);
  return mode===0?g.label+'　·　'+(g.matches.length+1)+' 趟':day(g.id)+'　'+clock(g.cue.t)+'　·　'+names[g.cue.state]+(mode===1&&!g.control?'　无配对':'');
 }
-function selectMode(m,k=0,j=0){
+function selectMode(m,k=0,j=0,filter=spots.length?'spot':'weak'){
  mode=m;
+ $('lightFilter').hidden=m!==3;
  if(mode===3){
+  $('lightFilter').value=filter;
+  sets[3]=lightSets[filter];
   const cues=sets[3].map(g=>g.cue),n=cues.filter(c=>c.role==='lead').length,valid=cues.filter(c=>c.gps!=null);
-  showStats([['三处灯区增强',cues.length+' 次'],['前车 / 邻车',n+' / '+(cues.length-n)+' 次'],
-   ['随后回落 ≥ 8 km/h',valid.filter(c=>c.drop).length+' / '+valid.length+' 次'],['GPS 不足',cues.length-valid.length+' 次']]);
-  put('basis','所有车速 · 从确认后的首个 GPS 点看约 6 秒内的最大降幅 · 灯区增强不能证明制动');
+  showStats([['全库 · 新增亮斑 / 待核',spots.length+' / '+weak.length+' 次'],['本组 · 前车 / 邻车',n+' / '+(cues.length-n)+' 次'],
+   ['本车随后回落 ≥ 8 km/h',valid.filter(c=>c.drop).length+' / '+valid.length+' 次'],['本组 · GPS 不足',cues.length-valid.length+' 次']]);
+  put('basis','灯光只提醒复核，接近趋势独立判断。统计涵盖所有车速，回落取随后约 6 秒内本车最大降幅。');
  }else summary();
  modes.forEach((id,i)=>$(id).setAttribute('aria-pressed',i===m));
  $('list').replaceChildren(...sets[m].map((g,i)=>new Option(option(g,i),i)));
@@ -194,7 +213,7 @@ function switchGroup(k,j=0){
  index=items[k]?k:0;
  group=items[index];$('list').selectedIndex=index;
  put('position',items.length?(index+1)+' / '+items.length:'');
- put('empty',mode===3?'还没有可复核的灯光变化。运行 Daily 或用 flow_report.py --lights 补齐灯区统计。':'当前没有符合条件的记录。可以切换分组或在下次 Daily 后查看。');
+ put('empty',mode===3&&!allLights.length?'还没有可复核的灯光变化。运行 Daily 或用 flow_report.py --lights 补齐灯区统计。':'当前没有符合条件的记录。可以切换分组或在下次 Daily 后查看。');
  $('prev').disabled=index===0;$('next').disabled=index+1>=items.length;
  $('content').hidden=!group;$('empty').hidden=!!group;$('switches').replaceChildren();
  if(!group)return;
@@ -203,6 +222,7 @@ function switchGroup(k,j=0){
  versions.forEach((v,i)=>{
   const b=document.createElement('button');
   b.textContent=mode===0?day(v.id)+'  ·  '+(v.end-v.start).toFixed(1)+' s':(i?'同趟对照':'观察时刻')+'  '+clock(v.t)+'  ·  '+(v.v==null?'GPS 空缺':v.v.toFixed(1)+' km/h');
+  if(mode===3)b.textContent='灯区采样　'+clock(v.t);
   b.setAttribute('aria-pressed',which===i);b.onclick=()=>switchGroup(index,i);
   $('switches').append(b);
  });
@@ -210,12 +230,12 @@ function switchGroup(k,j=0){
   const s=document.createElement('small');s.textContent=group.unmatched.length+' 趟另日行程未配对';$('switches').append(s);
  }
  if(mode===3){
-  const s=document.createElement('small');s.textContent='三处灯区连续两帧变亮 · 未确认制动';$('switches').append(s);
+  const s=document.createElement('small');s.textContent=lightTitle(group.cue)+' · 制动情况未知';$('switches').append(s);
  }
  record=versions[which];drive=trip(mode?group.id:record.id);zero=mode?record.t:record.start;
  const url=new URL(drive.video,location.href).href;
  if(film.src!==url){stamp=-1;film.src=url;film.load()}
- history.replaceState(null,'','#'+modes[mode]+'/'+index+'/'+which);
+ history.replaceState(null,'','#'+modes[mode]+'/'+(mode===3?allLights.indexOf(group):index)+'/'+which);
  layout(mode===1);
 }
 function layout(blind){
@@ -232,11 +252,11 @@ function layout(blind){
  put('span',clock(from)+' – '+clock(to)+'　'+(hidden?'未来画面与结果已隐藏':mode?'淡色区域为结果窗口':'淡色区域为固定路段'));
  events=[];
  const add=(t,title,color,kind='',raw=null)=>{if(t>=from&&t<=to)events.push({t,title,color,kind,raw})};
- add(zero,mode===3?roleName(record)+'灯区确认':mode?'检验时刻':'路段起点',mode===3?pink:grey,'zero');
+ add(zero,mode===3?lightTitle(record):mode?'检验时刻':'路段起点',mode===3&&spot(record)?pink:grey,'zero');
  if(!hidden){
   for(const e of drive.lamps?.events||[]){
-   if(mode===3&&e===record)continue;
-   add(e.t,roleName(e)+'灯区确认',pink,'light',e);
+   if(!spot(e)||(mode===3&&e===record))continue;
+   add(e.t,lightTitle(e),pink,'light',e);
   }
  }
  let last=null;
@@ -278,9 +298,13 @@ function result(e){
  if(hidden){put('outcome','只看此刻及过去的画面。接下来会明显降速、出现横移，还是两者都没有？');return}
  if(e?.kind==='light'||(mode===3&&e?.kind==='zero')){
   const l=e.kind==='light'?e.raw:record;
-  let text=roleName(l)+'灯区增强。初亮到确认间隔 '+(l.t-l.onset).toFixed(2)+' 秒。';
-  if(l.role==='lead')text+=l.motion==null?'同一前车未确认接近趋势。':('同车接近提示相对灯光确认 '+shift(l.motion-l.t)+'。');
-  text+=l.delta==null?'没有连续的后续定位。':'随后约 6 秒最大降幅 '+l.delta.toFixed(1)+' km/h。';
+  let text='事后核对 · ';
+  if(l.role==='lead'){
+   if(l.motion==null)text+='未匹配到同车接近提示，可能中途失去跟踪。';
+   else if(l.motion>l.t)text+=(l.motion-l.t).toFixed(1)+' 秒后才观察到同车接近。';
+   else text+='检验时同一前车已达接近门槛。';
+  }else text+='灯区属于邻车，不能代替本车道前车的运动证据。';
+  text+=l.delta==null?'后续定位不足。':'从后续第一个 GPS 点的 '+l.v.toFixed(1)+' km/h 算起，约 6 秒内本车最大降幅 '+l.delta.toFixed(1)+' km/h。';
   put('outcome',text);return;
  }
  const x=(e?.kind==='lateral'||e?.kind==='yaw')?e.raw:null;
@@ -298,7 +322,7 @@ function result(e){
   put('outcome','段内有 '+n+' 次标线过轴候选。点蓝色时刻核对画面与陀螺仪。轨迹由事后观测确认，无法推断打方向的起点。');
   return;
  }
- if(mode===3){put('outcome','粉框为灯光候选，点击下方四个采样时刻核对初亮与确认。');return}
+ if(mode===3){put('outcome','点击「回到检验时刻」可对照基线和两次采样。');return}
  let s='后 6 秒最大降幅 '+record.delta.toFixed(1)+' km/h，'+(record.drop?'达到':'未达')+' 8 km/h 门槛。';
  const c=record.cross;
  s+=c?shift(c.t-zero)+' 疑似向'+side(c.side)+'跨线。'+(c.later?'':'标线轨迹在检验时已经开始。'):'未检出标线过轴。';
@@ -318,9 +342,9 @@ function speed(t){
 }
 function read(f){
  put('clock',clock(f.t)+'  '+shift(f.t-zero));
- put('speed',speed(f.t));put('state',f.state==='unknown'?'前车证据不足':names[f.state]);
+ put('speed',speed(f.t));put('state',(mode===3?'当前帧 · ':'')+(f.state==='unknown'?'前车证据不足':names[f.state]));
  $('state').style.color=f.state==='joint'?amber:f.state==='closing'?mint:grey;
- put('reason',f.path?'最近 '+(f.t-f.path[0][0]).toFixed(1)+' 秒，前车框宽变化 '+f.growth.toFixed(1)+'%/s，底边下移 '+f.down.toFixed(1)+' px/s。'+(f.neighbor?side(f.side)+'侧邻车也在接近。':''):f.reason+'。此刻无法判断接近趋势。');
+ put('reason',f.path?'最近 '+(f.t-f.path[0][0]).toFixed(1)+' 秒，前车框宽变化 '+f.growth.toFixed(1)+'%/s，底边'+(f.down<0?'上移 ':'下移 ')+Math.abs(f.down).toFixed(1)+' px/s。'+(f.neighbor?side(f.side)+'侧邻车也在接近。':''):f.reason+'。此刻无法判断接近趋势。');
  $('before').disabled=f===frames[0];$('after').disabled=f===frames.at(-1);
 }
 function paint(){
@@ -342,9 +366,10 @@ function paint(){
  const patch=lamp?.trail.find(p=>p.t===now.t);
  if(patch){
   const [x,y,r,b]=patch.box;
-  box.strokeStyle=pink;box.lineWidth=3;box.strokeRect(x*2,y*2,(r-x)*2,(b-y)*2);
+  const color=spot(lamp)&&now.t===lamp.t?pink:grey;
+  box.strokeStyle=color;box.lineWidth=3;box.strokeRect(x*2,y*2,(r-x)*2,(b-y)*2);
   z.drawImage(film,x*2,y*2,(r-x)*2,(b-y)*2,0,0,244,170);
-  z.strokeStyle=pink;z.lineWidth=2;
+  z.strokeStyle=color;z.lineWidth=2;
   for(const [u,v,w,h] of [[13,0,14,10],[0,4,12,15],[28,4,12,15]])
    z.strokeRect(u*244/40,v*170/30,w*244/40,h*170/30);
  }
@@ -373,12 +398,14 @@ function seek(f,i=-1){
  $('lampRow').hidden=!lamp;
  if(lamp){
   $('lampSteps').replaceChildren(...lamp.trail.map((p,j)=>{
-   const b=document.createElement('button');b.textContent=['基线 1','基线 2','初亮','确认'][j];
+   const b=document.createElement('button');b.textContent=['基线 1','基线 2','采样 1','采样 2'][j];
    b.setAttribute('aria-pressed',p.t===f.t);b.onclick=()=>seek(near(frames,p.t),i);return b;
   }));
-  put('lampNote','粉框为上方、左侧与右侧采样区 · 同车原帧');
+  put('lampNote',f.t===lamp.t?lightReason(lamp):'灰框标出三个采样区。需看到第二次采样才能判断变化。');
  }
- read(f);result(events[i]);
+ read(f);
+ if(lamp&&f.t!==lamp.t){$('yaw').hidden=true;put('outcome','对照帧 · 选择「采样 2」查看本次复核结果。')}
+ else result(events[i]);
  for(const [j,b] of [...$('events').children].entries())b.setAttribute('aria-pressed',i===j);
  if(i>=0){
   const b=$('events').children[i],parent=$('events');
@@ -412,6 +439,7 @@ $('zero').onclick=()=>pick(events.findIndex(e=>e.kind==='zero'));
 $('reveal').onclick=()=>layout(!hidden);
 $('prev').onclick=()=>switchGroup(index-1);$('next').onclick=()=>switchGroup(index+1);
 $('list').onchange=e=>switchGroup(+e.target.value);
+$('lightFilter').onchange=e=>selectMode(3,0,0,e.target.value);
 modes.forEach((id,i)=>$(id).onclick=()=>selectMode(i));
 
 function prepare(el){
@@ -452,7 +480,7 @@ function chart(){
   c.fillRect(x(f.t),91,Math.max(2,x(Math.min(to,f.t+.46))-x(f.t)),8);
  }
  if(!hidden){
-  for(const l of drive.lamps?.events||[])if(l.t>=from&&l.t<=to){c.fillStyle=pink;c.fillRect(x(l.t)-2,4,4,78)}
+  for(const l of drive.lamps?.events||[])if(spot(l)&&l.t>=from&&l.t<=to){c.fillStyle=pink;c.fillRect(x(l.t)-2,4,4,78)}
   for(const a of drive.lateral)if(a.t>=from && a.t<=to){
    c.fillStyle='#3d5a82';c.fillRect(x(Math.max(from,a.start)),109,x(Math.min(to,a.end))-x(Math.max(from,a.start)),7);
    c.fillStyle=blue;c.fillRect(x(a.t)-1,107,3,11);
@@ -476,6 +504,10 @@ addEventListener('resize',()=>{chart();if(!$('yaw').hidden&&events[sel])drawYaw(
 function openSelection(){
  const [modeId,i,j]=location.hash.slice(1).split('/');
  const start=modes.indexOf(modeId);
+ if(start===3&&allLights[i]){
+  const item=allLights[i],filter=spot(item.cue)?'spot':'weak';
+  selectMode(3,lightSets[filter].indexOf(item),0,filter);return;
+ }
  selectMode(start<0?(D.anchors.length?0:1):start,+i||0,+j||0);
 }
 lampSummary();summary();openSelection();
