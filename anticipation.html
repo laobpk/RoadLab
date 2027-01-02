@@ -43,6 +43,8 @@ video,#draw{width:100%;height:100%;position:absolute;inset:0;display:block}
 .controls{padding:10px 12px;gap:6px}#align{margin-left:auto}
 #current{padding:11px 13px;background:#0a1720;border-radius:8px;margin:10px 0;min-height:76px}
 #current p{margin-top:4px;color:#b7cfdf;font-size:13px}
+#visibility{display:grid;grid-template-columns:3em minmax(0,1fr);gap:4px 7px;font-size:13px;color:#d1e0eb;border-top:1px solid var(--line);margin-top:9px;padding-top:8px}
+#visibility b{font-weight:500;color:var(--blue)}
 #events{max-height:252px;overflow:auto;scrollbar-color:#355461 transparent;margin:6px -3px 4px}
 #events button{display:grid;align-items:center;grid-template-columns:64px 1fr auto;text-align:left;width:100%;gap:8px;background:transparent;border:1px solid transparent;border-bottom-color:var(--line);border-radius:6px;padding:7px}
 #events button:hover,#events button[aria-pressed=true]{background:#19313e;border-color:#386070}
@@ -112,7 +114,13 @@ footer{margin-top:14px}
  </article>
  <section>
   <div class="row"><h2 id="heading"></h2><small id="label"></small></div>
-  <div id="current"><strong id="state"></strong><p id="reason"></p></div>
+  <div id="current"><strong id="state"></strong><p id="reason"></p>
+   <div id="visibility" hidden aria-label="观察时刻的证据范围">
+    <b>标线</b><span id="seenMarks"></span>
+    <b>邻车</b><span id="seenSide"></span>
+    <b>更远处</b><span id="seenFar"></span>
+   </div>
+  </div>
   <div class="row"><h3>观察顺序</h3><small id="origin"></small></div>
   <div id="events"></div>
   <div id="outcome"></div>
@@ -132,10 +140,12 @@ footer{margin-top:14px}
 </details>
 <details id="audit"><summary>全程检验 · 包含多少漏看和反例</summary>
 <div id="matrix"></div>
+<p id="visibilityCounts"></p>
 <p>以 GPS 采样时刻为准，当前车速 ≥ 80 km/h，过去 3 个间隔内任意先高后低的回落小于 3 km/h。前后定位连续，后 6 个间隔内相对当前速度下降至少 8 km/h 记为一次达标。每个间隔只接受 0.75 至 1.25 秒，前后总长分别允许偏差 0.35 秒。相邻观察结果会重叠，不能当成独立事件。</p>
 <p>每趟从第一条接近提示起，至少隔 7 秒再选下一条。对照取同一趟能跟踪前车且未达接近门槛的时刻，车速相差不超过 5 km/h、此前 3 秒速度变化相差不超过 2 km/h。与本条至少相隔 15 秒，和其余入选时刻至少相隔 7 秒。配对时不看结果。路况与车距并未配平。「未提示的回落」仅列每趟两类各最早两例，间隔至少 10 秒。</p>
 </details>
 <details><summary>如何判断接近、横移和回落</summary>
+<p>同趟对照的观察时刻只用截至该帧的四张图。标线支持区间取左右拟合所用图像行的共同范围，框底在范围外就需要外推。邻车先按车框连续匹配，再逐帧核对车框能否完整投影在相邻车道。同步接近可能源于本车加速。远处未检出可靠候选也可能与遮挡、弯道或分辨率有关。</p>
 <p>视觉端每半秒取一个检测时刻。最近 4 次连续匹配至少跨 1.25 秒，当前帧及至少另两帧有双侧标线支持。前车框的宽度增长中位数每秒至少 10%，底边下移每秒至少 1.5 像素，总增幅和最后一帧趋势都要通过。邻车也满足时单列。不能确认前车身份或车道时留空。框变大可能来自本车加速、弯道或视角变化。</p>
 <p>同趟检验只读 GPS 时刻之前 0.6 秒内最近一次视觉观测。「先看当时」只显示截止该时刻的画面和已知车速。揭开后可核对约 6 秒的变化。离线抽样与真实驾驶中即时运行存在差异。</p>
 <p>揭开接近提示后，从检验时已见的前车逐帧核对。紫框和柱图显示原始采样，判读趋势用三帧窗口的中位数。车框缩小可能受俯仰、弯道或机位影响，不能直接换算真实车距。横移、出画和目标不确定单独列出。全库跳转可比较不同车框走势，「同降幅」仅按本车最大降幅显示值相同寻找另一例，初速、路况和车距可能不同。</p>
@@ -210,6 +220,9 @@ function summary(){
  const order=document.createElement('p');
  order.textContent='陀螺仪给出同向偏转的 '+timing.n+' 次中，视觉先出现 '+timing.camera+' 次、相差不超过 0.5 秒 '+timing.similar+' 次、车身偏转先出现 '+timing.yaw+' 次。按同一前车轨迹首次连续达标的画面比较，IMU 从过轴前后各 4 秒的观测回看，不能推断驾驶员做决定的时刻。';
  $('matrix').append(order);
+ const seen=sets[1].map(g=>g.cue.visibility).filter(Boolean);
+ const n=condition=>seen.filter(condition).length;
+ put('visibilityCounts',seen.length?'在 '+seen.length+' 次接近提示中，'+n(v=>v.marks===4)+' 次四帧都有双侧标线，'+n(inSupport)+' 次当时的前车框底在双侧标线支持范围内。'+n(v=>v.joint!=null)+' 次有邻车同步接近，其中 '+n(v=>v.joint===4)+' 次该邻车的四帧投影都在邻道内。':'');
 }
 function option(g,i){
  if(mode===3)return day(g.id)+'　'+clock(g.cue.t)+'　·　'+lightTitle(g.cue);
@@ -427,12 +440,29 @@ function speed(t){
  if(hidden&&u>zero)return i&&t-a<=1.25?w.toFixed(1)+' km/h':'GPS 空缺';
  return (u===a?v:w+(v-w)*(t-a)/(u-a)).toFixed(1)+' km/h';
 }
+function inSupport(v){return v.span&&v.bottom>=v.span[0]&&v.bottom<=v.span[1]}
+function readVisibility(f){
+ const v=mode===1&&which===0&&f.t===record.seen?record.visibility:null;
+ $('visibility').hidden=!v;
+ if(!v){
+  for(const id of ['seenMarks','seenSide','seenFar'])put(id,'');
+  return;
+ }
+ put('seenMarks','双侧 '+v.marks+'/4 帧 · '+(v.span?'当前支持 y '+v.span.join('–')+'，前车框底 '+v.bottom.toFixed(1)+(inSupport(v)?' 在范围内':' 需外推'):'当前缺少共同支持区间'));
+ put('seenSide',v.joint!=null?side(f.side)+'侧同步接近，完整投影在邻道内 '+v.joint+'/4 帧':
+  v.side!=null?'有连续轨迹，未达同步接近门槛':'缺少连续轨迹，无法核对同步变化');
+ const far=v.far;
+ put('seenFar',far.kind==='overlap'?'小框与前车框重叠 '+far.percent+'%'+(far.extra?'，标线需外推 '+far.extra+' px':'')+'，无法确认':
+  far.kind==='projection'?'有投影候选'+(far.outside?'，标线需外推':'')+'，同道关系未确认':
+  far.kind==='unsupported'?'投影条件不足，无法确认':'未检出可靠的同道第二辆车，前方情况未知');
+}
 function read(f){
  readRelease(f);
+ readVisibility(f);
  put('clock',clock(f.t)+'  '+shift(f.t-zero));
  put('speed',speed(f.t));put('state',(mode===3||released()?'当前帧 · ':'')+(f.state==='unknown'?'前车证据不足':names[f.state]));
  $('state').style.color=f.state==='joint'?amber:f.state==='closing'?mint:grey;
- put('reason',f.path?'最近 '+(f.t-f.path[0][0]).toFixed(1)+' 秒，前车框宽变化 '+f.growth.toFixed(1)+'%/s，底边'+(f.down<0?'上移 ':'下移 ')+Math.abs(f.down).toFixed(1)+' px/s。'+(f.neighbor?side(f.side)+'侧邻车也在接近。':''):f.reason+'。此刻无法判断接近趋势。');
+ put('reason',f.path?'最近 '+(f.t-f.path[0][0]).toFixed(1)+' 秒，前车框宽变化 '+f.growth.toFixed(1)+'%/s，底边'+(f.down<0?'上移 ':'下移 ')+Math.abs(f.down).toFixed(1)+' px/s。'+(f.neighbor&&$('visibility').hidden?side(f.side)+'侧邻车也在接近。':''):f.reason+'。此刻无法判断接近趋势。');
  $('before').disabled=f===frames[0];$('after').disabled=f===frames.at(-1);
 }
 function paint(){

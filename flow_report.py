@@ -8,6 +8,7 @@ from urllib.parse import quote
 
 import flow_route
 import flow_release
+import flow_visibility
 import anticipation_report
 import lamp_review
 from gpu_replay import DAY, OUTPUT, ROOT, SESSIONS, atomic, key
@@ -36,7 +37,9 @@ def completed(cache,version=None,*,lights=False):
         trip['_research']=anticipation_report.review(cache,data,trip,version)
         # Post-selection only. Do not put future box tracks into the
         # camera-only cache or let them influence which examples are paired.
-        flow_release.review(list(regular_rows(data['rows'])),trip['_research'])
+        rows=list(regular_rows(data['rows']))
+        flow_visibility.review(rows,trip['_research'])
+        flow_release.review(rows,trip['_research'])
         try:
             trip['_research']['lamps']=lamp_review.build(cache,data,trip,lamp_review.version(version),
                                                         extract=lights)

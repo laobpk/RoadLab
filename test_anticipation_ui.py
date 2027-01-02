@@ -24,7 +24,7 @@ def verify(path):
                         "[mode,index,which,film.currentTime,stamp,now?.t,film.readyState,$('loading').textContent]")])
                 page.wait_for_timeout(30)
 
-        count=masked=gyro=reviewed=traces=matched=0
+        count=masked=gyro=reviewed=traces=matched=visibility=0
         for mode,tab in enumerate(('anchor','pairs','miss')):
             page.click('#'+tab)
             n=page.locator('#list option').count()
@@ -40,6 +40,9 @@ def verify(path):
                         versions.nth(j).click()
                     ready()
                     count+=1
+                    if mode!=1 or j:
+                        assert page.evaluate("""$('visibility').hidden && !$('seenMarks').textContent &&
+                            !$('seenSide').textContent && !$('seenFar').textContent""")
                     if mode==1:
                         assert page.evaluate("""hidden && to===zero && now.t<=zero && film.paused &&
                             $('play').hidden && $('after').disabled && $('yaw').hidden &&
@@ -48,6 +51,20 @@ def verify(path):
                             events.every(e=>e.t<=zero && !['yaw','lateral','drop','peak'].includes(e.kind)) &&
                             !film.controls && frames.every(f=>f.t<=zero)""")
                         masked+=1
+                        if not j:
+                            visibility+=1
+                            assert page.evaluate("""now.t===record.seen && !$('visibility').hidden &&
+                                $('seenMarks').textContent.includes(record.visibility.marks+'/4') &&
+                                (record.visibility.joint!=null)===(now.state==='joint') &&
+                                $('seenSide').textContent && $('seenFar').textContent &&
+                                !/随后|回落|事后/.test($('visibility').textContent)""")
+                            earlier=page.locator('#visibility').inner_text()
+                            if not i:
+                                page.click('#before')
+                                ready()
+                                assert page.evaluate("""$('visibility').hidden && !$('seenFar').textContent""")
+                                page.click('#zero')
+                                ready()
                         page.click('#reveal')
                         ready()
                         assert page.evaluate('!hidden && to>zero && events.some(e=>e.kind==="drop")')
@@ -55,6 +72,7 @@ def verify(path):
                             assert page.evaluate("$('release').hidden && !released()")
                         else:
                             reviewed+=1
+                            assert page.locator('#visibility').inner_text()==earlier
                             assert page.evaluate("""!$('release').hidden && released()===record.release &&
                                 $('releaseTitle').textContent.includes(record.release.label) &&
                                 $('releaseNote').textContent===record.release.reason &&
@@ -144,6 +162,7 @@ def verify(path):
         if lamps:
             page.set_viewport_size(dict(width=390,height=860))
             assert page.evaluate('document.documentElement.scrollWidth<=390')
+        print('At-cue visibility unchanged after reveal:',visibility)
         print('Same-lead review:',reviewed,'cues,',traces,'tracks,',matched,'equal-drop navigation checks')
         print('Local lamp replay:',lamps,'candidates,',spots,'spots,',weak,'unresolved')
         assert not errors,errors
