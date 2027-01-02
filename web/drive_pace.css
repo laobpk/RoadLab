@@ -63,5 +63,4 @@
  .pc-roads{grid-template-columns:108px minmax(0,1fr);gap:2px}
  #pcReadings b,#pcReadings span,.pc-key{font-size:11px}
  .pc-key span{flex-basis:100%}#pcScale{margin-left:0}
- #specialRoutes #paceTrip{grid-column:1/-1}
 }

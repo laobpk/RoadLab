@@ -4,7 +4,7 @@ import {clamp} from './drive_net.js';
 
 export const currentJourney=()=>Object.hasOwn(expeditions,location.hash.slice(1))?location.hash.slice(1):'city';
 
-export function journeyPicker(net,start,openLab,openGarage,openWheel,openCoast,openMerge,leaveMerge,openProof,openPassing,openBlind,openStyle,openSplit,openMargin,openPace){
+export function journeyPicker(net,start,openLab,openGarage,openWheel,openCoast,openMerge,leaveMerge,openProof,openPassing,openBlind,openStyle,openSplit,openMargin,openPace,openAhead){
  const $=id=>document.getElementById(id);
  const modal=$('journeys');
  $('trips').onclick=()=>modal.showModal();
@@ -28,6 +28,7 @@ export function journeyPicker(net,start,openLab,openGarage,openWheel,openCoast,o
  window.addEventListener('hashchange',()=>{
   leaveMerge?.();
   if(location.hash==='#pace'&&openPace)return openPace();
+  if(location.hash==='#ahead'&&openAhead)return openAhead();
   if(['#margin','#raincam'].includes(location.hash)&&openMargin)return openMargin(location.hash==='#raincam');
   if(location.hash==='#split'&&openSplit)return openSplit();
   if(location.hash==='#blind'&&openBlind)return openBlind();

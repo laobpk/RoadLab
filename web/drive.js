@@ -23,6 +23,7 @@ import {createBlindTrial} from './drive_blind.js';
 import {createBlindUI} from './drive_blind_ui.js';
 import {createOvertake,createPassTrial} from './drive_overtake.js';
 import {createPace} from './drive_pace_ui.js';
+import {createAhead} from './drive_ahead_ui.js';
 import {selectWeather,isWetWeather,rainZones,rainDistance} from './drive_weather.js';
 import {observeFront,rainDemo} from './drive_margin.js';
 import {createMarginUI} from './drive_margin_ui.js';
@@ -49,7 +50,7 @@ const benchRoute=()=>({'#liftoff':'lift','#stop100':'stop100','#pull':'pull','#d
 const benchStart=benchRoute();
 const labStart=location.hash==='#chassis'||!!benchStart;
 // A link to a DCT experiment selects its test car for this tab only.
-if(benchStart||['#squall','#margin','#raincam','#pace'].includes(location.hash))selectChassis('2025');
+if(benchStart||['#squall','#margin','#raincam','#pace','#ahead'].includes(location.hash))selectChassis('2025');
 const coastStart=location.hash==='#coast';
 const mergeStart=location.hash==='#merge',blindStart=location.hash==='#blind';
 const styleStart=location.hash==='#style';
@@ -108,11 +109,17 @@ let trial=null,suspended=null,countdown=0;
 const mergeUI=createMergeUI(net,{start:startTrial,leave:leaveTrial,input,getTrip:()=>trip});
 const proof=createProving({input,blind:openBlind,getTrip:()=>trip,pass:()=>openSpecial(true)});
 const overtake=createOvertake({start:startTrial,leave:leaveTrial,grip:()=>openSpecial(false)});
-const pace=createPace(net,()=>{
+function resumeLab(hash){
  last=prev=acc=0;
- if(location.hash==='#pace')history.replaceState(null,'','#'+trip.expedition);
+ if(location.hash===hash)history.replaceState(null,'','#'+trip.expedition);
  if(!trip.auto)pause(true);
-});
+}
+const pace=createPace(net,()=>resumeLab('#pace'));
+const ahead=createAhead(net,()=>resumeLab('#ahead'));
+function openAhead(){
+ if($('journeys').open)$('journeys').close();
+ keys.clear();input.unarm();ahead.open();
+}
 function openPace(){
  if($('journeys').open)$('journeys').close();
  keys.clear();input.unarm();pace.open();
@@ -175,7 +182,7 @@ function toast(msg){
  clearTimeout(noteTimer);put('message',msg);$('message').hidden=false;
  noteTimer=setTimeout(()=>$('message').hidden=true,2500);
 }
-function modal(){return pace.modal()||$('marginLab').open||split.modal()||blindUI.modal()||proof.modal()||overtake.modal()||mergeUI.modal()||input.modal()||chassis.modal()||garage.modal()||shadow.modal()||feedback.modal()||contact.modal()||$('map').open||$('options').open||$('journeys').open||$('coast').open}
+function modal(){return ahead.modal()||pace.modal()||$('marginLab').open||split.modal()||blindUI.modal()||proof.modal()||overtake.modal()||mergeUI.modal()||input.modal()||chassis.modal()||garage.modal()||shadow.modal()||feedback.modal()||contact.modal()||$('map').open||$('options').open||$('journeys').open||$('coast').open}
 function pause(on){
  paused=on;keys.clear();acc=0;
  $('veil').hidden=!paused;put('pause',on?'▶ 继续':'Ⅱ 暂停');
@@ -591,11 +598,12 @@ function events(){
   if(bench||!chassis.modal())chassis.open(bench);
  },garage.open,openT300,openCoast,openTrial,()=>{
   if(pace.modal()&&location.hash!=='#pace')pace.close();
+  if(ahead.modal()&&location.hash!=='#ahead')ahead.close();
   if($('marginLab').open)$('marginLab').close();
   if(split.modal()&&location.hash!=='#split')split.close();
   if(blindUI.modal()&&location.hash!=='#blind')blindUI.close();if(proof.modal())proof.close();overtake.close();mergeUI.close();leaveTrial();
  },()=>openSpecial(false),()=>openSpecial(true),openBlind,openStyle,openSplit,
-  rain=>rain?startMargin(rainDemo):marginUI.open(),openPace);
+  rain=>rain?startMargin(rainDemo):marginUI.open(),openPace,openAhead);
  $('splitTrip').onclick=openSplit;
  const refreshTemper=initTemper(view.traffic);
  $('blindTrip').onclick=openBlind;
@@ -609,6 +617,7 @@ function events(){
  $('proveBtn').onclick=$('proveTrip').onclick=()=>openSpecial(false);
  $('passTrip').onclick=()=>openSpecial(true);
  $('paceTrip').onclick=openPace;
+ $('aheadTrip').onclick=openAhead;
  $('mergeBtn').onclick=$('mergeTrip').onclick=openTrial;
  $('endTrial').onclick=leaveTrial;
  $('garage').onclick=garage.open;
@@ -734,6 +743,7 @@ nav=navigation(net,()=>trip,view.traffic.actors,navigate);
 events();view.draw(trip,0);hud();
 if(location.hash==='#margin')marginUI.open();
 if(location.hash==='#pace')openPace();
+if(location.hash==='#ahead')openAhead();
 if(location.hash==='#raincam')startMargin(rainDemo);
 if(labStart)chassis.open(benchStart);
 if(coastStart)openCoast();

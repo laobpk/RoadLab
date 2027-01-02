@@ -298,6 +298,14 @@ export function createPassing({rearPrediction=true,proactive=true,yieldFollow=pr
   const room=min(remaining-315,trip.remaining-185);
   const cruise=trip.limit*min(1,profile.cruise);
   const weather=trip.conditions;
+  // Visibility may veto a discretionary pass. It cannot authorise one.
+  // The normal return path and all lateral gap checks remain active.
+  if(trip.ahead?.hold){
+   if(state.phase==='idle')return;
+   if(state.phase==='waiting'||state.phase==='signalLeft'){
+    phase('cancel',trip.ahead.reason);return;
+   }
+  }
   // Do not erase a path that has already crossed the lane line. Only
   // cancel before steering. Committed changes keep both gap checks.
   if(weather?.hold||trip.margin?.hold){
@@ -314,7 +322,7 @@ export function createPassing({rearPrediction=true,proactive=true,yieldFollow=pr
     if(n.s>0&&abs(n.o.roadR*dir-right)<1.65&&(!lead||n.s<lead.s))lead=n;
    }
    if(!lead||lead.clear<10||lead.clear>139||lead.o.v<8||lead.o.indicator===-1||
-      cruise-lead.o.v<3.3||room<280+cruise*(lead.clear+36)/(cruise-lead.o.v))return;
+      cruise-lead.o.v<(trip.ahead?.prepare?1.6:3.3)||room<280+cruise*(lead.clear+36)/(cruise-lead.o.v))return;
    state.targetId=lead.o.id;
    phase('waiting');
   }
@@ -338,6 +346,7 @@ export function createPassing({rearPrediction=true,proactive=true,yieldFollow=pr
   const previous=passer;
   if(yieldFollow&&outward)passer=passingCar(traffic,c,passer,trip.wet,dt);
   const gaps=laneGap(traffic,c,outward?left:right,trip.wet,observe,passer,wait,yieldFollow&&preparing);
+  if(state.phase==='left'&&trip.ahead?.hold)gaps.reason||=trip.ahead.reason;
   // A disappearing tail is not evidence that the driver has moved away.
   // Discard time credit for that opening, including any ongoing signal.
   if(previous&&!passer&&previous.s<2*c.v&&!traffic.some(n=>n.o.id===previous.id))
@@ -390,7 +399,7 @@ export function createPassing({rearPrediction=true,proactive=true,yieldFollow=pr
    trip.shifts++;trip.log(state.label);
   }
   const changed=outward&&(!lead||lead.s<6||lead.o.indicator===-1||
-   abs(lead.o.roadR*dir-right)>1.38||cruise-lead.o.v<2.25);
+   abs(lead.o.roadR*dir-right)>1.38||cruise-lead.o.v<(trip.ahead?.prepare?1.5:2.25));
   // Launch only into a generous opening, never as a reaction to pressure
   // from behind. A new veto cancels preparation and requires fresh evidence.
   if(proactive&&outward){

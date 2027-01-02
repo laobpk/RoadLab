@@ -9,6 +9,14 @@ export function stopRoom(gap,v,u,wet){
  return gap-3.5-.45*v-v*v/(2*ego)+u*u/(2*front);
 }
 
+// Differentiate stopRoom at the observed speeds. The cap can also
+// restrict positive acceleration before the service brake is needed.
+export function reserveRate(v,u,decel,wet,room){
+ const bL=wet?5.8:9.5,bE=wet?4.8:6.2;
+ const spent=v-u+u*min(bL,decel||0)/bL;
+ return {spent,cap:-(spent+1.6*(2-room))/(.45+v/bE)};
+}
+
 // Recompute the available coast on each measurement. Neither the traffic
 // script nor the eventual duration of the leader's disturbance is available.
 export function pacePlan(c,a,headway,wet,dt,prior){
@@ -23,8 +31,7 @@ export function pacePlan(c,a,headway,wet,dt,prior){
  // d(room)/dt = u-v + (0.45+v/bE)*brake - u*decel/bL.
  // This bound may only add braking, including behind a stationary car.
  if((decel>2.5||u<.2||reserve<6&&decel>.6)&&closing>0){
-  const bL=wet?5.8:9.5,bE=wet?4.8:6.2;
-  plan.guard=min(7.5,max(0,(closing+u*min(bL,decel||0)/bL+1.6*(2-reserve))/(.45+v/bE)));
+  plan.guard=min(7.5,max(0,-reserveRate(v,u,decel,wet,reserve).cap));
   if(decel>2.5||u<.2)return plan;
  }
  // Do not spend emergency stopping room on comfort. A steep grade,

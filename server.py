@@ -136,6 +136,7 @@ class Handler(BaseHTTPRequestHandler):
                      'drive_blind.js','drive_blind_map.js','drive_blind_ui.js','drive_blind.css','drive_van.js',
                      'drive_pedal_trace.js','drive_styles.js','drive_style_art.js','drive_style_bench.js',
                      'drive_pace.js','drive_pace_trial.js','drive_pace_ui.js','drive_pace.css',
+                     'drive_ahead.js','drive_ahead_trial.js','drive_ahead_ui.js','drive_ahead.css',
                      'drive_sight.js','drive_sight_hud.js','drive_temper.js','drive_split.js',
                      'drive_split_map.js','drive_split_cars.js','drive_split_ui.js','drive_split.css'):
             mime='text/javascript' if name.endswith('.js') else 'text/css' if name.endswith('.css') else mimetypes.guess_type(name)[0]
@@ -276,6 +277,8 @@ class Handler(BaseHTTPRequestHandler):
 def launch_path(args):
     if '--pace' in args:
         return '/drive.html#pace'
+    if '--ahead' in args:
+        return '/drive.html#ahead'
     if '--blind' in args:
         return '/drive.html#blind'
     if '--merge' in args:

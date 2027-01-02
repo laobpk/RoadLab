@@ -4,14 +4,15 @@
 
 ## 我现在最想弄明白的事
 
-**能否少踩一下刹车，同时保留足够的跟车空间？** 用户最看重又快又稳。先查急停余量、是否接触，再看行驶距离、踏板和车速起伏。短暂减速的对照中有改善，持续减速有些组合峰值更高，默认干地 55 米组最小净距减少 2.50 米。下一步想把减速强度、持续时间、观测延迟一起变化，尤其找出滑行结束太晚、随后需要补刹的情况。保留原日常智驾做对照。
+**观察更远之后，哪些动作真能做到又快又稳？** 用户强调分清单辆慢车、前方拥堵和视野受限。先查接触和急停余量，再看行程、踏板和车速起伏。1.21 的新策略只在「远处车流」实验页运行。已发现的反例是干地 55 米、前车一秒就恢复时，可见车队使制动峰值从 0.37% 增到 3.61%，少走约 3.1 米。下一步想让远车与近车的减速时机、持续时间独立变化，加入短时丢帧、观测延迟和邻车误配。保留持续减速和突然急停来约束优化，尤其要看让快车期间有没有提前花掉原车道的急停余量。
 
-用户提醒过示廓灯、坏灯、接线异常和频繁点刹。灯光只提示复核，不直接决定动作，没亮也不能抵消风险证据。现有五趟的 35 次去重接近提示中，34 次在检验前两秒未检出三处灯区同步增强。更远的同道车辆投影候选仅 20 帧，没有连续两帧支持。先别把灯光做成必要条件。
+用户提醒过示廓灯、坏灯、接线异常和频繁点刹。灯光只提示复核，不直接决定动作，没亮也不能抵消风险证据。五趟的 35 次去重接近提示里，8 次邻车同步接近，只有 4 次该邻车四帧都有严格的车道投影支持。提示帧没有同道第二辆车候选，全程仅 20 帧有候选，均需外推标线，没有连续两帧支持。不要从单目漏检推断道路畅通。优先探索相邻车流能否提供独立证据。
 
 ## 可以直接接着用的成果
 
 | 线索 | 怎么打开 | 目前的证据与空白 |
 | --- | --- | --- |
+| [远处车流](../Ahead.md) | RoadLab-Ahead.cmd 或选路线 → 远处车流 | 同一个近车脚本，四场景同一时刻切换。2025 款 98 米干地看见两道降速时提前 1.35 秒滑行，制动峰值 10.57% → 3.75%。只是仿真，模型直接取得可见目标速度和覆盖范围 |
 | [高速跟车对照](../Pace.md) | RoadLab-Pace.cmd 或选路线 → 高速跟车对照 | 仅在实验中用滑行优先。2025 款、干湿、50–75 米，短暂减速有制动的从 14/52 降至 6/52。持续减速有 7 组制动峰值变重。使用仿真速度，未接实车 |
 | [接近后复核](../DailyCapture.md#视觉线索和事后核对) | 车流预判 → 同趟对照 → 揭开后 6 秒。点紫色柱或同降幅按钮 | 原有 35 次提示中，前车框先大后小 2 次、持续变大 3 次、横移干扰 13 次、同车证据中断 17 次。两次先大后小的轨迹相连，可能是同一次跟车。像素变化不能直接换算成距离 |
 | [日常录制](../DailyCapture.md) | Z Flip5 日常模式 START / STOP，回家接 USB 后运行 RoadLab-Daily.cmd | 手机采集，电脑 4070 复核。录像时序、GPS、IMU 可用，定位会有空档。独立 OBD 版还没实车验证 |
@@ -32,19 +33,21 @@
 
 ## 验证记录
 
-175 项 Python 和 235 项主线驾驶 JS 测试通过。高速跟车 588 组压力测试无接触，最低模型余量 1.10 米。Chrome 核对本机与离线版跟车对照，实录核对 35 次接近、77 处灯区、92 次选段、68 次隐藏未来、全程 21 个原帧框与 16 组配对。此前 40 次灯态对照、776 组让行和 736 组双车及急停回归通过，仍保留湿地短距碰撞负例。
+182 项 Python 和 246 项主线驾驶 JS 测试通过。远处车流 98 对持续减速回放，制动峰值均降低、最低模型余量均未下降，30 秒行程最多少约 0.035 米。另测 96 组观测组合最低模型余量 2.04 米，400 组早期及 108 组稍晚急停无接触。原高速跟车 588 组压力测试无接触，最低模型余量 1.10 米。Chrome 核对本机与离线两种实验页，实录核对 35 次观测说明揭开前后一致、77 处灯区、92 次选段和 68 次隐藏未来。此前仍保留湿地短距碰撞负例。
 
 ```powershell
 python -B -X utf8 recorder_snapshot.py
 python -B -X utf8 probe.py --out build/workspace-probe
-python -B -X utf8 -m unittest test_gpu_replay test_pull_recorder test_obd_review test_recorder_paths test_drive_vision test_coast_evidence test_stop_pairs test_trip_context test_merge_watch test_interaction test_interaction_check test_recorder_snapshot test_shadow_policy test_shadow_review test_follow_replay test_follow_report test_traffic_flow test_flow_route test_flow_anticipation test_flow_anchors test_flow_lateral test_flow_yaw test_distance_context test_lamp_signal test_flow_release
+python -B -X utf8 -m unittest test_gpu_replay test_pull_recorder test_obd_review test_recorder_paths test_drive_vision test_coast_evidence test_stop_pairs test_trip_context test_merge_watch test_interaction test_interaction_check test_recorder_snapshot test_shadow_policy test_shadow_review test_follow_replay test_follow_report test_traffic_flow test_flow_route test_flow_anticipation test_flow_anchors test_flow_lateral test_flow_yaw test_distance_context test_lamp_signal test_flow_release test_flow_visibility
 python -B -X utf8 flow_report.py --lights
 python -B -X utf8 test_flow_ui.py build/gpu-trips/flow.html
 python -B -X utf8 test_anticipation_ui.py build/gpu-trips/anticipation.html
 node --test --test-concurrency=4 (Get-ChildItem -File -Filter 'test_drive_*.mjs').Name
 node test_drive_pace.mjs --stress
+node test_drive_ahead.mjs --stress
 python -B -X utf8 drive_package.py
 python -B -X utf8 test_drive_pace_ui.py --drive
+python -B -X utf8 test_drive_ahead_ui.py --drive
 python -B -X utf8 check_obd_bridge.py
 python -B -X utf8 merge_watch.py --follow
 python -B -X utf8 test_follow_ui.py build/merge-watch/follow.html

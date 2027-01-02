@@ -1,0 +1,78 @@
+#aheadLab{width:min(1080px,97vw);max-height:96dvh;padding:20px 24px;background:linear-gradient(130deg,#162936,#0e1925 57%);font-variant-numeric:tabular-nums;--soft:#aec3d4;--gold:#ffcb78}
+#aheadLab small{font-size:11px;letter-spacing:1.6px;color:var(--a)}
+#aheadLab h2{margin:3px 0 0;font-size:23px}
+#aheadLab button,#aheadLab select{font-size:13px;padding:8px 12px;border-radius:7px}
+#aheadLab button:disabled{opacity:.4;cursor:default}
+#aheadLab :focus-visible{outline:2px solid var(--a);outline-offset:2px}
+#aheadLab label{border:0;padding:0;gap:4px;cursor:pointer}
+.ah-line{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ah-bar,.ah-results{justify-content:space-between}
+.ah-bar{margin-top:14px}
+#ahKind button[aria-pressed=true]{background:#17413f;border-color:#439481;color:var(--a);font-weight:650}
+.ah-config,#ahNote,.ah-results span,.ah-key,#ahFoot{color:var(--soft);font-size:13px;line-height:1.6}
+#ahNote{margin:10px 0}
+.ah-box{background:#0b1925;border:1px solid #2c4557;border-radius:13px;padding:13px 17px}
+.ah-key{gap:14px;font-size:12px}
+.ah-key strong{color:var(--a)}
+.ah-key strong+strong{color:var(--gold)}
+.ah-key strong:before{display:inline-block;content:"";width:10px;height:6px;border-radius:2px;background:currentColor;vertical-align:middle;margin-right:6px}
+.ah-key label{margin-left:auto}
+#ahTrack{display:block;width:100%;height:clamp(146px,19vh,195px);border-radius:6px}
+.ah-read{display:grid;grid-template-columns:minmax(0,1fr) 110px 94px 88px;margin:2px 0 10px;gap:8px;align-items:center}
+.ah-read span,#ahReason{color:var(--soft);font-size:12px}
+.ah-read b{display:block;font-size:18px}
+#ahReason{margin-top:3px;font-size:13px}
+#ahAction,#ahSpeed{color:var(--a)}#ahBrake{color:var(--gold)}
+.ah-transport{display:flex;align-items:center;gap:12px}
+#ahSeek{min-width:0;flex:1;cursor:ew-resize}
+#ahClock{min-width:82px;color:var(--soft);font-size:13px;text-align:right}
+#ahPlay{min-width:82px}
+.ah-jumps{margin-top:9px}
+#aheadLab .ah-jumps button{font-size:12px;padding:5px 9px}
+.ah-results{margin:15px 0 6px}
+.ah-results b{font-size:16px}
+.ah-results span,#ahFoot{font-size:12px}
+#aheadLab table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}
+#aheadLab th,#aheadLab td{padding:5px 8px;text-align:right;border-bottom:1px solid #263a4b}
+#aheadLab th{color:var(--soft);font-size:12px;font-weight:500}
+#aheadLab tr>:first-child{text-align:left}
+#aheadLab .ah-spark{width:26%;text-align:left}
+.ah-spark canvas{display:block;height:28px;width:100%}
+#aheadLab .active{background:#132f34;color:var(--a)}
+#aheadLab td button{padding:3px 0;background:none;border:0}
+#aheadLab td button:hover{text-decoration:underline}
+#ahFinding{font-size:13px;line-height:1.6;margin:10px 0 5px;color:#adf3df}
+@media(min-width:861px) and (max-height:810px){
+ #aheadLab{padding:12px 20px}#aheadLab h2{font-size:19px}
+ .ah-bar{margin-top:7px}#ahNote,.ah-results,#ahFinding{margin:6px 0}
+ .ah-box{padding:7px 13px}
+ #ahTrack{height:138px}.ah-spark canvas{height:22px}
+ #aheadLab td,#aheadLab th{padding:2px 6px}
+ .ah-read{margin:0 0 5px}.ah-read b{font-size:16px}
+}
+@media(max-width:860px){
+ #aheadLab{padding:13px}.ah-box{padding:10px}
+ #aheadLab th,#aheadLab td{padding:4px}
+ #aheadLab .ah-extra{display:none}
+ .ah-read{grid-template-columns:minmax(0,1fr) 83px 66px 66px}
+ .ah-read b{font-size:15px}
+}
+@media(max-width:600px){
+ #aheadLab{padding:10px;width:98vw}
+ #aheadLab h2{font-size:17px}#aheadLab small{font-size:10px}
+ .ah-head,.ah-line{gap:5px}.ah-head .ah-line{justify-content:flex-end;max-width:92px}
+ #aheadLab .ah-head>div:first-child{min-width:0}
+ #aheadLab h2{font-size:clamp(14px,4.4vw,17px)}
+ #aheadLab button,#aheadLab select,#aheadLab .ah-jumps button{padding:6px;font-size:12px}
+ #ahKind{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%}
+ #ahKind button{padding:7px 1px}
+ .ah-key,.ah-config,#ahNote,#ahReason,#ahFinding{font-size:12px}
+ .ah-key span{order:3;flex-basis:100%}
+ .ah-read{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .ah-read>div:first-child{grid-column:1/-1}
+ .ah-transport{gap:4px}#ahPlay{min-width:57px}
+ #aheadLab .ah-spark{display:none}
+ #aheadLab table,#aheadLab th,#aheadLab td button{font-size:11px}
+ #aheadLab th,#aheadLab td{padding:6px 1px}
+ .ah-box{padding:7px}.ah-results{gap:1px}
+}

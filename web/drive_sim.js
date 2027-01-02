@@ -7,6 +7,7 @@ import {createPassing} from './drive_passing.js';
 import {selectWeather,weatherProfile} from './drive_weather.js';
 import {marginProfile} from './drive_margin.js';
 import {pacePlan} from './drive_pace.js';
+import {measuredRange,inView,scanAhead,aheadBound} from './drive_ahead.js';
 const mix=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*t*(10-15*t+6*t*t);
 const MAX=.62;
@@ -261,6 +262,7 @@ export class RoadTrip{
   if(this.events.length>500)this.events.shift();
  }
  navigate(goal){
+  this.ahead=null;
   this.pace=null;
   this.speeds=new Map();
   this.observer.reset();this.intent=null;
@@ -312,7 +314,11 @@ export class RoadTrip{
   this.crossTrack=nav.error;
   // Perception may be occluded. Keep the physical scene intact for contacts.
   const lab=this.crosswalk?.observe(c,actors,dt);
-  const {near:sensed,gap,speeds}=sense(c,lab?lab.tracks:actors,this.speeds,dt);
+  const view=this.aheadEnabled&&!lab?measuredRange(input.coverage):null;
+  // If no visibility mask was supplied, keep the usual close-range
+  // observations but never certify any road as free.
+  const observed=lab?lab.tracks:view&&input.coverage?actors.filter(o=>inView(c,o,view)):actors;
+  const {near:sensed,gap,speeds}=sense(c,observed,this.speeds,dt);
   this.speeds=speeds;
   const street=this.sight=lab?null:this.streetSight.observe(net,t,c,sensed,dt,!!this.wet,this.weather,this.expedition==='sight');
   // Keep every physical actor for contact checks, but do not pass unseen
@@ -339,6 +345,7 @@ export class RoadTrip{
   if(shiftNow&&!this.handled.has(shiftNow)){
    this.shifts++;this.handled.add(shiftNow);this.log(shiftNow.kind||'导航变道');
   }
+  this.ahead=view?scanAhead(c,near,view,dt,this.ahead,limit*profile.cruise,profile.headway):null;
   this.passing.update(this,dt,near,profile);
   const previousPace=this.pace;
   this.pace=null;
@@ -388,6 +395,11 @@ export class RoadTrip{
    const roadLift=this.roadLift=regional&&preview(this,nav,v,profile,slow);
    this.coastRequested=!!(roadLift||this.conditions?.release||this.margin?.release);
    if(roadLift)bound=Math.min(bound,0);
+   if(this.ahead?.lift&&['idle','cancel'].includes(this.passing.phase)){
+    this.coastRequested=true;
+    bound=Math.min(bound,-(this.ahead.demand||0));
+    action=this.ahead.kind==='queue'?'车流减速 · 收油':'跟随前车 · 收油';
+   }
    slow(this.passing.cap,'等待回归');
    if(approach)slow(approach.speed,this.passing.label);
    if(glide){
@@ -424,6 +436,15 @@ export class RoadTrip{
     if(o.express&&regional){
      if(o.dir!==c.dir)continue;
      const same=Math.abs(r)<2.05||this.passing.to!=null&&Math.abs(o.roadR*c.dir-this.passing.to)<2.05;
+     if(this.ahead&&dz>0&&Math.abs(r)<2.05&&v>3&&o.type==='car'){
+      const {cap,lift}=aheadBound(c,a,this.wet);
+      if(lift)this.ahead.budget=true;
+      if(lift||this.passing.phase==='waiting'&&this.passing.reason&&v-along>1.5){
+       this.coastRequested=true;
+       bound=Math.min(bound,0);
+      }
+      bound=Math.min(bound,cap);
+     }
      const joining=merge&&Math.abs(o.roadR*c.dir-merge.to)<1.65;
      const cut=a.intrusion;
      // A braking leader can run out of stopping distance well before
@@ -573,8 +594,8 @@ export class RoadTrip{
    c.y=surface.y;c.grade=surface.grade*cos;
   }else{c.dir=null;c.roadS=null;c.roadR=null;c.y=0;c.grade=0}
   const hits=new Set();
-  for(const item of lab?actors:sensed){
-   const o=lab?item:item.o;
+  for(const item of lab||view?actors:sensed){
+   const o=lab||view?item:item.o;
    if(o.type==='marking')continue;
    if(Math.abs(o.x-c.x)>6||Math.abs(o.z-c.z)>6)continue;
    const contact=contactGeometry(c,o);

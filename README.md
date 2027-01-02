@@ -1,6 +1,8 @@
-# RoadLab 1.20
+# RoadLab 1.21
 
 [当前进度](docs/Now.md) · [评审与建议](docs/reviews/README.md) · [协作偏好](AGENT.md) · [新会话交接](docs/Handoff.md) · [实录影子驾驶](RecordedShadow.md)
+
+双击 `RoadLab-Ahead.cmd` 打开[远处车流实验](Ahead.md)。第 1 秒切换「两道降速」与「远处受挡」，第 4 秒切换「单辆慢车」与「左后快车」。同一辆前车做完全相同的动作，观察自车何时收油、何时等待、何时超车。
 
 双击 `RoadLab-Pace.cmd` 打开[高速跟车对照](Pace.md)。把时间停在第 3 秒，切换前车恢复、持续减速和急停，比较原跟车与滑行优先的制动、行程和最小净距。
 

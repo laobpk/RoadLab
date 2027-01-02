@@ -7,7 +7,7 @@ const speed=v=>(v*3.6).toFixed(1);
 const pct=x=>(x*100).toFixed(1)+'%';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 
-function surface(el){
+export function surface(el){
  const w=el.clientWidth,h=el.clientHeight,ratio=Math.min(3,window.devicePixelRatio||1);
  if(el.width!==Math.round(w*ratio)||el.height!==Math.round(h*ratio)){
   el.width=Math.round(w*ratio);el.height=Math.round(h*ratio);
@@ -19,7 +19,7 @@ function surface(el){
 
 // Top down car with its nose to the right. Keep the body and the separation
 // on the same longitudinal scale, even as a stopped leader fills the view.
-function car(c,x,y,length,color,brake){
+export function car(c,x,y,length,color,brake){
  c.save();c.translate(x,y);c.scale(length/50,length/50);
  function rect(color,x,y,w,h,r=1){
   c.fillStyle=color;c.beginPath();c.roundRect(x,y,w,h,r);c.fill();
@@ -124,6 +124,7 @@ export function createPace(net,resume){
     <button data-kind="recover">短暂减速</button><button data-kind="sustained">持续减速</button>
     <button data-kind="stop">突然急停</button><button data-kind="steady">匀速对照</button>
    </div>
+   <button id="pcAhead">看更远的车流 →</button>
    <div class="pc-controls">
     <select id="pcWet" aria-label="路面"><option value="dry">干地</option><option value="wet">低附着</option></select>
     <label>初始净距 <input type="range" id="pcGap" min="50" max="75" value="55"><b id="pcMetres"></b></label>
@@ -221,6 +222,7 @@ export function createPace(net,resume){
  };
  $('Gap').oninput=$('Wet').onchange=()=>update();
  $('Close').onclick=()=>d.close();
+ $('Ahead').onclick=()=>{location.hash='ahead'};
  $('Seek').oninput=e=>move(+e.target.value);
  $('Start').onclick=()=>move(0);
  $('Fork').onclick=()=>move(hz*fork);
