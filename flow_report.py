@@ -7,9 +7,11 @@ import webbrowser
 from urllib.parse import quote
 
 import flow_route
+import flow_release
 import anticipation_report
 import lamp_review
 from gpu_replay import DAY, OUTPUT, ROOT, SESSIONS, atomic, key
+from merge_signal import regular_rows
 from traffic_flow import analyze, passage, SPAN
 
 
@@ -32,6 +34,9 @@ def completed(cache,version=None,*,lights=False):
     trip.update(id=folder.name, video=video, daily=(cache.parent/'index.html').is_file())
     if version:
         trip['_research']=anticipation_report.review(cache,data,trip,version)
+        # Post-selection only. Do not put future box tracks into the
+        # camera-only cache or let them influence which examples are paired.
+        flow_release.review(list(regular_rows(data['rows'])),trip['_research'])
         try:
             trip['_research']['lamps']=lamp_review.build(cache,data,trip,lamp_review.version(version),
                                                         extract=lights)

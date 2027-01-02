@@ -53,6 +53,15 @@ video,#draw{width:100%;height:100%;position:absolute;inset:0;display:block}
 #lampSteps{display:flex;gap:5px;flex-wrap:wrap}#lampSteps button{padding:5px 8px}
 #zoom{width:122px;height:85px;border-radius:5px;background:#07121a}
 #lampInfo{flex:1;min-width:180px}#lampInfo p{margin-top:6px;color:var(--muted);font-size:12px}
+#release{padding:10px 14px 12px;background:#0b1a23;border-top:1px solid var(--line);--trace:#c2aeff}
+#releaseTitle{color:var(--trace)}#releaseNote{font-size:13px;margin:5px 0;color:#d1e0eb}
+#releaseEnd{padding:4px 9px}#releaseSteps{display:flex;gap:3px;margin-top:6px}
+#releaseLinks{margin-top:10px;gap:6px}#releaseLinks :is(select,button){padding:5px 8px;font-size:12px}
+#releaseSteps button{flex:1;min-width:0;padding:0;display:grid;grid-template-rows:32px auto;justify-items:center;align-items:end;font:12px/1.6 Consolas,monospace;border:1px solid transparent;background:#122733}
+#releaseSteps i{width:68%;background:#8979bd;border-radius:3px 3px 0 0}
+#releaseSteps button:is(:hover,[aria-pressed=true]){border-color:var(--trace);color:#eee8ff;background:#292440}
+#releaseSteps button:is(:hover,[aria-pressed=true]) i{background:var(--trace)}
+@media(max-width:530px){#releaseSteps{gap:1px}#releaseSteps button{font-size:10px}#release{padding:9px}}
 .timeline{margin-top:12px;padding:10px 15px}
 #timeline{display:block;width:100%;height:146px;cursor:crosshair}
 .legend{font-size:12px}
@@ -87,6 +96,19 @@ footer{margin-top:14px}
   </div>
   <div class="tools controls"><button id="play" class="main">播放片段</button><button id="before">上一帧</button><button id="after">下一帧</button><button id="zero">回到起点</button><button id="reveal" class="main">揭开后 6 秒</button><small id="align"></small></div>
   <div id="lampRow" hidden><canvas id="zoom" width="244" height="170"></canvas><div id="lampInfo"><div id="lampSteps"></div><p id="lampNote"></p></div></div>
+  <div id="release" hidden>
+   <div class="row"><strong id="releaseTitle"></strong><button id="releaseEnd"></button></div>
+   <p id="releaseNote"></p>
+   <small id="releasePrev" hidden></small>
+   <div id="releaseTrace">
+    <div class="row"><small>逐帧框宽 · px　点柱看原帧</small><small id="releaseRead"></small></div>
+    <div id="releaseSteps" role="group" aria-label="前车框宽采样，按时间排列"></div>
+   </div>
+   <div id="releaseLinks" class="tools">
+    <select id="releaseCases" aria-label="全库跳转至已揭开的轨迹"></select>
+    <button id="releaseTwin" hidden></button>
+   </div>
+  </div>
  </article>
  <section>
   <div class="row"><h2 id="heading"></h2><small id="label"></small></div>
@@ -116,6 +138,7 @@ footer{margin-top:14px}
 <details><summary>如何判断接近、横移和回落</summary>
 <p>视觉端每半秒取一个检测时刻。最近 4 次连续匹配至少跨 1.25 秒，当前帧及至少另两帧有双侧标线支持。前车框的宽度增长中位数每秒至少 10%，底边下移每秒至少 1.5 像素，总增幅和最后一帧趋势都要通过。邻车也满足时单列。不能确认前车身份或车道时留空。框变大可能来自本车加速、弯道或视角变化。</p>
 <p>同趟检验只读 GPS 时刻之前 0.6 秒内最近一次视觉观测。「先看当时」只显示截止该时刻的画面和已知车速。揭开后可核对约 6 秒的变化。离线抽样与真实驾驶中即时运行存在差异。</p>
+<p>揭开接近提示后，从检验时已见的前车逐帧核对。紫框和柱图显示原始采样，判读趋势用三帧窗口的中位数。车框缩小可能受俯仰、弯道或机位影响，不能直接换算真实车距。横移、出画和目标不确定单独列出。全库跳转可比较不同车框走势，「同降幅」仅按本车最大降幅显示值相同寻找另一例，初速、路况和车距可能不同。</p>
 <p>固定路段保留起点之前与终点之后各 15 秒。横移线索由标线在 640 × 360 画面中穿过参考点 (300, 234) 估计，借助后续帧确认。分叉、弯道、机位移动都可能影响判断。陀螺仪若能提取一对方向相反的偏转，可供对照。曲线正值向左。两者都无法确定首次转动方向盘的时刻。</p>
 <p>固定路段的回落标注取 6 秒内由高点下降至少 8 km/h 的首次达标时刻，待近 6 秒的回落小于 3 km/h 再重新记录。速度变化无法识别踏板和驾驶意图。GPS 轨迹按同向位置近似匹配，可能混淆平行道路。固定路段选自已看过的录像，检验结果仅供探索。</p>
 </details>
@@ -207,7 +230,7 @@ function selectMode(m,k=0,j=0,filter=spots.length?'spot':'weak'){
  $('list').replaceChildren(...sets[m].map((g,i)=>new Option(option(g,i),i)));
  switchGroup(k,j);
 }
-function switchGroup(k,j=0){
+function switchGroup(k,j=0,revealed=false){
  token++;film.pause();playing=false;
  const items=sets[mode];
  index=items[k]?k:0;
@@ -236,7 +259,7 @@ function switchGroup(k,j=0){
  const url=new URL(drive.video,location.href).href;
  if(film.src!==url){stamp=-1;film.src=url;film.load()}
  history.replaceState(null,'','#'+modes[mode]+'/'+(mode===3?allLights.indexOf(group):index)+'/'+which);
- layout(mode===1);
+ layout(mode===1&&!revealed);
 }
 function layout(blind){
  hidden=blind;sel=-1;lamp=null;$('lampRow').hidden=true;
@@ -251,6 +274,7 @@ function layout(blind){
  put('origin',mode?'相对检验时刻':'相对路段起点');
  put('span',clock(from)+' – '+clock(to)+'　'+(hidden?'未来画面与结果已隐藏':mode?'淡色区域为结果窗口':'淡色区域为固定路段'));
  events=[];
+ showRelease();
  const add=(t,title,color,kind='',raw=null)=>{if(t>=from&&t<=to)events.push({t,title,color,kind,raw})};
  add(zero,mode===3?lightTitle(record):mode?'检验时刻':'路段起点',mode===3&&spot(record)?pink:grey,'zero');
  if(!hidden){
@@ -286,6 +310,69 @@ function layout(blind){
   b.append(t,text,s);b.onclick=()=>pick(i);return b;
  }));
  pick(events.findIndex(e=>e.kind==='zero'));
+}
+function released(){
+ return mode===1&&!hidden&&which===0?record.release:null;
+}
+function showRelease(){
+ const r=released(),panel=$('release'),steps=$('releaseSteps'),end=$('releaseEnd');
+ const list=$('releaseCases'),twin=$('releaseTwin');
+ panel.hidden=!r;
+ steps.replaceChildren();end.onclick=null;
+ list.replaceChildren();twin.hidden=true;twin.textContent='';twin.onclick=null;
+ put('releaseTitle','');put('releaseNote','');put('releaseRead','');end.textContent='';
+ $('releasePrev').hidden=true;put('releasePrev','');
+ if(!r)return;
+ put('releaseTitle','事后复核 · '+r.label);
+ put('releaseNote',r.reason);
+ if(r.prevSeen!=null){
+  $('releasePrev').hidden=false;
+  put('releasePrev','与 '+(record.seen-r.prevSeen).toFixed(1)+' 秒前的车框轨迹相连，可能属于同一次跟车。');
+ }
+ // Optional retrospective navigation. Never put outcomes in the blind
+ // selection list or alter the underlying same-trip controls.
+ const labels={opening:'先大后小',closing:'持续变大'};
+ const other={opening:'closing',closing:'opening'}[r.kind];
+ const counts={opening:0,closing:0};
+ for(const [i,{cue,id}] of sets[1].entries()){
+  const kind=cue.release?.kind;
+  if(!labels[kind])continue;
+  counts[kind]++;
+  list.add(new Option(labels[kind]+' · '+day(id)+' '+clock(cue.t)+' · 降 '+cue.delta.toFixed(1)+' km/h',i));
+  if(twin.hidden&&kind===other&&cue.delta.toFixed(1)===record.delta.toFixed(1)){
+   twin.hidden=false;
+   twin.textContent='同降幅 '+cue.delta.toFixed(1)+' km/h · 看'+labels[kind]+' ↗';
+   twin.onclick=()=>switchGroup(i,0,true);
+  }
+ }
+ $('releaseLinks').hidden=!list.length;
+ list.add(new Option('全库复核 · 先大后小 '+counts.opening+' / 持续变大 '+counts.closing,'',true,true),0);
+ list.options[0].disabled=true;
+ list.onchange=()=>switchGroup(+list.value,0,true);
+ const check=t=>{lamp=null;seek(near(frames,t))};
+ end.textContent=({lost:'检查中断',lateral:'查看横移'}[r.kind]||'查看末帧')+' '+shift(r.t-zero);
+ end.onclick=()=>check(r.t);
+ // Show observed samples only. A crossing may leave just the anchor
+ // and the check time can fall between two actual camera observations.
+ $('releaseTrace').hidden=r.trail.length<2;
+ if($('releaseTrace').hidden)return;
+ const width=p=>p[3]-p[1],top=Math.max(...r.trail.map(width));
+ for(const p of r.trail){
+  const button=document.createElement('button'),bar=document.createElement('i');
+  bar.style.height=(100*width(p)/top)+'%';
+  button.title=shift(p[0]-zero)+'　框宽 '+width(p).toFixed(1)+' px，底边 '+p[4].toFixed(1)+' px';
+  button.setAttribute('aria-label',button.title);
+  button.append(bar,String(Math.round(width(p))));
+  button.onclick=()=>check(p[0]);
+  steps.append(button);
+ }
+}
+function readRelease(f){
+ const r=released();
+ if(!r||$('releaseTrace').hidden)return;
+ const active=r.trail.findIndex(p=>p[0]===f.t);
+ for(const [j,b] of [...$('releaseSteps').children].entries())b.setAttribute('aria-pressed',active===j);
+ put('releaseRead',active<0?'当前帧无复核框':$('releaseSteps').children[active].title);
 }
 function pick(i){
  const e=events[i];
@@ -323,7 +410,7 @@ function result(e){
   return;
  }
  if(mode===3){put('outcome','点击「回到检验时刻」可对照基线和两次采样。');return}
- let s='后 6 秒最大降幅 '+record.delta.toFixed(1)+' km/h，'+(record.drop?'达到':'未达')+' 8 km/h 门槛。';
+ let s='随后约 6 秒内本车最大降幅 '+record.delta.toFixed(1)+' km/h，'+(record.drop?'达到':'未达')+' 8 km/h 门槛。';
  const c=record.cross;
  s+=c?shift(c.t-zero)+' 疑似向'+side(c.side)+'跨线。'+(c.later?'':'标线轨迹在检验时已经开始。'):'未检出标线过轴。';
  if(record.offset!=null){
@@ -341,8 +428,9 @@ function speed(t){
  return (u===a?v:w+(v-w)*(t-a)/(u-a)).toFixed(1)+' km/h';
 }
 function read(f){
+ readRelease(f);
  put('clock',clock(f.t)+'  '+shift(f.t-zero));
- put('speed',speed(f.t));put('state',(mode===3?'当前帧 · ':'')+(f.state==='unknown'?'前车证据不足':names[f.state]));
+ put('speed',speed(f.t));put('state',(mode===3||released()?'当前帧 · ':'')+(f.state==='unknown'?'前车证据不足':names[f.state]));
  $('state').style.color=f.state==='joint'?amber:f.state==='closing'?mint:grey;
  put('reason',f.path?'最近 '+(f.t-f.path[0][0]).toFixed(1)+' 秒，前车框宽变化 '+f.growth.toFixed(1)+'%/s，底边'+(f.down<0?'上移 ':'下移 ')+Math.abs(f.down).toFixed(1)+' px/s。'+(f.neighbor?side(f.side)+'侧邻车也在接近。':''):f.reason+'。此刻无法判断接近趋势。');
  $('before').disabled=f===frames[0];$('after').disabled=f===frames.at(-1);
@@ -363,6 +451,12 @@ function paint(){
  }
  if(now.path)drawBox(now.path,now.state==='quiet'?grey:mint);
  if(now.neighbor)drawBox(now.neighbor,amber);
+ const track=released()?.trail.find(p=>p[0]===now.t);
+ if(track&&!lamp){
+  const [,x,y,r,b]=track;
+  box.save();box.strokeStyle='#c2aeff';box.lineWidth=3;box.setLineDash([8,4]);
+  box.strokeRect(x*2,y*2,(r-x)*2,(b-y)*2);box.restore();
+ }
  const patch=lamp?.trail.find(p=>p.t===now.t);
  if(patch){
   const [x,y,r,b]=patch.box;

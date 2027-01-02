@@ -24,7 +24,7 @@ def verify(path):
                         "[mode,index,which,film.currentTime,stamp,now?.t,film.readyState,$('loading').textContent]")])
                 page.wait_for_timeout(30)
 
-        count=masked=gyro=0
+        count=masked=gyro=reviewed=traces=matched=0
         for mode,tab in enumerate(('anchor','pairs','miss')):
             page.click('#'+tab)
             n=page.locator('#list option').count()
@@ -43,12 +43,54 @@ def verify(path):
                     if mode==1:
                         assert page.evaluate("""hidden && to===zero && now.t<=zero && film.paused &&
                             $('play').hidden && $('after').disabled && $('yaw').hidden &&
+                            $('release').hidden && !$('releaseTitle').textContent && !$('releasePrev').textContent &&
+                            !$('releaseSteps').children.length && !$('releaseCases').options.length &&
                             events.every(e=>e.t<=zero && !['yaw','lateral','drop','peak'].includes(e.kind)) &&
                             !film.controls && frames.every(f=>f.t<=zero)""")
                         masked+=1
                         page.click('#reveal')
                         ready()
                         assert page.evaluate('!hidden && to>zero && events.some(e=>e.kind==="drop")')
+                        if j:
+                            assert page.evaluate("$('release').hidden && !released()")
+                        else:
+                            reviewed+=1
+                            assert page.evaluate("""!$('release').hidden && released()===record.release &&
+                                $('releaseTitle').textContent.includes(record.release.label) &&
+                                $('releaseNote').textContent===record.release.reason &&
+                                $('releasePrev').hidden===(record.release.prevSeen==null) &&
+                                record.release.trail[0][0]===now.t""")
+                            page.click('#releaseEnd')
+                            ready()
+                            assert page.evaluate('now===near(frames,record.release.t)')
+                            if page.is_visible('#releaseTrace'):
+                                traces+=1
+                                bars=page.locator('#releaseSteps button')
+                                assert bars.count()==page.evaluate('record.release.trail.length')
+                                step=bars.count()//2
+                                bars.nth(step).click()
+                                ready()
+                                assert page.evaluate("""k=>now.t===record.release.trail[k][0] &&
+                                    $('releaseRead').textContent===$('releaseSteps').children[k].title""",step)
+                            if page.is_visible('#releaseTwin') and not matched:
+                                matched+=1
+                                kind,drop=page.evaluate('[record.release.kind,record.delta]')
+                                page.click('#releaseTwin')
+                                ready()
+                                assert page.evaluate("""([kind,drop])=>!hidden && released().kind!==kind &&
+                                    ['opening','closing'].includes(released().kind) && record.delta===drop""",[kind,drop])
+                                page.select_option('#releaseCases',str(i))
+                                ready()
+                                assert page.evaluate("i=>!hidden && index===i && which===0",i)
+                                page.set_viewport_size(dict(width=390,height=860))
+                                assert page.evaluate('document.documentElement.scrollWidth<=390')
+                                page.set_viewport_size(dict(width=1410,height=980))
+                                page.click('#reveal')
+                                ready()
+                                assert page.evaluate("""hidden && $('release').hidden &&
+                                    !$('releaseSteps').children.length && !$('releaseTwin').textContent""")
+                                page.click('#reveal')
+                                ready()
                     if mode==0:
                         event=page.evaluate('events.findIndex(e=>e.kind==="yaw")')
                         if event>=0:
@@ -102,6 +144,7 @@ def verify(path):
         if lamps:
             page.set_viewport_size(dict(width=390,height=860))
             assert page.evaluate('document.documentElement.scrollWidth<=390')
+        print('Same-lead review:',reviewed,'cues,',traces,'tracks,',matched,'equal-drop navigation checks')
         print('Local lamp replay:',lamps,'candidates,',spots,'spots,',weak,'unresolved')
         assert not errors,errors
         browser.close()
