@@ -58,11 +58,13 @@ for(const obstacle of ['front','rear']){
   }
  });
 }
-test('observed lead braking and rapid rear approach increase the required space',()=>{
- function read(wet,lights,speed){
+test('measured lead deceleration and rapid rear approach increase the required space',()=>{
+ function read(wet,decelerating,speed,lights=decelerating){
   const {lead,addRear,state,step}=launch({wet});
   lead.braking=lights;
   addRear(45,speed);
+  step();
+  if(decelerating)lead.v-=4*dt;
   step();return state.reserve;
  }
  for(const wet of [false,true]){
@@ -70,6 +72,8 @@ test('observed lead braking and rapid rear approach increase the required space'
   assert.ok(clear.front>0&&clear.rear>0);
   assert.ok(braking.front<0&&braking.rear>0);
   assert.ok(fast.front>0&&fast.rear<0);
+  assert.deepEqual(read(wet,false,31,true),clear);
+  assert.deepEqual(read(wet,true,31,false),braking);
  }
  const dry=read(false,false,31),wet=read(true,false,31);
  assert.ok(wet.front<dry.front&&wet.rear<dry.rear&&wet.horizon>dry.horizon);

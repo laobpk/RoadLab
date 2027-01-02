@@ -76,7 +76,7 @@ export function createStreetSight(){
   }
   if(key!==id){reset();key=id}
   const eye=shift(c,.6,-.26),cars=[],targets=[];
-  for(const {o} of near){
+  for(const {o,slowing} of near){
    if(o.express||Math.abs(o.y||0)>.5)continue;
    const p=axes(origin,o);
    if(o.type==='car'){
@@ -84,7 +84,7 @@ export function createStreetSight(){
     // vehicle is handled by following, not counted as a second kerb.
     if(p.s<pose.s-2||p.s>1.2||Math.abs(p.r)>8.2||Math.abs(p.r-pose.r)<1.95||
        Math.abs(Math.cos(o.yaw-origin.yaw))<.8||(o.height??1.49)<1.15)continue;
-    cars.push({o,...p});
+    cars.push({o,slowing,...p});
    }else if((o.type==='ped'||o.type==='bike')&&Math.abs(p.s)<2.05&&Math.abs(p.r)<10){
     targets.push({o,...p});
    }
@@ -93,7 +93,7 @@ export function createStreetSight(){
   // the inner edge too: a van can mask someone already off the pavement.
   let mask=null,entry=side*7.55-pose.r;
   if(room>0)for(const a of cars){
-   if(a.o.v>6&&!a.o.van&&!a.o.braking)continue;
+   if(a.o.v>6&&!a.o.van&&!a.slowing)continue;
    const dir=Math.sign(a.r-pose.r);
    for(const to of [dir*7.55,dir*6.05,pose.r+dir*4.25]){
     if(Math.abs(to)>7.55)continue;

@@ -14,6 +14,17 @@ const lateral=(a,b)=>(b.x-a.x)*cos(a.yaw)+(b.z-a.z)*sin(a.yaw);
 const angle=(a,b)=>Math.atan2(sin(b-a),cos(b-a));
 const pavement=w=>w.center?clamp((abs(w.pos)-7.64)/.5,0,1)*.14:.14;
 
+// Optional per-car fault for scenario replays. Both rear lamps and the
+// high-mounted stop light follow this circuit. Never change motion or intent.
+export function brakeLampsOn(actor,time){
+ switch(actor.brakeLamp){
+  case 'stuck-on':return true;
+  case 'failed':return false;
+  case 'flicker':return Math.floor(time*4)%2===0;
+  default:return !!actor.braking;
+ }
+}
+
 // Each turn connects lane tangents. Resample in metres so cars keep their speed on curves.
 function turn(p,q){
  const da=angle(p.yaw,q.yaw),same=abs(da)<.2;
@@ -637,8 +648,9 @@ function trafficModels(scene){
   put(shell,base.matrix,Number.isInteger(a.tint)?a.tint:paints[i%paints.length]);
   put(trim,base.matrix);
   part(shadows,null,.07,.034,.09,2.07,.008,4.66);
+  const lit=brakeLampsOn(a,t);
   for(const side of [-1,1]){
-   part(lamps,a.braking?0xff3225:0x952d2e,side*.637,.746,2.261,.38,.102,.03);
+   part(lamps,lit?0xff3225:0x952d2e,side*.637,.746,2.261,.38,.102,.03);
    part(lamps,0xe6f4ff,side*.54,.615,-2.232,.38,.074,.07);
    if((a.indicator??a.turn)===side&&Math.floor(t*2.8)%2===0){
     part(lamps,0xffaa0c,side*.73,.746,2.296,.212,.115,.026);
@@ -646,7 +658,7 @@ function trafficModels(scene){
     part(lamps,0xffaa0c,side*1.058,1.026,-.739,.04,.045,.137);
    }
   }
-  if(a.braking)part(lamps,0xff2737,0,1.414,.88,.54,.058,.047);
+  if(lit)part(lamps,0xff2737,0,1.414,.88,.54,.058,.047);
   part(parts,dark,0,.433,-2.24,1.18,.214,.052);
   part(parts,0x92a7b6,0,.435,-2.28,.43,.115,.04);
  }

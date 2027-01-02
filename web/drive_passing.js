@@ -91,7 +91,7 @@ function passingCar(traffic,c,prior,wet,dt){
  let tracked=null,closing=null;
  for(const n of traffic){
   const {o,s}=n;
-  if(o.id==null||abs(o.roadR*c.dir-left)>.8||o.indicator||o.braking||n.decel>.6||o.v<c.v+2)continue;
+  if(o.id==null||abs(o.roadR*c.dir-left)>.8||o.indicator||n.slowing||n.decel>.6||o.v<c.v+2)continue;
   if(s<0&&-s<rearNeed(c.v,o.v,wet)&&(!closing||s>closing.s))closing=n;
   if(o.id===prior?.id&&dt>0&&dt<=.1&&abs(o.v-prior.v)<.2+9*dt&&
      abs(s-prior.s-(o.v-c.v)*dt)<.8)tracked=n;
@@ -105,13 +105,13 @@ function laneGap(near,c,lane,wet,observe,passing=null,wait=0,preparing=false){
  let trend=null;
  let frontGap=Infinity,rearGap=Infinity,reason='';
  const speed=max(0,c.v);
- for(const {o,s,decel} of near){
+ for(const {o,s,decel,slowing} of near){
   if(!o.express||o.dir!==c.dir||o.type!=='car')continue;
   if(!occupies(o,c.dir,lane))continue;
   const gap=abs(s)-(o.length+c.length)*.5-abs(c.centerForward||0);
   if(s>=0){
    frontGap=min(frontGap,gap);
-   const need=max(24,speed*(wet?1.5:1.15))+max(0,speed-o.v)*4+(o.braking?16:0);
+   const need=max(24,speed*(wet?1.5:1.15))+max(0,speed-o.v)*4+(slowing?16:0);
    // Signal while the tail is pulling away. Require real bumper clearance
    // before steering, and the normal front gap by the first lane overlap.
    // Use less time than the quintic trajectory needs to reach the stripe.
@@ -161,7 +161,7 @@ function compareRear(traffic,c,wet,profile,wait){
   // short, flat-road prediction from public state, not a second autopilot.
   let target=v;
   for(const n of leaders){
-   const u=max(0,n.o.v-(n.o.braking?4:0)),room=n.clear+u*t-x-2.6;
+   const u=max(0,n.o.v-(n.slowing?4:0)),room=n.clear+u*t-x-2.6;
    target=min(target,max(0,u+.48*(room-v*profile.headway)),
     Math.sqrt(max(0,u*u+2*profile.brake*room)));
   }
@@ -185,13 +185,13 @@ function recoveryRoom(traffic,c,wet,profile,wait,targetOpen){
  const slowing=max(0,-(c.accel??0));
  const lost=slowing*decision*(decision*.5+unwind)+.5*max(4,slowing)*unwind*unwind;
  let front=Infinity,rear=Infinity;
- for(const {o,s} of traffic){
+ for(const {o,s,slowing:leadSlowing} of traffic){
   if(!occupies(o,c.dir,right))continue;
   const gap=abs(s)-(o.length+c.length)*.5-abs(c.centerForward||0);
   if(s>=0){
-   // Budget another 4 m/s of lost lead speed when its brake lamps are on.
+   // Budget another 4 m/s of lost lead speed when it is slowing down.
    // Coast until the abort boundary, then match speeds while unwinding.
-   const closing=max(0,v-max(0,o.v-(o.braking?4:0)));
+   const closing=max(0,v-max(0,o.v-(leadSlowing?4:0)));
    front=min(front,gap-closing*decision-closing*closing/(2*brake)-2.6-.35*v);
   }else{
    rear=min(rear,gap-max(0,o.v-v)*horizon-lost-max(6,o.v*(wet?.6:.5)));
@@ -401,13 +401,13 @@ export function createPassing({rearPrediction=true,proactive=true,yieldFollow=pr
    const openRear=(gaps.rearGap??Infinity)>=2.6*c.v&&(gaps.trend?.margin??Infinity)>=1.4*c.v;
    const begin=state.phase==='waiting'&&ready&&openRear&&(state.reserve?.rear??Infinity)>c.v*.5&&
     (gaps.frontGap??Infinity)>cruise*4&&c.v>16&&c.v<cruise;
-   if(changed||lead.o.braking||lead.decel>1||(!ready&&!lateral)||lateral&&abs(lead.o.roadR-c.roadR)>2.15)state.approach=null;
+   if(changed||lead.slowing||lead.decel>1||(!ready&&!lateral)||lateral&&abs(lead.o.roadR-c.roadR)>2.15)state.approach=null;
    else if(begin||state.approach){
     const speed=approachSpeed(lead,c,cruise,trip.wet,profile,wait,progress);
     state.approach=(state.approach||speed>=c.v+.45)?{id:lead.o.id,speed}:null;
    }
    const assess=preparing&&!openRear&&gaps.trend?.speed>=c.v-.5&&gaps.frontGap==null;
-   const glide=yieldFollow&&!state.approach&&!changed&&!lead.o.braking&&(lead.decel??0)<=.6&&
+   const glide=yieldFollow&&!state.approach&&!changed&&!lead.slowing&&(lead.decel??0)<=.6&&
     (preparing&&passer||assess||state.glide)&&abs(lead.o.roadR-c.roadR)<=2.15;
    state.glide=glide?yieldPlan(lead,c,trip.wet,profile,cruise,wait,progress,
     ready&&(lateral||state.phase==='signalLeft'&&(passer?.s>0||gaps.trend?.status==='yield'))):null;

@@ -208,8 +208,8 @@ export function contactGeometry(car,o){
   forwardM,rightM,heightDeltaM,centerM,overlapM,ego,other,egoHull,otherHull,patch};
 }
 
-function sense(car,actors){
- const near=[];let gap=null;
+function sense(car,actors,previous,dt){
+ const near=[],speeds=new Map();let gap=null;
  for(const o of actors){
   const d2=(car.x-o.x)**2+(car.z-o.z)**2;
   const curved=o.express&&car.roadS!=null;
@@ -218,9 +218,20 @@ function sense(car,actors){
   const dy=curved?(o.dir===car.dir?0:Math.PI):wrap(o.yaw-car.yaw),along=Math.cos(dy)*o.v,across=Math.sin(dy)*o.v;
   const len=(car.length+o.length)/2+car.centerForward,clear=s-len;
   if(o.type==='car'&&Math.abs(r)<1.65&&s>1&&Math.abs(dy)<.55)gap=Math.min(gap??Infinity,Math.max(0,clear));
-  near.push({o,s,r,along,across,clear,dy});
+  // Use the observed speed step for the immediate spacing reserve, even
+  // beside or behind us. Never consult an NPC's brake command or lamps.
+  // Keep the longer filtered estimate in drive_prediction for hard stops.
+  let slowing=false;
+  if(o.type==='car'){
+   const key=o.id??o,last=previous.get(key);
+   speeds.set(key,{x:o.x,z:o.z,v:o.v});
+   const continuous=last&&dt>0&&dt<=.18&&Math.hypot(o.x-last.x,o.z-last.z)<=Math.max(2,55*dt);
+   const drop=continuous?(last.v-o.v)/dt:0;
+   slowing=o.v<.2||drop>.6&&drop<=14;
+  }
+  near.push({o,s,r,along,across,clear,dy,slowing});
  }
- return {near,gap};
+ return {near,gap,speeds};
 }
 
 export class RoadTrip{
@@ -249,6 +260,7 @@ export class RoadTrip{
   if(this.events.length>500)this.events.shift();
  }
  navigate(goal){
+  this.speeds=new Map();
   this.observer.reset();this.intent=null;
   this.passing.reset();this.laneMove=null;
   this.route=buildRoute(this.net,this.car,goal,this.passingEnabled);
@@ -298,7 +310,8 @@ export class RoadTrip{
   this.crossTrack=nav.error;
   // Perception may be occluded. Keep the physical scene intact for contacts.
   const lab=this.crosswalk?.observe(c,actors,dt);
-  const {near:sensed,gap}=sense(c,lab?lab.tracks:actors);
+  const {near:sensed,gap,speeds}=sense(c,lab?lab.tracks:actors,this.speeds,dt);
+  this.speeds=speeds;
   const street=this.sight=lab?null:this.streetSight.observe(net,t,c,sensed,dt,!!this.wet,this.weather,this.expedition==='sight');
   // Keep every physical actor for contact checks, but do not pass unseen
   // pedestrians into the route, intent, or ordinary crossing planners.
@@ -411,7 +424,7 @@ export class RoadTrip{
       // as the normal follow target tries to close the last metre.
       slow(0,'跟车停车');
      }else if(this.passing.proactive&&same&&dz>0&&v>along&&(a.decel>2||along<.2)){
-      const wetStop=this.passing.yieldFollow&&this.wet&&o.braking&&a.decel>2;
+      const wetStop=this.passing.yieldFollow&&this.wet&&a.slowing&&a.decel>2;
       const braking=Math.min(this.wet?6:9,Math.max(wetStop?5.8:3,(a.decel||0)*1.12));
       const available=clear-3.5+along*along/(2*braking);
       if(available<v*.3+v*v/(2*5.6)){
