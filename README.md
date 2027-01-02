@@ -2,6 +2,8 @@
 
 [当前进度](docs/Now.md) · [评审与建议](docs/reviews/README.md) · [协作偏好](AGENT.md) · [新会话交接](docs/Handoff.md) · [实录影子驾驶](RecordedShadow.md)
 
+双击 `RoadLab-Pace.cmd` 打开[高速跟车对照](Pace.md)。把时间停在第 3 秒，切换前车恢复、持续减速和急停，比较原跟车与滑行优先的制动、行程和最小净距。
+
 已有 Daily 行程时双击 `RoadLab-Watch.cmd`，在[连续跟车](RecordedShadow.md)查看右车靠近时何时收油、何时接替原前车、何时恢复跟车。可打开 GPS 曲线或故意少给算法一帧检测做对照。
 
 [日常行程复核](DailyCapture.md)　Z Flip5 点 START 录制，STOP 保存。手机接回电脑后双击 `RoadLab-Daily.cmd`，导入新行程，用 RTX 4070 分析并打开最近的报告。

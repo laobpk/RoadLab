@@ -1,0 +1,67 @@
+#paceLab{width:min(1120px,97vw);max-height:96dvh;padding:22px 24px;background:linear-gradient(130deg,#152737,#0d1924 57%);font-variant-numeric:tabular-nums;--mint:#62f1ce;--soft:#a9bed0;--blue:#9fb8ff}
+#paceLab small{font-size:11px;letter-spacing:1.6px;color:var(--mint)}
+#paceLab h2{margin:3px 0 0;font-size:23px}
+#paceLab h3{margin:0 0 10px;font-size:16px;display:flex;align-items:center;justify-content:space-between}
+#paceLab h3 small{color:var(--soft);letter-spacing:.2px;font-weight:400}
+#paceLab button,#paceLab select{font-size:13px;padding:8px 12px;border-radius:7px}
+#paceLab button:disabled{opacity:.42;cursor:default}
+#paceLab button[aria-pressed=true]{background:#17413f;border-color:#439481;color:var(--mint);font-weight:650}
+#paceLab :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.pc-bar,.pc-choice,.pc-controls,.pc-buttons,.pc-key,.pc-top{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.pc-bar{justify-content:space-between;margin-top:16px;gap:12px}
+.pc-controls{gap:16px}
+#paceLab .pc-controls label{padding:0;border:0;font-size:13px}
+#pcGap{width:145px;cursor:ew-resize}
+#pcMetres{color:var(--mint);min-width:38px}
+#pcScene,.pc-foot{color:var(--soft);font-size:13px;line-height:1.65;margin:10px 0 13px}
+.pc-foot{margin:13px 0 0;font-size:12px}
+.pc-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,32%);gap:14px}
+.pc-left,.pc-right{background:#0b1824;border:1px solid #2a4053;border-radius:13px;padding:15px 17px;min-width:0}
+.pc-top{margin-bottom:9px;font-size:13px}
+#pcClock{margin-left:auto;color:var(--soft)}
+#pcFront{font-weight:bold;color:#ffcc79}
+.pc-roads{display:grid;grid-template-columns:140px minmax(0,1fr);gap:8px;align-items:center}
+#pcTrack{width:100%;height:118px;border-radius:5px;background:#101f2b}
+#pcReadings{display:grid;gap:16px}
+#pcReadings b,#pcReadings span{display:block;font-size:13px}
+#pcReadings span{font-size:12px;color:var(--soft);margin-top:3px}
+#pcReadings div:first-child,.pc-key b:nth-child(2),#paceLab tr>:nth-child(2){color:var(--blue)}
+#pcReadings div:last-child,.pc-key b:nth-child(3),#paceLab tr>:nth-child(3){color:var(--mint)}
+.pc-key{margin:14px 0 4px;color:var(--soft);gap:14px;font-size:12px}
+.pc-key span{margin-right:auto}
+.pc-key b:last-child{color:#ffcc79}
+.pc-key b:before{content:"";display:inline-block;background:currentColor;width:12px;height:2px;vertical-align:middle;margin-right:5px}
+#pcPlot{width:100%;height:clamp(165px,24vh,247px);display:block;cursor:crosshair}
+#pcSeek{display:block;width:calc(100% - 40px);margin:6px 0 14px 34px;cursor:ew-resize}
+#pcPlay{min-width:84px}
+#pcScale{margin-left:auto}
+#pcCause{margin-top:10px;color:var(--mint);font-size:12px;line-height:1.65}
+#paceLab table{width:100%;border-collapse:collapse;font-size:13px}
+#paceLab td,#paceLab th{padding:9px 2px;text-align:right;border-bottom:1px solid #243748;white-space:nowrap}
+#paceLab tr>:first-child{text-align:left;color:var(--soft)}
+#pcVerdict{margin:13px 0;padding:11px 13px;border-left:3px solid #56cbaf;border-radius:3px 9px 9px 3px;background:#102e32;color:#cbf8ed;line-height:1.7;font-size:13px}
+#paceLab summary{font-size:12px;color:var(--soft);cursor:pointer}
+#paceLab details p{font-size:12px;line-height:1.65}
+@media(min-width:931px) and (max-height:800px){
+ #paceLab{padding:13px 20px}
+ .pc-bar{margin-top:8px}
+ #pcScene,.pc-foot{margin:7px 0}
+ #paceLab td,#paceLab th{padding:7px 2px}
+ #pcPlot{height:160px}
+ #pcTrack{height:106px}
+ .pc-key{margin-top:8px}
+}
+@media(max-width:930px){
+ #paceLab{padding:16px}.pc-grid{grid-template-columns:1fr}
+ #paceLab .pc-right td{padding:6px 2px}
+}
+@media(max-width:580px){
+ #paceLab{padding:12px;width:98vw}#paceLab h2{font-size:17px}#paceLab small{font-size:10px}
+ #paceLab button,#paceLab select{font-size:12px;padding:7px}
+ .pc-left,.pc-right{padding:10px}.pc-choice,.pc-buttons,.pc-controls,.pc-key{gap:5px}
+ #pcGap{width:100px}#pcPlay{min-width:64px}
+ .pc-roads{grid-template-columns:108px minmax(0,1fr);gap:2px}
+ #pcReadings b,#pcReadings span,.pc-key{font-size:11px}
+ .pc-key span{flex-basis:100%}#pcScale{margin-left:0}
+ #specialRoutes #paceTrip{grid-column:1/-1}
+}

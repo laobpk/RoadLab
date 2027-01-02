@@ -6,6 +6,7 @@ import {createObserver} from './drive_prediction.js';
 import {createPassing} from './drive_passing.js';
 import {selectWeather,weatherProfile} from './drive_weather.js';
 import {marginProfile} from './drive_margin.js';
+import {pacePlan} from './drive_pace.js';
 const mix=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*t*(10-15*t+6*t*t);
 const MAX=.62;
@@ -260,6 +261,7 @@ export class RoadTrip{
   if(this.events.length>500)this.events.shift();
  }
  navigate(goal){
+  this.pace=null;
   this.speeds=new Map();
   this.observer.reset();this.intent=null;
   this.passing.reset();this.laneMove=null;
@@ -338,6 +340,8 @@ export class RoadTrip{
    this.shifts++;this.handled.add(shiftNow);this.log(shiftNow.kind||'导航变道');
   }
   this.passing.update(this,dt,near,profile);
+  const previousPace=this.pace;
+  this.pace=null;
   if(this.passing.indicator)this.laneMove=this.passing.indicator<0?'left':'right';
   let action='人工驾驶',cmd=null,steer=input.steer||0,rapidBrake=false;
   this.coastRequested=false;
@@ -401,6 +405,12 @@ export class RoadTrip{
    if(remain<(regional?Math.max(135,v*v/(profile.brake*1.35)+60):85))stop(remain,'到站减速');
    const change=route.changes.find(q=>s<q.s+10&&q.s<s+32);
    const merge=regional&&route.changes.find(q=>q.kind&&s<q.end&&q.s<s+Math.max(130,v*5));
+   // Opt-in only. Never replace a merge, pass, visibility or cut-in plan.
+   if(this.paceEnabled&&regional&&!this.passingEnabled&&!merge&&!shiftNow&&!zone&&
+      !this.intent&&!this.conditions&&!this.margin&&!this.turning&&limit>=25&&!this.coastRequested){
+    const leads=near.filter(a=>a.o.express&&a.o.type==='car'&&a.o.dir===c.dir&&a.s>0&&Math.abs(a.r)<2.05);
+    if(leads.length===1)this.pace=pacePlan(c,leads[0],profile.headway,this.wet,dt,previousPace);
+   }
    if(zone){
     if(street?.lift&&action==='巡航')action=street.label;
     slow(zone.cap,zone.label);
@@ -455,7 +465,11 @@ export class RoadTrip{
      }
      if(dz>0&&(same||joining&&merge.s-s<v*1.7)){
       const desired=along+(clear-2.6-v*profile.headway)*.48;
-      if(!(approach&&approach.id===o.id||glide&&glide.id===o.id))slow(Math.min(Math.max(0,desired),Math.sqrt(Math.max(0,along**2+2*profile.brake*(clear-2.6)))),
+      if(this.pace?.effort!=null&&this.pace.id===o.id){
+       this.coastRequested=true;
+       bound=Math.min(bound,-this.pace.effort);
+       slow(v,this.pace.mode==='coast'?'跟车滑行':'跟车减速');
+      }else if(!(approach&&approach.id===o.id||glide&&glide.id===o.id))slow(Math.min(Math.max(0,desired),Math.sqrt(Math.max(0,along**2+2*profile.brake*(clear-2.6)))),
        same?'跟车':'合流让行');
       if(clear<1.8+Math.max(0,v-along)*.52)emergency=true;
      }
@@ -519,6 +533,7 @@ export class RoadTrip{
    if(this.arrived){target=0;action='已到达';steer=0}
    const gain=approach&&target>v?3:1.85;
    cmd=clamp(Math.min((target-v)*gain,bound),-Math.max(profile.brake+1,5.2),power);
+   if(this.pace?.guard>0&&cmd> -this.pace.guard){cmd=-this.pace.guard;action='跟车制动'}
    if(emergency||this.arrived){cmd=urgentStop?-9.5:-8;if(!this.arrived)action='紧急制动'}
    this.target=target;
   }else{
